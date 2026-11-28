@@ -22,6 +22,16 @@ function mangleGlslIdent(match) {
     return short;
 }
 
+export function seedGlslNames(sources) {
+    const count = new Map();
+    for (const src of sources) {
+        for (const [name] of src.matchAll(GLSL_IDENT)) {
+            count.set(name, (count.get(name) ?? 0) + 1);
+        }
+    }
+    [...count].sort((a, b) => b[1] - a[1]).forEach(([name]) => mangleGlslIdent(name));
+}
+
 export function mangleGlsl(src) {
     const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
     const edits = [];

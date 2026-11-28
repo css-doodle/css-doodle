@@ -4,9 +4,10 @@ import { join, basename } from 'node:path';
 import * as esbuild from 'esbuild';
 import swc from '@swc/core';
 import packageInfo from '../package.json' with { type: 'json' };
-import { TAG_RE, stripTaggedTemplates, mangleGlsl } from './tagged-template.js';
+import { TAG_RE, stripTaggedTemplates, mangleGlsl, seedGlslNames } from './tagged-template.js';
 
-const GLSL_FILES = /(?:^|[/\\])(pattern|scene|glsl-math-transformer)\.js$/;
+const GLSL_NAMES = ['pattern', 'scene', 'glsl-math-transformer'];
+const GLSL_FILES = new RegExp(String.raw`(?:^|[/\\])(${GLSL_NAMES.join('|')})\.js$`);
 
 const collapseTaggedTemplates = {
     name: 'collapse-tagged-templates',
@@ -65,6 +66,8 @@ const INTERNAL_PROPS = [
     'groups', 'prefix', 'suffix', 'misses',
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
+
+seedGlslNames(await Promise.all(GLSL_NAMES.map(name => fs.readFile(`./src/generator/${name}.js`, 'utf8'))));
 
 const { metafile, outputFiles } = await esbuild.build({
     entryPoints: ['./src/index.js'],
