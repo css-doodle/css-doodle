@@ -121,6 +121,7 @@ test('the unit of r is not a variable', () => {
     assert.equal(String(generateShape('split: 4; r: 10px').points), '10px 0px,0px -10px,-10px 0px,0px 10px');
     // 2i and 2θ are products, like 2t
     assert.equal(String(generateShape('split: 4; r: .1i').points), '55% 50%,50% 40%,35% 50%,50% 70%');
+    assert.equal(String(generateShape('split: 4; r: .1π').points), String(generateShape('split: 4; r: .1 * π').points));
 });
 
 test('degenerate commands still give numbers', () => {

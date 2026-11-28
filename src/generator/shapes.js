@@ -212,7 +212,7 @@ function createShapePoints(props, lo, hi, raw) {
             : [p.r, p.x, p.y].some(v => !isEmpty(v) && (f.reads(v) || (v = f.formula(v), v(1) != v(2)))) ? 180 : NaN;
         if (c && n === 0) continue;
         let { unit, value } = parseCompoundValue(isEmpty(p.r) ? '' : p.r);
-        if (unit && !p[unit] && !/^[tθi]$/.test(unit)) {
+        if (unit && !p[unit] && !/^[tθi]$/.test(unit) && !(unit in defaultContext)) {
             if (isEmpty(props.unit)) props.unit = unit;
             p.r = value;
         }
