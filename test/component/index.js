@@ -9,9 +9,15 @@ import Func from '../../src/core/function.js';
 import { doodleToImage } from '../../src/component/doodle-image.js';
 import { stampSheet } from '../../src/component/clock.js';
 
+const { CSSDoodle: Bare } = await import('../../src/component/index.js?bare');
+
 // the component only defines its class when HTMLElement exists
 globalThis.HTMLElement ??= class {};
 const { CSSDoodle } = await import('../../src/component/index.js');
+
+test('without HTMLElement the class still takes addons', () => {
+    assert.doesNotThrow(() => Bare.use('x', { value: () => '' }));
+});
 
 test('reflow reads the host when no grid is rendered', () => {
     let touched = [];

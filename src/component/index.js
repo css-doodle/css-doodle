@@ -218,7 +218,7 @@ function layout(els, frame) {
     return boxes.map(({ x, y, w, h }, k) => ({ x: cols[k], y: rows[k], center: [x + w / 2, y + h / 2] }));
 }
 
-let CSSDoodle = class {};
+let CSSDoodle = class { static use() {} };
 
 export function define(name, element) {
     if (typeof customElements !== 'undefined' && !customElements.get(name)) {
