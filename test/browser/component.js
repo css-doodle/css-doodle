@@ -677,6 +677,12 @@ describe('component', { concurrency: 4 }, () => {
             assertColor(image, 150, 150, '#f00');
         }));
 
+        test('an empty doodle downloads nothing and does not throw', () => chrome.withPage(async page => {
+            let el = await mount(page, 'background: red;');
+            await el.evaluate(el => el.style.cssText = 'display: block; width: 0; height: 0');
+            assert.equal(await el.evaluate(el => el.export({ download: true }).then(() => 'done')), 'done');
+        }));
+
         test('keeps @pattern and @scene images', () => chrome.withPage(async page => {
             let el = await mount(page, '@grid: 2 / 120px; @nth(1) { background: @pattern(fill: #0c0); } @nth(2) { background: @scene(sphere { r: .5; fill: #09f }); }');
             let live = (await shot(page, el)).image;

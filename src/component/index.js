@@ -980,7 +980,7 @@ if (typeof HTMLElement !== 'undefined') {
             let result = { width: w, height: h, svg };
             if (download || detail) {
                 let { blob } = Object.assign(result, await generatePng(svg, w, h, scale));
-                if (download) {
+                if (download && blob) {
                     let a = document.createElement('a');
                     a.download = (isNil(name) ? Date.now() : String(name).replace(/\.png$/, '')) + '.png';
                     a.href = URL.createObjectURL(blob);
