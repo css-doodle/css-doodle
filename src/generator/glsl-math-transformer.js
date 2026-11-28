@@ -324,7 +324,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         if (!stops.length) return gen(ZERO, type);
         const at = fillStops(stops.map(s => {
             if (s.type !== 'Stop') return NaN;
-            if (s.right.type !== 'Lit') report('gradient needs numbers');
+            if (s.right.type !== 'Lit') report('invalid gradient');
             return +s.right.val;
         }));
         const n = at.length - 1;

@@ -100,7 +100,7 @@ function escapeAttr(text) {
 function ringsOf(tag, warn) {
     let { name, attrs } = tag, rings, d;
     let n = key => {
-        if (/%/.test(attrs[key])) warn(`<${name}> ignores %`);
+        if (/%/.test(attrs[key])) warn('% ignored');
         return parseFloat(unquote(attrs[key] ?? ''));
     };
     let radii = (rx, ry) => [rx >= 0 ? rx : ry, ry >= 0 ? ry : rx];
@@ -122,7 +122,7 @@ function ringsOf(tag, warn) {
         d = w > 0 && h > 0 ? `M${x + rx} ${y}H${x + w - rx}${a(x + w, y + ry)}V${y + h - ry}${a(x + w - rx, y + h)}H${x + rx}${a(x, y + h - ry)}V${y + ry}${a(x + rx, y)}Z` : '';
     }
     if (d !== undefined) rings = Object.assign(traceRings(d, 32), { evenodd: attrs['fill-rule'] === 'evenodd' });
-    if (rings && attrs.transform !== undefined) warn(`<${name}> transform ignored`);
+    if (rings && attrs.transform !== undefined) warn('transform ignored');
     return rings;
 }
 
@@ -132,7 +132,7 @@ function combine(group, op, warn) {
         let next = ringsOf(tag, warn), [x0, y0, x1, y1] = bounds((next || []).flat(2));
         if (next) members.push(next), scale = max(scale, x1 - x0, y1 - y0);
         else if (/^(animate|set|title|desc)/.test(tag.name)) path.append(tag);
-        else if (tag.name) warn(`<${tag.name}> lacks outline`);
+        else if (tag.name) warn(`unsupported <${tag.name}>`);
     });
     let rings = overlay(members, op, joints) || [], at = joints;
     let k = parseFloat(smooth), g = parseFloat(grow), r = parseFloat(round), w = parseFloat(frame), tol = 2e-5 * (scale + abs(g || 0));
@@ -210,7 +210,7 @@ function transformViewBox(token, warn) {
     return `${x} ${y} ${w} ${h}`;
 }
 
-function timing(animate, value, label, warn) {
+function timing(animate, value, warn) {
     let times = [], repeatCount, fill, calcMode, spline;
     for (let word of parseValueGroup(value)) {
         if (word === 'infinite' || word === 'indefinite') {
@@ -226,7 +226,7 @@ function timing(animate, value, label, warn) {
             if (points) {
                 spline = points.join(' ');
             } else {
-                warn(`unknown timing ${word}`);
+                warn(`unknown ${word}`);
             }
         }
     }
@@ -236,7 +236,7 @@ function timing(animate, value, label, warn) {
     }
     let [dur, begin] = times;
     if (dur) animate.attr('dur', dur);
-    else warn(`${label} needs duration`);
+    else warn('missing duration');
     if (begin) animate.attr('begin', begin);
     if (repeatCount) animate.attr('repeatCount', repeatCount);
     if (fill) animate.attr('fill', fill);
@@ -341,7 +341,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
         else if (keyword === 'stops') {
             let list = parseValueGroup(value, { noSpace: true }).map(stop => parseValueGroup(stop));
             let at = fillStops(list.map(([, offset]) => {
-                if (isNaN(offset ?? 0)) warn('stops needs numbers');
+                if (isNaN(offset ?? 0)) warn('invalid stops');
                 return +offset;
             }));
             list.forEach(([color], i) => {
@@ -358,7 +358,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
             if (value?.type === 'block') {
                 let id = generateSvg(value, warn, root, token, root);
                 if (isNil(id)) {
-                    warn('defs: one element');
+                    warn('invalid defs');
                     value = '';
                 } else {
                     value = name === 'xlink:href' || name === 'href' ? `#${id}` : `url(#${id})`;
@@ -372,7 +372,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
             }
             else if (keyword === 'draw' || (keyword === 'animate' && !prop)) {
                 if (!/^(path|line|circle|ellipse|rect|polygon|polyline)$/.test(parent.name) && !GROUPS.includes(parent.name)) {
-                    warn(`<${parent.name}> lacks path`);
+                    warn(`undrawable <${parent.name}>`);
                 } else {
                     element.attr('stroke-dasharray', 10);
                     element.attr('pathLength', 10);
@@ -380,7 +380,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
                     animate.attr('attributeName', 'stroke-dashoffset');
                     animate.attr('from', 10);
                     animate.attr('to', 0);
-                    timing(animate, value, keyword, warn);
+                    timing(animate, value, warn);
                     element.append(animate);
                     if (animate.attr('fill')) {
                         let solid = new Tag('set'), id = nextInlineId(keyword).replace('-', '');
@@ -413,7 +413,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
                 } else {
                     animate.attr('values', values.join(';'));
                 }
-                timing(animate, slash < 0 ? '' : text.slice(slash + 1), prop, warn);
+                timing(animate, slash < 0 ? '' : text.slice(slash + 1), warn);
                 element.append(animate);
             }
             else if (NAME.test(name)) {

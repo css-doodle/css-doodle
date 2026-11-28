@@ -116,7 +116,7 @@ function checkAll(node, warn, unread, code, copy) {
         for (let r of node.rows) {
             if (!isVar(node, r.name)) {
                 let m = !/^(fill|shine|text|font|path)$/.test(r.name) && textOf(r.value).match(/\b(normal|light)\b/);
-                if (m) warn(`${m[1]} is fill-only`);
+                if (m) warn(`misplaced ${m[1]}`);
                 continue;
             }
             let valid = NAME.test(r.name);
@@ -135,7 +135,7 @@ function checkAll(node, warn, unread, code, copy) {
         let [X, Y] = node.count || [1, 1], own = { rows: node.rows.filter(r => SHAPES.lathe.includes(r.name)), children: node.children };
         let at = copy != null ? [copy] : node.copies ? [] : [...Array(reads(own) ? X * Y : 1).keys()];
         if (at.length > 32) {
-            warn('outline traced once');
+            warn('traced once');
             at = [0];
         }
         let all = at.map(i => outline(node, warn, { n: i + 1, N: X * Y, nx: i % X + 1, ny: (i / X | 0) + 1 }).map(ring => ring.map(xy => xy.map(float))));
@@ -143,7 +143,7 @@ function checkAll(node, warn, unread, code, copy) {
         if (new Set(all.map(rings => JSON.stringify(rings))).size > 1) node.copies = all.map(rings => ({ ...node, rings }));
         node.rings = all[0];
     }
-    if (SHAPES[node.name] && node.children.length) warn('wrap in union');
+    if (SHAPES[node.name] && node.children.length) warn('use union');
     (node.copies || node.children).forEach((c, i) => checkAll(c, warn, unread, code, node.copies && i));
 }
 
@@ -156,7 +156,7 @@ export default function drawScene(code, extra, report = () => {}) {
         else root.rows.push(r);
     }
     let drag = textOf(camera.drag || []).split(/[\s,]+/).filter(w => w && w !== 'none');
-    for (let w of drag) if (!/^(turn|tilt)$/.test(w)) warn(`invalid drag ${w}`);
+    for (let w of drag) if (!/^(turn|tilt)$/.test(w)) warn(`invalid ${w}`);
     let drags = drag.length;
     let unread = new Set();
     for (let node of [root, ...tree.unused]) checkAll(node, warn, unread, code);
@@ -186,7 +186,7 @@ export default function drawScene(code, extra, report = () => {}) {
         let color = (text, p) => {
             let { type, code } = value(text, p);
             if (!/^vec[34]$/.test(type)) {
-                warn('fill needs color');
+                warn('invalid fill');
                 return null;
             }
             return type === 'vec4' ? `${code}.rgb` : code;
@@ -320,7 +320,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 let axes = [];
                 for (let t of m.value.filter(t => !t.isSpace() && !t.isSymbol(','))) {
                     if (AXES[t.value]) axes.includes(t.value) || axes.push(t.value);
-                    else warn(`invalid mirror ${t.value}`);
+                    else warn(`invalid ${t.value}`);
                 }
                 let start = sites, end = start;
                 declare(r = next());
@@ -353,7 +353,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 moved = b => around(b, [0, 1, 0]);
             } else if (m.name === 'repeat') {
                 let [s = [], n] = itemsOf(m.value).map(g => numbers(g, p));
-                if (n) warn('repeat: no count');
+                if (n) warn('no count');
                 let [on, base, dir, id, k, outerKey] = [next(), next(), next(), next(), next(), key], head = out;
                 r = next();
                 out = '';
@@ -435,7 +435,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 return r;
             }
             if (!SHAPES[node.name]) {
-                warn(`unknown shape ${node.name}`);
+                warn(`unknown ${node.name}`);
                 declare(r);
                 return r;
             }
@@ -472,7 +472,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 let value = textOf(row(node, 'd')), start = sites;
                 let { type, code } = compile(value || '1e5', p);
                 let ok = value && /^(float|int)$/.test(type);
-                if (!ok) warn('sdf needs d');
+                if (!ok) warn('missing d');
                 d = ok ? code('float') : '1e5';
                 loose = true;
                 if (ok && fit && !cut) {
@@ -487,7 +487,7 @@ export default function drawScene(code, extra, report = () => {}) {
             } else {
                 let rings = node.rings || [itemsOf(row(node, 'points')).map(g => numbers(g, p))], lathe = name === 'lathe';
                 if (!rings.length || rings.some(ring => ring.length < 3)) {
-                    warn(`${name} needs points`);
+                    warn('missing points');
                     d = '1e5';
                 } else {
                     let all = rings.flatMap(ring => [...ring, ring[0]]).map(([x = '0.0', y = '0.0']) => [x, y]), n = all.length, at = 0, v;

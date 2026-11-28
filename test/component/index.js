@@ -706,7 +706,7 @@ test('use() gives a shader addon expr(): the math of @pattern as GLSL, with t th
     assert.deepEqual(JSON.parse(out), [
         '(9.0 + (2.0 * sin(u_time)))', '(u_time - 2.0 * trunc(u_time / 2.0))', '(3.1415926535897932 / 2.0)', '((9.0 + 90.0) - 90.0)', '((360.0 / 4.0) - (90.0 * 1.0))', '(9.0 - 2.0 * trunc(9.0 / 2.0))', null, null, null,
     ]);
-    assert.deepEqual(warnings, ['unknown nope', 'trailing +', '@t: use t']);
+    assert.deepEqual(warnings, ['unknown nope', 'trailing +', 'use t']);
 });
 
 test('use() adds @name.variant() under an addon\'s own name only', t => {

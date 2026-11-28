@@ -41,15 +41,10 @@ function parse(input) {
                 }
                 if (temp.name) {
                     result.commands.push(temp);
-                    temp = {};
                 }
-                temp.name = name;
-                temp.value = [];
+                temp = { name, value: [], type: !known ? 'unknown' : name === name.toLowerCase() ? 'relative' : 'absolute' };
                 if (!known) {
-                    temp.type = 'unknown';
                     result.valid = false;
-                } else {
-                    temp.type = name === name.toLowerCase() ? 'relative' : 'absolute';
                 }
             }
         } else if (temp.value) {

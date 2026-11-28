@@ -116,15 +116,15 @@ export default function expandFunctions(source, ctx, svg, chain = []) {
                     defaults.push(textOf(item.slice(at + 1)).trim());
                 }
                 if (!params.every(p => RE_PARAM.test(p))) {
-                    warn(ctx, `invalid --${name}() params`, t.pos);
+                    warn(ctx, `invalid --${name}()`, t.pos);
                 }
                 let body = braced ? source.slice(tokens[open].index + 1, last.index)
                     : source.slice(tokens[open].index, last.isSymbol(';') ? last.index : tokenEnd(last));
                 defs[name] = { params, defaults, body: body.trim() };
-                let after = source.slice(tokenEnd(last), tokenEnd(tokens[statementEnd(tokens, end + 1)] ?? last)).replace(/\/\*[\s\S]*?\*\//g, '');
+                let after = source.slice(tokenEnd(last), tokenEnd(tokens[statementEnd(tokens, end + 1)])).replace(/\/\*[\s\S]*?\*\//g, '');
                 let unset = params.filter(p => !source.includes(`--${p}:`));
                 if (!braced && !/^\s*--[\w-]+\(/.test(after) && !after.includes(`$${name}(`) && bindParams(after, unset, unset.map(() => '\0'), defs).includes('\0')) {
-                    warn(ctx, `--${name}() needs {}`, t.pos);
+                    warn(ctx, 'missing {}', t.pos);
                 }
                 rest += source.slice(from, t.index) + source.slice(t.index, tokenEnd(last)).replace(/[^\n]/g, ' ');
                 from = tokenEnd(last);
@@ -253,9 +253,9 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         while (given && !args[given - 1]) given--;
         let missing = params.filter((p, k) => k >= given && !defaults[k]);
         if (given > params.length) {
-            warn(ctx, `$${name}() extra args`);
+            warn(ctx, 'extra args');
         } else if (missing.length) {
-            warn(ctx, `$${name}() needs ${missing.join(',')}`);
+            warn(ctx, `missing ${missing.join(',')}`);
         }
         let body = '';
         let kind = paint ? kindOf(def, defs) : INCLUDE;
@@ -266,11 +266,11 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         if (chain.includes(name)) {
             warn(ctx, `recursive $${name}()`);
         } else if (ctx.expanded > MAX_EXPANSION) {
-            if (ctx.expanded < Infinity) warn(ctx, 'expansion too large');
+            if (ctx.expanded < Infinity) warn(ctx, 'expansion limit');
             ctx.expanded = Infinity;
         } else if (kind === VALUE) {
             if (!hoists) {
-                warn(ctx, `$${name}() runs statements`);
+                warn(ctx, `misplaced $${name}()`);
             } else {
                 let call = valueCall(name, def, args, defs, ctx, chain);
                 let names = mode === BODY && (!next || next.isSymbol(';', '}')) && /^[\w.]+(\s*,\s*[\w.]+)+\s*:$/.test(lead) && lead.match(/[\w.]+/g);
@@ -278,7 +278,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 pending.push(call.text);
                 body = call.ret;
                 if (names) {
-                    if (names.length > call.count) warn(ctx, `$${name}() gives ${call.count}`);
+                    if (names.length > call.count) warn(ctx, 'extra names');
                     from = t.index;
                     body = names.slice(0, call.count).map((n, k) => `${n}: ${body}${k ? '_' + (k + 1) : ''}`).join('; ');
                 }
@@ -394,7 +394,6 @@ function kindOf(def, defs) {
 function resultOf(body) {
     let tokens = tokensOf(body), value = null;
     for (let i = 0; i < tokens.length; i++) {
-        if (tokens[i].isSpace()) continue;
         let colon = solidAt(tokens, i + 1);
         if (tokens[i].value !== 'result' || !colon?.isSymbol(':')) return null;
         let last = tokens[i = statementEnd(tokens, i)];

@@ -364,15 +364,13 @@ function toPostfix(tokens) {
                 expr.push({ ...tk(VARIABLE, value), unit: tokens[i].unit });
             }
         } else if (type === OPERATOR) {
-            if (value === '(') {
-                opStack.push(value);
-            } else if (value === ')') {
+            if (value === ')') {
                 while (opStack.length && opStack.at(-1) !== '(') {
                     pop();
                 }
                 opStack.pop();
                 if (expr.length) expr.at(-1).group = true;
-            } else if (PREFIX.has(value)) {
+            } else if (value === '(' || PREFIX.has(value)) {
                 opStack.push(value);
             } else {
                 if (!prev || prev.type === OPERATOR && prev.value !== ')') expr.push(tk(NUMBER, 0));

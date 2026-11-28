@@ -98,8 +98,7 @@ test('nth, row, col and depth warn about an expression that is not an+b', () => 
     assert.equal(selector.row(a, { ...env, rules })('4/2'), false);
     assert.equal(selector.col(a, { ...env, rules })('x > 2'), false);
     assert.equal(selector.nth(a, { ...env, rules })('2n + 1 of'), false);
-    assert.deepEqual(warnings.map(m => /an\+b/.test(m)), [true, true, true]);
-    assert.match(warnings[0], /4\/2/);
+    assert.deepEqual(warnings, ['invalid 4/2', 'invalid x > 2', 'invalid 2n + 1 of']);
 });
 
 test('cell accepts comma lists, keywords and index checks', () => {

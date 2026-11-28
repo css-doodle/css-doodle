@@ -256,7 +256,7 @@ function acquireSlot(width, height, drawing) {
         }
         slot.drawing = drawing;
         surface.users.add(drawing);
-        drawing.slot = [slot.x, slot.y];
+        drawing.slot = slot;
         return surface;
     }
 }
@@ -338,7 +338,7 @@ export default function drawShader(shaders, seed, onLost) {
         gl.deleteBuffer(records);
         gl.deleteVertexArray(quads);
         if (drawing.slot) {
-            surface.slots.find(s => s.drawing === drawing).drawing = null;
+            drawing.slot.drawing = null;
             drawing.slot = null;
         }
         releaseSurface(surface, drawing);
@@ -367,17 +367,17 @@ export default function drawShader(shaders, seed, onLost) {
 
         const { canvas } = surface, { slot } = drawing;
         if (slot) {
-            gl.viewport(...slot, width, height);
-            gl.scissor(...slot, width, height);
+            gl.viewport(slot.x, slot.y, width, height);
+            gl.scissor(slot.x, slot.y, width, height);
             gl.enable(gl.SCISSOR_TEST);
         } else if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
             gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         }
-        drawing.rect = slot ? [slot[0], canvas.height - slot[1] - height, width, height] : [0, 0, width, height];
+        drawing.rect = slot ? [slot.x, canvas.height - slot.y - height, width, height] : [0, 0, width, height];
         gl.useProgram(program);
-        if (slot) gl.uniform2f(uniforms.slot, ...slot);
+        if (slot) gl.uniform2f(uniforms.slot, slot.x, slot.y);
         gl.uniform2f(uniforms.resolution, width, height);
 
         images.forEach((n, i) => {

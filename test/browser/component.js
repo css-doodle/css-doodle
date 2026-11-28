@@ -228,7 +228,7 @@ describe('component', { concurrency: 4 }, () => {
     test('@use loads addons by name only, and warns about one it cannot load', () => chrome.withPage(async page => {
         let asked = await serveAddons(page);
         let el = await mount(page, '@grid: 1 / 120px; @use: gradient2d, ../x; background: #0c0;');
-        assert.deepEqual(await el.evaluate(el => el.warnings), ['unknown addon gradient2d']);
+        assert.deepEqual(await el.evaluate(el => el.warnings), ['unknown @gradient2d']);
         assertColor((await shot(page, el)).image, 60, 60, '#0c0');
         assert.deepEqual(asked, ['unpkg.com/gradient2d', 'cdn.jsdelivr.net/gradient2d']);
         assert.deepEqual(page.errors.splice(0), ['Failed to load resource: the server responded with a status of 404 (Not Found)', 'Failed to load resource: the server responded with a status of 404 (Not Found)']);

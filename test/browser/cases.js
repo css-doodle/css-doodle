@@ -172,7 +172,7 @@ export default [
     {
         name: 'pattern-glsl-error',
         code: `@grid: 1 / 120px; background: @pattern(fill: vec3(nosie(uv)));`,
-        warnings: ['@pattern: invalid nosie'],
+        warnings: ['invalid nosie'],
         blank: true,
     },
 ];

@@ -71,7 +71,6 @@ function readGroupBlocks(iter, groups) {
 
 function readStatement(iter, token) {
     let fragment = [];
-    let inlineBlock;
     let quote = 0;
     let paren = 0;
     let empty = iter.curr(1)?.isSymbol('}');
@@ -102,18 +101,16 @@ function readStatement(iter, token) {
                 token.raw = true;
                 break;
             }
-            inlineBlock = readGroupBlocks(iter, [selectors])[0];
-            break;
+            token.value = readGroupBlocks(iter, [selectors])[0];
+            token.value.inline = true;
+            return fragment;
         }
         fragment.push(curr);
         if (isStatementBreak) {
             break;
         }
     }
-    if (inlineBlock) {
-        token.value = inlineBlock;
-        token.value.inline = true;
-    } else if (fragment.length) {
+    if (fragment.length) {
         let last = fragment.at(-1);
         token.value = text ? iter.source.slice(fragment[0].index, last.index + last.value.length) : textOf(fragment);
     }

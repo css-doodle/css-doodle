@@ -431,7 +431,7 @@ test('gradient() reports positions that are not one number, and leaves them out'
     };
     let [out, messages] = run('gradient(x, 0, 1 p, 0)');
     assert.match(out, /^mix\(mix\(0\.0, 1\.0, .*g_seg\(x, 0\.5, 1\.0\)/);
-    assert.deepEqual(messages, ['gradient needs numbers']);
+    assert.deepEqual(messages, ['invalid gradient']);
     [out, messages] = run('gradient(x, 0 .2 .5, 1)');
     assert.match(out, /g_seg\(x, 0\.2, 1\.0\)/);
     assert.deepEqual(messages, ['extra position']);

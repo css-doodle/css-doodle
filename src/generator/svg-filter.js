@@ -33,9 +33,7 @@ function expandGroup(g, output, seed, warn, nextResult, chainInput) {
     }
     if (g.blur) el('feGaussianBlur', { stdDeviation: g.blur });
     if (!g.frequency) {
-        for (let name of ['scale', 'octave', 'seed']) {
-            if (g[name]) warn(`${name} needs frequency`);
-        }
+        if (g.scale || g.octave || g.seed) warn('missing frequency');
         return;
     }
     let [x, y = x] = parseValueGroup(g.frequency);
@@ -118,7 +116,7 @@ export function expandFilterShorthands(root, seed, warn, chainInput = true) {
                 t.value = String(Math.max(1, n));
                 return true;
             }
-            warn('numOctaves needs integer');
+            warn('invalid numOctaves');
         });
     }
     return root;

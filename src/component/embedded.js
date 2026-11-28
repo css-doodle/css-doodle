@@ -46,17 +46,17 @@ function canvasUrl(canvas, fit) {
 }
 
 function patternToImage(host, pattern) {
-    let name = '@' + (pattern.fname || 'pattern');
+    let quiet = false;
     let addon = pattern.fname?.split('.').reduce((fn, key) => fn?.[key], Func);
     let generate = pattern.fname === 'scene' ? generateScene : addon?.shader || generatePattern;
     let source = generate(pattern.source, host.extra, message => {
-        name = '';
+        quiet = true;
         host.report([{ message }]);
     });
-    return shaderToImage(host, { ...pattern, name, source });
+    return shaderToImage(host, { ...pattern, quiet, source });
 }
 
-async function shaderToImage(host, { source, cell, id, arg, target, compiled, name, inside }) {
+async function shaderToImage(host, { source, cell, id, arg, target, compiled, quiet, inside }) {
     let fixed = arg && parseGrid(arg, Infinity);
     let parsed = typeof source === 'string' ? { fragment: source, textures: [] } : source;
     let width = fixed?.x, height = fixed?.y, textures = [];
@@ -96,7 +96,7 @@ async function shaderToImage(host, { source, cell, id, arg, target, compiled, na
             drawing.draw(0, width, height, textures, [0, 0]);
             return canvasUrl(drawing.canvas, { scale: 1 });
         } catch (err) {
-            if (name) host.report([{ message: `${name}: ${err.message}` }]);
+            if (!quiet) host.report([{ message: err.message }]);
         } finally {
             drawing?.dispose();
         }
@@ -274,7 +274,7 @@ async function shaderToImage(host, { source, cell, id, arg, target, compiled, na
             if (isStale(token) || (initial && renders.has(id))) return drawing.dispose();
             tick(drawing);
         } catch (err) {
-            if (name) host.report([{ message: `${name}: ${err.message}` }]);
+            if (!quiet) host.report([{ message: err.message }]);
             renders.set(id, { dispose() {} });
         }
     }

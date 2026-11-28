@@ -20,7 +20,7 @@ function grad(hash, x, y) {
 }
 
 export default class Perlin {
-    constructor(random = Math.random) {
+    constructor(random) {
         let shuffled = shuffle(map, random);
         this.p = [].concat(shuffled, shuffled);
     }

@@ -698,7 +698,7 @@ once per component.
   `@keyframes` without a name produces nothing. A function that calls
   itself, even through another, is reported and expands to nothing, and a braceless body
   followed by a statement that reads its parameters warns
-  `--f() needs {}`. A `$name()` with no `--name()` is reported and
+  `missing {}`. A `$name()` with no `--name()` is reported and
   emits as `$name`.
 - **Generating.** `@use` cycles skip the variable, and an undefined
   `$name` skips its `@paint`. Unknown functions emit as

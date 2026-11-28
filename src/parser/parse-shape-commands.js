@@ -81,7 +81,7 @@ function readShapes(input, warn = () => {}, options) {
         let arms = valid.map(a => shapeOf('', a.value, lower));
         outer.pop();
         node.rows.push({ name: id, value: scan(armIndex(valid)) });
-        if (arms.some(a => a.children.length)) warn('shapes in match');
+        if (arms.some(a => a.children.length)) warn('misplaced shapes');
         let chains = arms.map(a => [...new Set(a.rows.map(r => r.name))]);
         for (let first; (first = chains.find(c => c.length));) {
             let name = chains.map(c => c[0]).find(n => n && chains.every(c => c.indexOf(n) < 1)) ?? first[0];
@@ -90,7 +90,7 @@ function readShapes(input, warn = () => {}, options) {
             let prior = [...outer.flat(), ...node.rows].findLast(r => r.name == name), none = NONE[name];
             let text = texts.find(Boolean), made = !prior && !none && /^\w+_\d+_/.test(name);
             if (!none && !prior && !made) {
-                warn(`set ${name} first`);
+                warn(`unset ${name}`);
                 continue;
             }
             let parts = texts.map(t => t && !(made && t == text) && partsOf(t));
@@ -116,7 +116,7 @@ function readShapes(input, warn = () => {}, options) {
                 if (t.status) quote = t.status == 'open';
                 else if (!quote) depth += t.isSymbol('(') - t.isSymbol(')');
                 if (!quote && !depth && t.isSymbol(':', '{')) {
-                    warn(`${name} needs ;`);
+                    warn('missing ;');
                     break;
                 }
             }

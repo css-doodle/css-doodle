@@ -272,7 +272,7 @@ export function compileValue(value, named, expr, extra, warn, expect) {
         codes.push(code(width > 1 ? type : 'float'));
     }
     if (n !== 3 && n !== 4) {
-        warn('needs 3-4 channels');
+        warn('invalid channels');
         return null;
     }
     return codes.every(Boolean) ? vector(n, codes) : null;
@@ -328,14 +328,14 @@ function generateStatement(name, value, scope, ctx) {
         v = compile(value, scope, ctx, type);
         let own = v && /vec|mat/.test(v.type) && v.type !== type;
         if (own && (part || id !== base || type !== 'float')) {
-            ctx.warn(`${name} is ${type}`);
+            ctx.warn(`${name}: ${type}`);
             return '';
         }
-        if (!v) return '';
-        if (!own) {
+        if (v && !own) {
             let copy = id ? '' : generateStatement(base, base, scope, ctx);
-            keepScale(id || scope.ids[base], !part && v, ctx);
-            return `${copy}${id || scope.ids[base]}${part ? '.' + part : ''} = ${v.code};\n`;
+            id ||= scope.ids[base];
+            keepScale(id, !part && v, ctx);
+            return `${copy}${id}${part ? '.' + part : ''} = ${v.code};\n`;
         }
     } else {
         v = compile(value, scope, ctx);
@@ -362,7 +362,7 @@ function generateFill(value, scope, ctx, opts) {
     if (type === 'vec4') return `g_color = ${over ? `g_over(${code}, g_color)` : code};\n`;
     let rgb = { vec3: code, vec2: `${code}, 0.0`, float: `vec3(${code})`, bool: `vec3(float(${code}))` }[type];
     if (!rgb) {
-        ctx.warn(`invalid ${type} fill`);
+        ctx.warn('invalid fill');
         return '';
     }
     return `g_color = vec4(${rgb}, 1.0);\n`;
@@ -371,7 +371,7 @@ function generateFill(value, scope, ctx, opts) {
 function asFloat(value, scope, ctx, what) {
     let { type, code } = expr(value, scope, ctx);
     if (type !== 'float' && type !== 'int' && type !== 'bool') {
-        ctx.warn(`${what} needs number`);
+        ctx.warn(`invalid ${what}`);
         return '';
     }
     return code('float');
@@ -380,7 +380,7 @@ function asFloat(value, scope, ctx, what) {
 function generateShape(value, scope, ctx) {
     if (value === 'none') return 'g_masked = false;\n';
     let kind = Object.keys(MASKS).indexOf(value) + 1;
-    if (ctx.marks && !kind) ctx.warn('named shapes only');
+    if (ctx.marks && !kind) ctx.warn('unnamed shape');
     let d = ctx.marks ? kind && float(kind) : MASKS[value] || asFloat(value, scope, ctx, 'shape');
     return d ? `g_dist = ${d};\ng_masked = true;\ng_sized = ${!!kind};\n` : '';
 }
@@ -392,11 +392,11 @@ function generateSize(value, scope, ctx) {
 
 function generatePlace(value, scope, ctx) {
     let [a = '', b, more] = parseValueGroup(value, { symbol: ',', noSpace: true });
-    if (more) ctx.warn('place over 2');
+    if (more) ctx.warn('extra args');
     let next = b === 'next' && !scope.ids.next;
     let [at, to] = [a, !next && b].map(v => v && expr(v, scope, ctx));
     if (at.type !== 'vec2' || to && to.type !== 'vec2') {
-        ctx.warn('place needs vec2');
+        ctx.warn('invalid place');
         return '';
     }
     let line = to ? `g_to = ${to.code('vec2')};\ng_line = 1.0;\n` : next ? 'g_line = 2.0;\n' : ctx.lined ? 'g_line = 0.0;\n' : '';
@@ -421,10 +421,10 @@ function generateRepeat(token, scope, ctx, opts) {
     let down = b < a;
     let times = m && (m[1] ? Math.abs(b - a) + 1 : b);
     let work = (opts.work || 1) * times;
-    let error = !m ? 'repeat() needs count'
-        : !(times >= 0) ? 'repeat() needs integer'
-        : times > MAX_REPEAT ? `repeat() over ${MAX_REPEAT}`
-        : work > MAX_REPEAT_WORK ? 'too many steps'
+    let error = !m ? 'missing count'
+        : !(times >= 0) ? 'invalid count'
+        : times > MAX_REPEAT ? 'repeat() limit'
+        : work > MAX_REPEAT_WORK ? 'step limit'
         : m[3] && !NAME.test(m[3]) ? `invalid "${m[3]}"`
         : '';
     if (error) {
@@ -440,7 +440,7 @@ function generateRepeat(token, scope, ctx, opts) {
     let stopping = stops.length > 0 || stopsIn(token.value);
     let body = generateBody(token.value, inner, ctx, { ...opts, loop: true, work, branched: opts.branched || stopping });
     let stop = stops.map(s => expr(s, inner, ctx).code('bool')).filter(Boolean).join(' && ');
-    if (stopping) checkDerivatives(body, 'a repeat() that stops', ctx, opts);
+    if (stopping) checkDerivatives(body, ctx, opts);
     return glsl`
         for (float ${counter} = ${float(a)}; ${counter} ${down ? '>' : '<'} ${float(down ? a - times : a + times)}; ${counter}${down ? '--' : '++'}) {
           ${body}
@@ -458,15 +458,15 @@ function generateMatch(arms, scope, ctx, opts) {
             out += (out ? ' else ' : '') + (isElse ? '' : `if (${test}) `) + `{\n${body}}`;
         }
     }
-    checkDerivatives(out, 'match', ctx, opts);
+    checkDerivatives(out, ctx, opts);
     return out && out + '\n';
 }
 
 export const DERIVATIVES = /\b(fwidth|dFdx|dFdy|g_shape|g_stroke|g_seg)\(/;
 
-function checkDerivatives(code, where, ctx, opts) {
+function checkDerivatives(code, ctx, opts) {
     if (!opts.branched && DERIVATIVES.test(code)) {
-        ctx.warn(`derivative in ${where}`);
+        ctx.warn('misplaced derivative');
     }
 }
 
@@ -481,27 +481,27 @@ function generateBody(tokens, scope, ctx, opts = {}) {
         if (t.type === 'statement') {
             let output = (t.name !== 'place' || ctx.marks) && OUTPUT_GENERATORS[t.name];
             if (t.name === 'stop') {
-                let test = loop ? expr(t.value, scope, ctx).code('bool') : ctx.warn('stop needs repeat');
+                let test = loop ? expr(t.value, scope, ctx).code('bool') : ctx.warn('misplaced stop');
                 if (test) out += `if (${test}) break;\n`;
             } else if (t.name === 'grid' || t.name === 'marks') {
-                if (!top) ctx.warn(`${t.name} goes top-level`);
+                if (!top) ctx.warn(`misplaced ${t.name}`);
             } else if (!output) {
                 out += generateStatement(t.name, t.value, scope, ctx);
             } else if (loop && t.name !== 'fill') {
-                ctx.warn(`${t.name} in repeat()`);
+                ctx.warn(`misplaced ${t.name}`);
             } else {
                 out += output(t.value, scope, ctx, opts);
             }
         } else if (t.type === 'text') {
-            ctx.warn(`"${t.value}" needs :`);
+            ctx.warn('missing :');
         } else if (t.type === 'texture') {
-            if (!top) ctx.warn('texture goes top-level');
+            if (!top) ctx.warn('misplaced texture');
         } else if (t.name === 'repeat') {
             out += generateRepeat(t, scope, ctx, opts);
         } else if (t.arms) {
             out += generateMatch(t.arms, scope, ctx, opts);
         } else {
-            ctx.warn(t.name === 'else' ? 'else needs match' : `unknown block ${t.name}`);
+            ctx.warn(`${t.name === 'else' ? 'misplaced' : 'unknown'} ${t.name}`);
         }
     }
     return out;
@@ -654,11 +654,11 @@ export default function drawPattern(code, extra, warn = () => {}) {
     let tokens = parsePattern(code);
     let ctx = {
         extra, warn, id: 0, sites: 0, types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2' }, counts: new Map(), readonly: new Set(), declared: new Set(),
-        unknown: colorReader(extra, name => warn(name == 'grid' ? 'grid: use X,Y' : /^(fill|shape)$/.test(name) ? `invalid value ${name}` : `unknown ${name}`), BUILTINS),
+        unknown: colorReader(extra, name => warn(name == 'grid' ? 'use X,Y' : `${/^(fill|shape)$/.test(name) ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
     };
     let find = name => tokens.findLast(t => t.type === 'statement' && t.name === name);
     let grid = find('grid'), marks = find('marks');
-    if (grid && marks) warn('grid or marks');
+    if (grid && marks) warn('grid ignored');
     let parts = [];
     for (let w of ((marks || grid)?.value || '').split(/\s+/)) {
         if (/^(?!x$)[a-z]+$/i.test(w)) warn(`unknown ${w}`);

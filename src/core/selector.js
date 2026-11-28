@@ -23,7 +23,7 @@ function compare(rule, value) {
 function matchAny(value, exprs, env) {
     return exprs.some(expr => {
         let matched = compare(expr, value);
-        if (matched === undefined) env.rules.warn(`invalid an+b ${expr}`);
+        if (matched === undefined) env.rules.warn(`invalid ${expr}`);
         return matched;
     });
 }

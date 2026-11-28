@@ -301,7 +301,7 @@ test('a // line outside those bodies is reported, since it eats the next stateme
         'width: 1px; // note\nheight: 1px;',
         ':doodle {\n  // gap\n  gap: 1px;\n}',
     ]) {
-        assert.deepEqual(parseCss(code).warnings.map(w => w.message), ['use /* */'], code);
+        assert.deepEqual(parseCss(code).warnings.map(w => w.message), ['no //'], code);
     }
     for (let code of [
         'background: url(//a.b/c.png);',
@@ -351,7 +351,7 @@ test('nested lists that multiply past 1000 selectors drop their block', () => {
     for (let open of [':a,:b{', '& &{']) {
         let rules = parseCss(open.repeat(30) + 'x: y' + '}'.repeat(30) + 'z: w');
         assert.equal(rules.at(-1).property, 'z');
-        assert.deepEqual(rules.warnings.map(w => w.message), ['selector too large']);
+        assert.deepEqual(rules.warnings.map(w => w.message), ['selector limit']);
     }
 });
 
@@ -605,7 +605,7 @@ test('a block after a property and a function name warns and is dropped', () => 
     let parsed = parseCss(`background: @doodle { @grid: 2; } color: blue;`);
     assert.deepEqual(parsed.map(r => r.property || r.type), ['pseudo', 'color']);
     assert.deepEqual(parsed[0].selectors, []);
-    assert.deepEqual(parsed.warnings.map(w => w.message), ['@doodle needs ()']);
+    assert.deepEqual(parsed.warnings.map(w => w.message), ['use @doodle()']);
 });
 
 test('a comment inside a selector list is not a selector', () => {
@@ -734,8 +734,8 @@ test('a user function argument in parentheses with a comma inside is one list', 
 
 test('a user function call with too many or too few arguments warns', () => {
     let warnings = code => parseCss(code).warnings.map(w => w.message);
-    assert.deepEqual(warnings(`--f(k): $(k * 10); a: $f(1, 2, 3);`), ['$f() extra args']);
-    assert.deepEqual(warnings(`--f(a, b, c = 3): $(a + b); a: $f(1);`), ['$f() needs b']);
+    assert.deepEqual(warnings(`--f(k): $(k * 10); a: $f(1, 2, 3);`), ['extra args']);
+    assert.deepEqual(warnings(`--f(a, b, c = 3): $(a + b); a: $f(1);`), ['missing b']);
     assert.deepEqual(warnings(`--f(a, b = 2): [$a|$b]; --g(): red; a: $f(1); b: $f(, 2); c: $f(1, ); d: $g();`), []);
 });
 
@@ -782,8 +782,8 @@ test('a user function body without braces is one statement', () => {
 
 test('a statement reading the parameters of the body without braces before it warns', () => {
     let warnings = code => parseCss(code).warnings.map(w => w.message);
-    assert.deepEqual(warnings(`--f(x): width: $x; height: $x; $f(1px);`), ['--f() needs {}']);
-    assert.deepEqual(warnings(`--f(bx, w): M $(bx - w) 0; --d: L $(bx + w) 0;`), ['--f() needs {}']);
+    assert.deepEqual(warnings(`--f(x): width: $x; height: $x; $f(1px);`), ['missing {}']);
+    assert.deepEqual(warnings(`--f(bx, w): M $(bx - w) 0; --d: L $(bx + w) 0;`), ['missing {}']);
     assert.deepEqual(warnings(`--f(x): width: $x; /* next */ --g(x): height: $x;`), []);
     assert.deepEqual(warnings(`--c: red; --f(c): fill: $c; background: $c;`), []);
     assert.deepEqual(warnings(`--f(x): { width: $x } height: $x;`), []);
@@ -1080,7 +1080,7 @@ test('a value function gives several results to as many names', () => {
     // more names than results set the ones there are
     let more = `--f(): { result: 1; }; @content: @pattern(a, b: $f(); fill: a, b, 0;);`;
     assert.equal(paintOf(more), 'f_1_result: 1; a: f_1_result; fill: a, b, 0;');
-    assert.deepEqual(parseCss(more).warnings.map(w => w.message), ['$f() gives 1']);
+    assert.deepEqual(parseCss(more).warnings.map(w => w.message), ['extra names']);
 });
 
 test('a value function reads the caller until it assigns a name, and never writes it', () => {
@@ -1162,8 +1162,8 @@ test('in @pattern and @scene a parameter reads bare, as a name of the function\'
 test('a value function cannot run in a repeat() head or a match arm test', () => {
     let code = `--f(): { a: 1; result: a; }; @content: @pattern(repeat(4, $f() > 1) { x: 1; } match { $f() > 0 { fill: 1; } });`;
     assert.deepEqual(parseCss(code).warnings.map(w => w.message), [
-        '$f() runs statements',
-        '$f() runs statements',
+        'misplaced $f()',
+        'misplaced $f()',
     ]);
 });
 

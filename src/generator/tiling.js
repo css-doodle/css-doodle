@@ -175,20 +175,17 @@ function colors(cells) {
     return kinds;
 }
 
-function clip(p, outer, d = 0) {
-    for (let i = 0, n = outer.length; i < n && p.length; i += 2) {
-        let dx = outer[(i + 2) % n] - outer[i], dy = outer[(i + 3) % n] - outer[i + 1], l = hypot(dx, dy) || 1;
-        let nx = dy / l, ny = -dx / l;
-        p = halfplane(p, nx, ny, outer[i] - nx * d, outer[i + 1] - ny * d, [])[0];
-    }
-    return p;
-}
-
 function shrink(p, d) {
-    if (d > 0 || !p.length) return clip(p, p, d);
+    if (!p.length) return p;
     let [l, t, r, b] = bounds(p), m = r - l + b - t, q = [];
     for (let i = 0; i < p.length; i += 2) if (hypot(p[i] - p.at(i - 2), p[i + 1] - p.at(i - 1)) > m * 1e-7) q.push(p[i], p[i + 1]);
-    return clip([l - m, t - m, r + m, t - m, r + m, b + m, l - m, b + m], q, d);
+    p = [l - m, t - m, r + m, t - m, r + m, b + m, l - m, b + m];
+    for (let i = 0, n = q.length; i < n && p.length; i += 2) {
+        let dx = q[(i + 2) % n] - q[i], dy = q[(i + 3) % n] - q[i + 1], len = hypot(dx, dy) || 1;
+        let nx = dy / len, ny = -dx / len;
+        p = halfplane(p, nx, ny, q[i] - nx * d, q[i + 1] - ny * d, [])[0];
+    }
+    return p;
 }
 
 function lattice(k, box, view, s, [a, b], pair, half) {
@@ -212,7 +209,6 @@ function lattice(k, box, view, s, [a, b], pair, half) {
         }
         out.push([p, [x, y], kind, marks]);
     };
-    let mod = (v, m) => (v % m + m) % m;
     a -= floor(a), b = a ? 0 : b - floor(b);
     for (let j = j0; j <= j1; ++j) {
         let y = cy + j * h, shift = j & 1 ? k == 4 ? a * s : s / 2 : 0;
@@ -229,8 +225,8 @@ function lattice(k, box, view, s, [a, b], pair, half) {
                 else out.push([p, [x, m], 1]);
             }
             else if (k == 6 && pair) {
-                let c = mod(i - (j >> 1) - j, 3);
-                add(x, y, PI / 6, c + 1, [mod(c - 1, 3) + 1, 0, mod(c - 2, 3) + 1, 0, c + 1, 0]);
+                let c = ((i - (j >> 1) - j) % 3 + 3) % 3;
+                add(x, y, PI / 6, c + 1, [(c + 2) % 3 + 1, 0, (c + 1) % 3 + 1, 0, c + 1, 0]);
             }
             else if (k == 6) add(x, y, PI / 6, 1);
             else add(x + s / 2, y + h / 3, -PI / 6, 1), add(x + s, y + h * 2 / 3, PI / 6, 2);
@@ -268,8 +264,7 @@ function penrose(box, [x0, y0, x1, y1], s, half, grow = 1) {
 }
 
 function conway(op, star, pre) {
-    let letters = [...String(op ?? '').replace(/[^abdegjkmost]/g, '').replace(/[gjmo]/g, c => ({ g: 'ds', j: 'da', m: 'kda', o: 'de' })[c])].reverse();
-    letters.length = min(letters.length, 5);
+    let letters = [...String(op ?? '').replace(/[^abdegjkmost]/g, '').replace(/[gjmo]/g, c => ({ g: 'ds', j: 'da', m: 'kda', o: 'de' })[c])].reverse().slice(0, 5);
     star = parseFloat(star);
     if (star > 0 && star < 90) letters.push('*');
     let fn = (pieces, box, unit) => {

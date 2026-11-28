@@ -125,9 +125,9 @@ function readMatch(iter, head, reader, arms = true) {
 
 function armsOf(arms, warn) {
     return arms.filter(({ type, test }, k) => {
-        if (type !== 'arm' || !test) warn('arm needs test');
-        else if (test === 'else' && k < arms.length - 1) warn('else goes last');
-        else if (test.includes(',') && itemsOf(scan(test)).length > 1) warn('match() needs expr');
+        if (type !== 'arm' || !test) warn('missing test');
+        else if (test === 'else' && k < arms.length - 1) warn('misplaced else');
+        else if (test.includes(',') && itemsOf(scan(test)).length > 1) warn('missing expr');
         else return true;
     });
 }

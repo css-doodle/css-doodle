@@ -257,7 +257,7 @@ test('a dotted name calls the variant of the function on its left', () => {
     assert.equal(new Set(corners).size, 25);
     assert.deepEqual(corners, values('--v: @plot(polygon { points: -.5 .6, .5 .6, .9 .15, 0 -.85, -.9 .15 });'));
     for (let code of ['clip-path: @shape(cirle)', '@shape: cirle', '--v: @plot(cirle)', '--v: @tile(cirle)', 'background: @svg-polygon(cirle)']) {
-        assert.equal(compile(`${code};`).warnings[0]?.message, 'unknown shape cirle', code);
+        assert.equal(compile(`${code};`).warnings[0]?.message, 'unknown cirle', code);
     }
     // Function.prototype methods are not variants
     assert.match(compile('--v: @plot.call(star);').warnings[0].message, /unknown @call/);
@@ -730,7 +730,7 @@ test('@svg-filter shares one element between identical filters', () => {
 
 test('@svg-filter warns every time the same filter is composed', () => {
     for (let code of ['filter: @svg-filter(scale: 5);', 'filter: @svg-filter(scale: 5);', 'background: @svg(rect { filter: @svg-filter(scale: 5); });']) {
-        assert.deepEqual(compile(code).warnings, [{ message: 'scale needs frequency' }], code);
+        assert.deepEqual(compile(code).warnings, [{ message: 'missing frequency' }], code);
     }
 });
 
@@ -1023,7 +1023,7 @@ test('warnings collect on the compiled result', () => {
     compiled = compile('content: "hi @example";');
     assert.equal(compiled.warnings.length, 0);
     // a cell selector ended by ; instead of a block selects nothing
-    for (let [code, message] of [['@nth(2); color: red;', '@nth needs {}'], ['@even;', '@even needs {}'], ['@match(x > 1: color: red);', '@match needs {}']]) {
+    for (let [code, message] of [['@nth(2); color: red;', 'missing {}'], ['@even;', 'missing {}'], ['@match(x > 1: color: red);', 'missing {}']]) {
         assert.deepEqual(compile(code, '2').warnings.map(w => w.message), [message], code);
     }
     assert.equal(compile('@import url(a.css); @layer a, b;').warnings.length, 0);
@@ -1126,13 +1126,13 @@ test('@svg problems are reported once for the whole grid', () => {
     let compiled = compile('background: @svg(viewBox: 0 0 100; circle { animate r: 1; 5 });', '2');
     assert.deepEqual(compiled.warnings.map(w => w.message), [
         'invalid viewBox',
-        'r needs duration',
+        'missing duration',
     ]);
     // the same source is memoized: a second compile still reports
     compiled = compile('background: @svg(viewBox: 0 0 100; circle { animate r: 1; 5 });', '1');
     assert.equal(compiled.warnings.length, 2);
     compiled = compile('filter: @svg-filter(g { draw: 1s });');
-    assert.deepEqual(compiled.warnings.map(w => w.message), ['<g> lacks path']);
+    assert.deepEqual(compiled.warnings.map(w => w.message), ['undrawable <g>']);
 });
 
 test('@svg joining blocks can be computed per cell, and draw along the joined outline', () => {
@@ -1914,7 +1914,7 @@ test('@shape: none clips nothing and warns nothing', () => {
     assert.ok(!styles.cells.includes('#c-1-1-1 {clip-path'), styles.cells);
     assert.ok(styles.cells.includes('#c-2-1-1 {clip-path:polygon('), styles.cells);
     assert.deepEqual(warnings.map(w => w.message), []);
-    assert.deepEqual(compile('@grid: 1; @shape: nope;').warnings.map(w => w.message), ['unknown shape nope']);
+    assert.deepEqual(compile('@grid: 1; @shape: nope;').warnings.map(w => w.message), ['unknown nope']);
 });
 
 test('an arithmetic sequence count is not read as a range', () => {
@@ -1973,7 +1973,7 @@ test('user functions that double on every call stop at an expansion limit', () =
     let defs = '--a0(x): x x;';
     for (let i = 1; i < 30; i++) defs += ` --a${i}(x): $a${i - 1}(x) $a${i - 1}(x);`;
     let { warnings } = compile(`${defs} @grid: 1; --v: $a29(1);`);
-    assert.ok(warnings.some(w => /too large/.test(w.message)), JSON.stringify(warnings));
+    assert.ok(warnings.some(w => w.message == 'expansion limit'), JSON.stringify(warnings));
 });
 
 test('a nested doodle inherits the variables, but not one holding an image of its parent', () => {

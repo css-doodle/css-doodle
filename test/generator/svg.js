@@ -406,20 +406,20 @@ test('problems are reported through the warn callback', () => {
     });
     assert.deepEqual(warned('g { draw: 2s }'), {
         output: '<svg><g/></svg>',
-        warnings: ['<g> lacks path'],
+        warnings: ['undrawable <g>'],
     });
     assert.deepEqual(warned('circle { animate r: 1; 5 }'), {
         output: '<svg><circle><animate attributeName="r" values="1;5"/></circle></svg>',
-        warnings: ['r needs duration'],
+        warnings: ['missing duration'],
     });
     assert.deepEqual(warned('circle { filter: defs { circle {} rect {} } }').warnings,
-        ['defs: one element']);
+        ['invalid defs']);
     assert.deepEqual(warned('path { draw: 2s; animate r: 1 / 1s }').warnings, []);
     assert.deepEqual(warned('circle { animate r: 1; 5 / 2s bounce }'), {
         output: '<svg><circle><animate attributeName="r" values="1;5" dur="2s"/></circle></svg>',
-        warnings: ['unknown timing bounce'],
+        warnings: ['unknown bounce'],
     });
-    assert.deepEqual(warned('path { draw: 2s steps(4) }').warnings, ['unknown timing steps(4)']);
+    assert.deepEqual(warned('path { draw: 2s steps(4) }').warnings, ['unknown steps(4)']);
     assert.deepEqual(warned('g { @seed: 7; circle { r: 5 } }'), { output: '<svg><g><circle r="5"/></g></svg>', warnings: [] });
     // a tag the XML parser rejects is dropped with what it holds, not the whole image
     assert.deepEqual(warned('a[x] > b {} circle {}'), {
@@ -618,9 +618,9 @@ test('a joining block warns about what it cannot join', () => {
     let out = generateSvg(parseSvg('union { text {} rect { width: 50%; height: 1; transform: rotate(9) } }'), m => warnings.push(m));
     assert.equal(out, `<svg ${NS}><path d="M0 0L50 0L50 1L0 1Z"/></svg>`);
     assert.deepEqual(warnings, [
-        '<text> lacks outline',
-        '<rect> ignores %',
-        '<rect> transform ignored',
+        'unsupported <text>',
+        '% ignored',
+        'transform ignored',
     ]);
 });
 
@@ -648,7 +648,7 @@ test('a rounded rect joins a group with its corners, rx and ry standing in for e
 test('a draw with no duration warns', () => {
     let warnings = [];
     generateSvg(parseSvg('path { draw: infinite }'), m => warnings.push(m));
-    assert.deepEqual(warnings, ['draw needs duration']);
+    assert.deepEqual(warnings, ['missing duration']);
 });
 
 test('stops: is a stop for each color, placed as in gradient()', () => {
@@ -678,6 +678,6 @@ test('stops: makes transparent the colors beside it at zero opacity', () => {
 test('stops: positions are numbers', () => {
     let warnings = [];
     let out = generateSvg(parseSvg('linearGradient { stops: red 30%, blue }'), m => warnings.push(m));
-    assert.deepEqual(warnings, ['stops needs numbers']);
+    assert.deepEqual(warnings, ['invalid stops']);
     assert.match(out, /<stop offset="0" stop-color="red"\/>/);
 });

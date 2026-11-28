@@ -342,7 +342,6 @@ function parseArguments(cur, copying, whole, name) {
         if (!quote && last && !last.isSpace() && !tok.isSpace() && tok.index > tokenEnd(last)
                 && /\s/.test(cur.source.slice(tokenEnd(last), tok.index))) {
             buf += ' ';
-            last = null;
         }
         if (tok.isSymbol('@', '$')) {
             flush(true);
@@ -569,15 +568,10 @@ function parseRule(cur) {
             ctx.warnings.length = count;
             return rules;
         }
-        if (cur.peek()?.isSymbol(';')) {
-            cur.next();
-        }
     } else if (tok?.isSymbol(';') && head.startsWith('@')) {
-        cur.next();
         rule.type = 'at-rule';
         rule.value = head + ';';
     } else {
-        if (tok?.isSymbol(';')) cur.next();
         warn(cur.ctx, tok || !/[("'`]/.test(head) ? 'missing :' : 'unbalanced paren/quote', pos);
     }
 
@@ -645,7 +639,7 @@ function parseBlockBody(cur, top) {
             continue;
         }
         if (tok.isSymbol('/') && cur.peek(1)?.isSymbol('/')) {
-            warn(cur.ctx, 'use /* */', tok.pos);
+            warn(cur.ctx, 'no //', tok.pos);
         }
         let name = tok.isSymbol('@') ? atRuleName(cur) : '';
         let brace = probe(cur, '{', ';', '}');
@@ -684,12 +678,12 @@ function parsePseudo(cur, brace) {
     let outer = ctx.selectors;
     let selectors = nestSelectors(selector, outer);
     if (selectors.length > 1000 || selectors.some(s => s.length > 1e4)) {
-        warn(ctx, 'selector too large', open.pos);
+        warn(ctx, 'selector limit', open.pos);
         selectors = [];
     }
     let call = selector.match(/:\s*(@[\w-]+)$/);
     if (call) {
-        warn(ctx, `${call[1]} needs ()`, open.pos);
+        warn(ctx, `use ${call[1]}()`, open.pos);
         selectors = [];
     }
     ctx.selectors = selectors;

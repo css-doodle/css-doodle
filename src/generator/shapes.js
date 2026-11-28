@@ -140,16 +140,11 @@ function createPointFunction(props, split) {
         if (pt) {
             context.t = context['θ'] = t = calc(pt, context);
         }
-        let x, y;
         if (pr) {
             let r = calc(pr, context) || .00001;
-            x = r * cos(t);
-            y = r * sin(t);
-        } else {
-            x = calc(px, context);
-            y = calc(py, context);
+            return [r * cos(t), r * sin(t)];
         }
-        return [x, y];
+        return [calc(px, context), calc(py, context)];
     };
     point.formula = text => t => {
         context.t = context['θ'] = t;
@@ -171,10 +166,10 @@ const MAX_MEMBERS = 32;
 
 function check(node, warn, visit) {
     let name = node.name.split(' ')[0];
-    if (name && !(name in presetShapes) && !GROUPS.includes(name) && !/^(shape|polygon)$|^\(/.test(name)) warn(`unknown shape ${node.name}`);
+    if (name && !(name in presetShapes) && !GROUPS.includes(name) && !/^(shape|polygon)$|^\(/.test(name)) warn(`unknown ${node.name}`);
     let members = node.children.reduce((n, c) => n + (c.count ? c.count[0] * c.count[1] : 1), 0);
-    if (members > MAX_MEMBERS) warn(`max ${MAX_MEMBERS} shapes`);
-    if (node.rows.some(r => /(?<![\w.])pick\([^():,]*,/.test(textOf(r.value)))) warn('pick needs k:');
+    if (members > MAX_MEMBERS) warn('shape limit');
+    if (node.rows.some(r => /(?<![\w.])pick\([^():,]*,/.test(textOf(r.value)))) warn('missing k:');
     visit?.(node);
     [...node.copies || node.children, ...node.unused || []].forEach(n => check(n, warn, visit));
 }

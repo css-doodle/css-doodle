@@ -569,14 +569,14 @@ test('round: curves leave the outline along it, also between curved sides', () =
 });
 
 test('a pick without k: is reported', () => {
-    assert.deepEqual(shapeWarnings('circle*2 { r: pick(n, .2, .3) }'), ['pick needs k:']);
-    assert.deepEqual(shapeWarnings('r: max(pick(n: .2, .3), pick(.2, .3))'), ['pick needs k:']);
+    assert.deepEqual(shapeWarnings('circle*2 { r: pick(n, .2, .3) }'), ['missing k:']);
+    assert.deepEqual(shapeWarnings('r: max(pick(n: .2, .3), pick(.2, .3))'), ['missing k:']);
     assert.deepEqual(shapeWarnings('circle*2 { r: pick(n: .2, .3); move: pick(n: .5, -.5) (atan(1, 2)) }'), []);
 });
 
 test('unknown shapes are reported', () => {
-    assert.deepEqual(shapeWarnings('cirle'), ['unknown shape cirle']);
-    assert.deepEqual(shapeWarnings('subtract { circle; cirle { scale: .5 } }'), ['unknown shape cirle']);
+    assert.deepEqual(shapeWarnings('cirle'), ['unknown cirle']);
+    assert.deepEqual(shapeWarnings('subtract { circle; cirle { scale: .5 } }'), ['unknown cirle']);
     assert.deepEqual(shapeWarnings('union { #nope }'), ['unknown #nope']);
     for (let s of ['star 6 .3; scale: .5', 'polygon { points: 0 1, 1 -1, -1 -1 }', 'shape { r: .5 }', '(points: 8; r: .5)', 'circle#a { scale: .2 } union { #a }', 'r: cos(3t)']) {
         assert.deepEqual(shapeWarnings(s), [], s);
@@ -602,11 +602,11 @@ test('a match block draws its rows where its test holds', () => {
     assert.equal(shape('points: 5; r: 1; match(1 > 0) { r: .5 }'), shape('points: 5; r: .5'));
     assert.equal(shape('points: 5; r: 1; match(1 < 0) { r: .5 }'), shape('points: 5; r: 1'));
     assert.equal(shape('union { circle*2 { scale: .2; match(n > 1) { move: .5 0 } } }'), shape('union { circle { scale: .2 } circle { scale: .2; move: .5 0 } }'));
-    assert.deepEqual(shapeWarnings('points: 5; match(i > 2) { r: .5 }'), ['set r first']);
+    assert.deepEqual(shapeWarnings('points: 5; match(i > 2) { r: .5 }'), ['unset r']);
     // arms are checked as in @pattern
-    assert.deepEqual(shapeWarnings('r: 1; match { else { r: .5 } i > 1 { r: .2 } }'), ['else goes last']);
-    assert.deepEqual(shapeWarnings('r: 1; match { r: .5; i > 1 { r: .2 } }'), ['arm needs test']);
-    assert.deepEqual(shapeWarnings('r: 1; match(else) { r: .5 }'), ['arm needs test']);
+    assert.deepEqual(shapeWarnings('r: 1; match { else { r: .5 } i > 1 { r: .2 } }'), ['misplaced else']);
+    assert.deepEqual(shapeWarnings('r: 1; match { r: .5; i > 1 { r: .2 } }'), ['missing test']);
+    assert.deepEqual(shapeWarnings('r: 1; match(else) { r: .5 }'), ['missing test']);
     assert.equal(shape('points: 5; r: 1; match(else) { r: .5 }'), shape('points: 5; r: 1'));
     let tri = 'points: 0 .8, .7 -.5, -.7 -.5';
     assert.equal(shape(`${tri}; match(1 > 0) { grow: .1 }`), shape(`${tri}; grow: .1`));
@@ -614,15 +614,15 @@ test('a match block draws its rows where its test holds', () => {
 });
 
 test('a row that runs into the next row or shape is reported', () => {
-    assert.deepEqual(shapeWarnings('points: 4\n r: .5'), ['points needs ;']);
-    assert.deepEqual(shapeWarnings('union { k: .1 circle { r: .2 } star { r: .3 } }'), ['k needs ;', 'unused k']);
+    assert.deepEqual(shapeWarnings('points: 4\n r: .5'), ['missing ;']);
+    assert.deepEqual(shapeWarnings('union { k: .1 circle { r: .2 } star { r: .3 } }'), ['missing ;', 'unused k']);
     assert.deepEqual(shapeWarnings('text: "a: b"; move: max(.1, .2) 0'), []);
 });
 
 test('a group merges its first 32 shapes and reports the rest', () => {
     let group = 'union { circle*40 { scale: .02; move: (n * .045 - .9) 0 } }';
     assert.equal(generateShape(group).points.rings.length, 32);
-    assert.deepEqual(shapeWarnings(group), ['max 32 shapes']);
+    assert.deepEqual(shapeWarnings(group), ['shape limit']);
     assert.deepEqual(shapeWarnings('union { circle*4x8 { scale: .1 } }'), []);
 });
 
@@ -652,7 +652,7 @@ test('cross and leaf: arms and width k of the box, counterclockwise from the rig
     assert.deepEqual(leaf[0], [65, 50]);
     assert.deepEqual(leaf[45], [50, 0]);
     assert.ok(leaf.every(([x]) => x >= 35 - 1e-9 && x <= 65 + 1e-9));
-    assert.deepEqual(shapeWarnings('bicorn'), ['unknown shape bicorn']);
+    assert.deepEqual(shapeWarnings('bicorn'), ['unknown bicorn']);
     assert.equal(generateShape('fish').points.rings.length, 2);
 });
 

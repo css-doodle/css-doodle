@@ -130,7 +130,7 @@ function expr(text, warn) {
     let failed = false;
     let fail = message => (failed = true, warn(message));
     text = String(text);
-    if ([utime, UTime].some(name => text.includes(name))) return fail('@t: use t'), null;
+    if ([utime, UTime].some(name => text.includes(name))) return fail('use t'), null;
     let names = { __proto__: null, t: 'u_time', deg: '1.0', turn: '360.0' };
     let math = text.replace(UNIT, (_, n, unit) => +n * DEGREES[unit.toLowerCase()]);
     let code = compile(math, { names, warn: fail, unknown: name => (fail(`unknown ${name}`), [0]) }).code('float');
@@ -537,7 +537,7 @@ if (typeof HTMLElement !== 'undefined') {
                 parsed, this.getGrid(), seed, this.getMaxGrid(), null, this._instance, this.extra
             );
             for (let name of parsed.addons) {
-                if (!added.has(name)) compiled.warnings.push({ message: `unknown addon ${name}` });
+                if (!added.has(name)) compiled.warnings.push({ message: `unknown @${name}` });
             }
             this.report(compiled.warnings, source);
             return compiled;

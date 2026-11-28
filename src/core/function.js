@@ -575,7 +575,7 @@ const PALETTE_CHROMA = [.35, .2, .15, .3, .9, 1.6, .75, .4, .35, 1, 2.5, 1.6];
 const TAU = Math.PI * 2;
 const hueTurn = (a, b) => ((b - a) % TAU + TAU + Math.PI) % TAU - Math.PI;
 
-function paletteAnchor(r, hues = [], e = 1, x = r()) {
+function paletteAnchor(r, hues, e, x) {
     let i = ~~(x * 10), h;
     let L = lerp(x * 10 - i, PALETTE_LIGHTNESS[i], PALETTE_LIGHTNESS[i + 1]);
     if (hues.length && r() < .6) {
