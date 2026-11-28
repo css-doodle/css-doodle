@@ -38,4 +38,6 @@ test('the angle is an expression', () => {
     assert.equal(angle('(30 + 15) * 2'), 90);
     assert.equal(angle('-30'), -30);
     assert.deepEqual(parseDirection('reverse 30 + 15'), { direction: 'reverse', angle: 45 });
+    assert.equal(angle('sqrt(8100)'), 90);
+    assert.deepEqual(parseDirection('reverse max(30, 60)deg'), { direction: 'reverse', angle: 60 });
 });

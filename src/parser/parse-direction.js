@@ -11,12 +11,15 @@ function parse(input) {
         direction: '',
         angle: 0,
     };
-    for (let curr of scan(input)) {
+    let tokens = scan(input);
+    for (let [i, curr] of tokens.entries()) {
         if (curr.isWord()) {
             if (keywords.includes(curr.value)) {
                 ret.direction = curr.value;
             } else if (units.includes(curr.value)) {
                 unit = curr.value;
+            } else if (tokens[i + 1]?.value === '(') {
+                expr += curr.value;
             }
         } else {
             expr += curr.value;
