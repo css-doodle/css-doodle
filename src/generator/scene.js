@@ -72,7 +72,6 @@ const SCENE_HELPERS = glsl`
 const LIGHT = glsl`vec3(0.6, 0.8, 0.5)`, SHADE = ' * g_L';
 
 const shadows = narrow => glsl`
-    // soft: how near the way to the light passes a shape, for how far along it
     float g_shadow(vec3 p, vec3 l, float far, float e) {
         float s = 1.0, t = e;
         for (int k = 0; k < 64 && t < far && s > 1e-3; k++) {
@@ -82,7 +81,6 @@ const shadows = narrow => glsl`
         }
         return smoothstep(0.0, 1.0, s);
     }
-    // 1 in the open, less where other shapes crowd p along n
     float g_open(vec3 p, vec3 n, float s) {
         float o = 0.0;
         for (int k = 1; k <= 4; k++) {

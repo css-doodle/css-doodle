@@ -74,8 +74,6 @@ export default function gridStyleRules({
         add(':container', `row-rule: ${rowRule};column-rule: ${columnRule};`);
     }
     if (backdropFilter) {
-        add('bd', css`
-      backdrop-filter: ${backdropFilter};
-    `);
+        add('bd', css`backdrop-filter: ${backdropFilter};`);
     }
 }
