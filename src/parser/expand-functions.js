@@ -121,10 +121,12 @@ export default function expandFunctions(source, ctx, svg, chain = []) {
                 let body = braced ? source.slice(tokens[open].index + 1, last.index)
                     : source.slice(tokens[open].index, last.isSymbol(';') ? last.index : tokenEnd(last));
                 defs[name] = { params, defaults, body: body.trim() };
-                let after = source.slice(tokenEnd(last), tokenEnd(tokens[statementEnd(tokens, end + 1)])).replace(/\/\*[\s\S]*?\*\//g, '');
-                let unset = params.filter(p => !source.includes(`--${p}:`));
-                if (!braced && !/^\s*--[\w-]+\(/.test(after) && !after.includes(`$${name}(`) && bindParams(after, unset, unset.map(() => '\0'), defs).includes('\0')) {
-                    warn(ctx, 'missing {}', t.pos);
+                if (!braced) {
+                    let after = source.slice(tokenEnd(last), tokenEnd(tokens[statementEnd(tokens, end + 1)])).replace(/\/\*[\s\S]*?\*\//g, '');
+                    let unset = params.filter(p => !source.includes(`--${p}:`));
+                    if (!/^\s*--[\w-]+\(/.test(after) && !after.includes(`$${name}(`) && bindParams(after, unset, unset.map(() => '\0'), defs).includes('\0')) {
+                        warn(ctx, 'missing {}', t.pos);
+                    }
                 }
                 rest += source.slice(from, t.index) + source.slice(t.index, tokenEnd(last)).replace(/[^\n]/g, ' ');
                 from = tokenEnd(last);
@@ -158,11 +160,10 @@ const RE_LINE_COMMENT = /\/\/[^\n]*/g;
 const RE_SIMPLE_ARG = /^(#[\da-f]+|[a-z_][\w.]*|(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?)$/i;
 
 function paintBodyAt(tokens, i) {
-    let t = tokens[i], j = i + 1;
-    if (!t.isSymbol('@') || !tokens[j] || !adjacent(t, tokens[j])) return -1;
-    while (tokens[j + 1] && adjacent(tokens[j], tokens[j + 1]) && !tokens[j + 1].isSymbol('(')) j++;
+    let t = tokens[i], j;
+    if (!t.isSymbol('@') || !tokens[i + 1] || !adjacent(t, tokens[i + 1]) || (j = callEnd(tokens, i + 1)) < 0) return -1;
     let head = textOf(tokens.slice(i + 1, j + 1));
-    return (RE_PAINT_HEAD.test(head) || /^svg$/i.test(head)) && tokens[j + 1]?.isSymbol('(') && adjacent(tokens[j], tokens[j + 1]) ? j + 1 : -1;
+    return RE_PAINT_HEAD.test(head) || /^svg$/i.test(head) ? j + 1 : -1;
 }
 
 function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
@@ -206,7 +207,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                     let close = closing(tokens, i);
                     if (close < 0) break;
                     flush(tokenEnd(t));
-                    out += expandCalls(text.slice(from, tokens[close].index), defs, ctx, chain, CSS);
+                    out += expandCalls(text.slice(from, tokens[close].index), defs, ctx, chain);
                     from = tokens[close].index;
                     i = close - 1;
                     continue;
@@ -217,8 +218,8 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 continue;
             }
         }
-        let bare = !t.isSymbol('$', '@'), at = bare ? i : i + 1;
-        if (!isNameStart(tokens[at]) || (bare ? paint || !(maths.at(-1) ?? math) : !adjacent(t, tokens[at]))) continue;
+        let bare = !t.isSymbol('$', '@'), at = bare ? i : i + 1, inMath = !paint && (maths.at(-1) ?? math);
+        if (!isNameStart(tokens[at]) || (bare ? !inMath : !adjacent(t, tokens[at]))) continue;
         let end = bare ? callEnd(tokens, at) : -1;
         let links = end < 0 ? [] : textOf(tokens.slice(at, end + 1)).split(/\.(?=[a-zA-Z_])/);
         if (links[1] && links.some(l => defs[l] && !isBuiltin(l))) {
@@ -244,7 +245,6 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         let first = end + 2;
         end = closing(tokens, end + 1);
         if (end < 0) break;
-        let inMath = !paint && (maths.at(-1) ?? math);
         let args = rest ? [rest.replace(/^\w/, '$$$&') + text.slice(paren.index, tokenEnd(tokens[end]))]
             : itemsOf(tokens.slice(first, end), true).map(item => item.length ? text.slice(item[0].index, tokenEnd(item.at(-1))).trim() : '');
         args = args.map(arg => arg && expandCalls(arg, defs, ctx, chain, paint ? EXPR : CSS, pending, inMath));
@@ -284,13 +284,12 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 }
             }
         } else {
-            let value = paint ? null : resultOf(def.body);
-            let source = value ?? def.body;
+            let source = paint ? def.body : resultOf(def.body) ?? def.body;
             let n = ctx.calls + 1, word = name.replace(/\W/g, '_'), loops = RE_LOOP.test(source);
             let bound = [], lets = [];
             params.forEach((p, k) => {
                 let arg = args[k] || defaults[k] && bindParams(defaults[k], params.slice(0, k), bound, defs, paint, !paint && ARGS);
-                let id = !!arg && (RE_VARYING.test(arg) || loops && RE_COUNTER.test(arg))
+                let id = (RE_VARYING.test(arg) || loops && RE_COUNTER.test(arg))
                     && (paint ? hoists : !isStatements(arg) && !RE_NESTED_DOODLE.test(def.body))
                     && (paint ? `${word}_${n}_${p}` : `${n}${word}_${p}`);
                 if (id) lets.push([id, arg.trim()]);
@@ -570,21 +569,21 @@ function bindParams(body, params, args, defs, paint, math) {
         i = end;
         if (k < 0) continue;
         let arg = args[k] || '';
-        let start = t.index;
+        let start = dollar ? prev.index : t.index;
         let call = next?.isSymbol('(') && adjacent(last, next);
         if (dollar && callAt(tokens, first, defs)) continue;
         let wrap = parens.at(-1) === MATH && !call;
         let one = paint && !!arg && (!RE_SIMPLE_ARG.test(arg.trim())
             || /^[\d.]/.test(arg.trim()) && ahead?.isNumber() && adjacent(ahead, dollar ? prev : t));
-        let lead = body.slice(head, dollar ? prev.index : t.index);
-        let assigned = !parens.length && !lead.trim() && solidAt(tokens, end + 1)?.isSymbol(':');
+        let lead = body.slice(head, start);
+        let colon = solidAt(tokens, end + 1)?.isSymbol(':');
+        let assigned = !parens.length && !lead.trim() && colon;
         if (dollar) {
-            start = prev.index;
             wrap ||= one && !assigned;
         } else if (prev?.isSymbol('@') && adjacent(prev, t)) {
             continue;
         } else if (!paint && parens.at(-1) === ARGS) {
-            if (call || quote || solidAt(tokens, end + 1)?.isSymbol(':') || inWord(tokens, first, end)) continue;
+            if (call || quote || colon || inWord(tokens, first, end)) continue;
         } else if (!wrap) {
             if (!paint || call || blocks.includes(true) || /\sas\s+$/.test(lead) || assigned) continue;
             wrap = one;
