@@ -1,7 +1,6 @@
 import { scan, iterator, textOf, itemsOf, Token } from './tokenizer.js';
 import parseValueGroup from './parse-value-group.js';
 import { parseBody, readRaw, namesOf, rowsOf, readMatch } from './parse-body.js';
-import { adjustName } from '../lib/svg.js';
 
 const RE_ENTITY_TAIL = /&(#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos)$/;
 
@@ -31,7 +30,7 @@ function resolveId(block) {
             block.value.push({ type: 'statement', name: 'class', value: names });
         }
     }
-    block.name = adjustName(baseName);
+    block.name = baseName;
     return block;
 }
 
@@ -170,8 +169,6 @@ function readSvgStatement(iter, head) {
         item.value = value;
         if (name.startsWith('--')) {
             item.variable = true;
-        } else if (!name.includes('--')) {
-            item.name = adjustName(name);
         }
         if (shared && i) {
             item.from = shared;
@@ -189,7 +186,7 @@ function readSvgTail(head, last) {
         last.value += ';' + text;
         return [];
     }
-    return /^\s*[a-z][\w-]*\s*$/i.test(text) ? [makeBlock(adjustName(text.trim()))] : [];
+    return /^\s*[a-z][\w-]*\s*$/i.test(text) ? [makeBlock(text.trim())] : [];
 }
 
 const svg = {

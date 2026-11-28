@@ -114,7 +114,7 @@ test('a bare name is an empty element unless it continues a statement', () => {
     assert.deepEqual(parseSvg('feMerge { feMergeNode; feMergeNode { in: a } }'), svg(
         block('feMerge', [block('feMergeNode'), block('feMergeNode', [statement('in', 'a')])])
     ));
-    assert.deepEqual(parseSvg('feMerge { femergenode }'), svg(block('feMerge', [block('feMergeNode')])));
+    assert.deepEqual(parseSvg('feMerge { feMergeNode }'), svg(block('feMerge', [block('feMergeNode')])));
     assert.deepEqual(parseSvg('any'), svg(block('any')));
     assert.deepEqual(parseSvg('circle { cx: 5 } junk'), svg(block('circle', [statement('cx', '5')]), block('junk')));
     // after a statement it is the statement's next value
@@ -253,24 +253,15 @@ test('a braced value without a selector is kept as text', () => {
     ));
 });
 
-test('names are read without regard to case and emitted in their own', () => {
-    assert.deepEqual(parseSvg('LinearGradient { gradientunits: x; ViewBox: 0 0 1 1 }'), svg(
-        block('linearGradient', [
-            statement('gradientUnits', 'x'),
-            statement('viewBox', '0 0 1 1', { detail: { value: [0, 0, 1, 1] } }),
-        ])
-    ));
-    // the style block and namespaced names too
-    assert.deepEqual(parseSvg('Style { a { fill: red } } use { XLINK:HREF: #a }'), svg(
-        block('style', 'a{fill:red}'),
-        block('use', [statement('xlink:href', '#a')]),
+test('names keep the case they are written in', () => {
+    assert.deepEqual(parseSvg('lineargradient { gradientunits: x; viewbox: 0 0 1 1 }'), svg(
+        block('lineargradient', [statement('gradientunits', 'x'), statement('viewbox', '0 0 1 1')])
     ));
     // names that are also Object.prototype keys pass through as strings
     assert.deepEqual(parseSvg('constructor { __proto__: 1; toString: 2 }'), svg(
-        block('constructor', [statement('__proto__', '1'), statement('tostring', '2')])
+        block('constructor', [statement('__proto__', '1'), statement('toString', '2')])
     ));
-    // custom properties and ids keep theirs
-    assert.deepEqual(parseSvg('Circle#myId { --myVar: 1; style --myProp: 2 }'), svg(
+    assert.deepEqual(parseSvg('circle#myId { --myVar: 1; style --myProp: 2 }'), svg(
         block('circle', [
             statement('--myVar', '1', { variable: true }),
             statement('style --myProp', '2'),

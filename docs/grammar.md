@@ -496,11 +496,10 @@ stop            = color [ number ]
 ```
 
 A block is an element and its rows are its attributes;
-`g circle` and `g > circle` both nest. Names are case-insensitive and
-emitted in SVG spelling (`lineargradient` → `linearGradient`), except
-custom property names. A bare name, `feMergeNode;`, is an empty
-element, except right after a row, where it is the next
-`;`-separated value: `values: 1; 2; 3`. Several names split a value
+`g circle` and `g > circle` both nest. Names are case-sensitive, as
+in SVG: `linearGradient`, not `lineargradient`. A bare name,
+`feMergeNode;`, is an empty element, except right after a row, where
+it is the next `;`-separated value: `values: 1; 2; 3`. Several names split a value
 at spaces or commas after its functions run: `x, y: 1 2`.
 `style { … }` is raw CSS.
 

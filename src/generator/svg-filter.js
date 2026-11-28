@@ -108,7 +108,7 @@ export function expandFilterShorthands(root, seed, warn, chainInput = true) {
     }
     root.value = output;
     for (let token of output) {
-        if (token.type !== 'block' || token.name.toLowerCase() !== 'feturbulence') continue;
+        if (token.type !== 'block' || token.name !== 'feTurbulence') continue;
         token.value = token.value.filter(t => {
             if (t.type !== 'statement' || t.name !== 'numOctaves') return true;
             let n = Math.trunc(t.value);

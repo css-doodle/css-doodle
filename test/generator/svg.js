@@ -297,17 +297,12 @@ test('comma selectors and the child combinator', () => {
     assert.equal(svg('g > circle { fill: red }'), `<svg ${NS}><g><circle fill="red"/></g></svg>`);
 });
 
-test('names are matched against the svg camelCase names', () => {
-    assert.equal(svg('defs { lineargradient#g { gradientunits: userSpaceOnUse } } fegaussianblur { stddeviation: 2 }'),
-        `<svg ${NS}><defs><linearGradient gradientUnits="userSpaceOnUse" id="g"/></defs><feGaussianBlur stdDeviation="2"/></svg>`);
-    assert.equal(svg('viewbox: 0 0 1 1'), `<svg ${NS} viewBox="0 0 1 1"></svg>`);
-    // unknown names are lowercased like in html
-    assert.equal(svg('Cirlce { stopColor: red }'), `<svg ${NS}><cirlce stopcolor="red"/></svg>`);
+test('names are emitted as written', () => {
+    assert.equal(svg('feGaussianBlur { stdDeviation: 2 } fegaussianblur { stddeviation: 2 }'),
+        `<svg ${NS}><feGaussianBlur stdDeviation="2"/><fegaussianblur stddeviation="2"/></svg>`);
     // names that are also Object.prototype keys are ordinary names
-    assert.equal(svg('constructor { __proto__: 1; toString: 2 }'), `<svg ${NS}><constructor __proto__="1" tostring="2"/></svg>`);
-    // the generator's own decisions see the canonical name
-    assert.equal(svg('Circle { draw: 1s }').includes('<animate'), true);
-    assert.equal(svg('feGaussianBlur { animate stddeviation: 1; 5 / 1s }'),
+    assert.equal(svg('constructor { __proto__: 1; toString: 2 }'), `<svg ${NS}><constructor __proto__="1" toString="2"/></svg>`);
+    assert.equal(svg('feGaussianBlur { animate stdDeviation: 1; 5 / 1s }'),
         `<svg ${NS}><feGaussianBlur><animate attributeName="stdDeviation" values="1;5" dur="1s"/></feGaussianBlur></svg>`);
 });
 

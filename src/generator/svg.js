@@ -1,6 +1,6 @@
 import { nextId } from '../lib/fn.js';
 import { isNil, removeQuotes } from '../lib/type.js';
-import { NS, NSXLink, adjustName } from '../lib/svg.js';
+import { NS, NSXLink } from '../lib/svg.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { fillStops, ceil, abs, min, max, hypot, PI } from '../lib/math.js';
 import { getEasingPoints } from '../core/easing.js';
@@ -393,7 +393,6 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
                 }
             }
             else if (keyword === 'animate') {
-                prop = adjustName(prop);
                 let text = String(value);
                 let slash = text.lastIndexOf('/');
                 let values = parseValueGroup(slash < 0 ? text : text.slice(0, slash), { symbol: ';', noSpace: true })
