@@ -91,6 +91,7 @@ const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 const live = new Set();
 const arrived = new Set();
 const added = new Set();
+const loaded = new Set();
 
 const addons = new Map();
 
@@ -113,7 +114,7 @@ function loadAddon(name) {
         addons.set(name, (async () => {
             await new Promise(resolve => setTimeout(resolve));
             for (let host of [CSSDoodle.addonBase, ...ADDON_HOSTS]) {
-                if (!added.has(name) && host && await loadScript(`${host}${name}.js`)) added.add(name);
+                if (!added.has(name) && !loaded.has(name) && host && await loadScript(`${host.replace(/\/?$/, '/')}${name}.js`)) loaded.add(name);
             }
         })().then(() => addons.set(name, true)));
     }
@@ -537,7 +538,7 @@ if (typeof HTMLElement !== 'undefined') {
                 parsed, this.getGrid(), seed, this.getMaxGrid(), null, this._instance, this.extra
             );
             for (let name of parsed.addons) {
-                if (!added.has(name)) compiled.warnings.push({ message: `unknown @${name}` });
+                if (!added.has(name) && !loaded.has(name)) compiled.warnings.push({ message: `unknown @${name}` });
             }
             this.report(compiled.warnings, source);
             return compiled;

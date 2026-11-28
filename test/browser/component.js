@@ -263,6 +263,15 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(asked, ['mirror.test/sweep']);
     }));
 
+    test('@use draws again with an addon that registers some time after its script loads', () => chrome.withPage(async page => {
+        await page.route('https://mirror.test/sweep.js', route => route.fulfill({ body: `window.later = () => { ${sweep} }`, contentType: 'text/javascript' }));
+        await page.evaluate(() => { customElements.get('css-doodle').addonBase = 'https://mirror.test'; });
+        let el = await mount(page, '@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);');
+        await page.evaluate(() => later());
+        await page.waitForFunction(el => getComputedStyle(el.shadowRoot.querySelector('cell')).backgroundImage !== 'none', el, { timeout: 5000 });
+        assertColor((await shot(page, el)).image, 4, 60, '#f00');
+    }));
+
     test('@use does not fetch an addon that registers right after the first draw, as one imported after css-doodle does', () => chrome.withPage(async page => {
         let asked = await serveAddons(page);
         let el = await page.evaluateHandle(() => {
