@@ -183,6 +183,7 @@ test('numbers: decimals, exponents, hex', () => {
 
     assert.deepEqual(tokens('10e9'), [['Number', '10e9']]);
     assert.deepEqual(tokens('.5E9px'), [['Number', '.5E9'], ['Word', 'px']]);
+    assert.deepEqual(tokens('1e1.5'), [['Number', '1e1'], ['Number', '.5']]);
     assert.deepEqual(tokens('10e+9'), [['Number', '10e+9']]);
     assert.deepEqual(tokens('10e-9'), [['Number', '10e-9']]);
     assert.deepEqual(tokens('10e+-9'), [

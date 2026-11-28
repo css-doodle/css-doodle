@@ -117,21 +117,23 @@ function readWord(input, i, len) {
 
 function readNumber(input, i) {
     let j = i + 1;
-    let hasDot = input.charCodeAt(i) === 46;
+    let hasDot = input.charCodeAt(i) === 46, hasExp = false;
     while (true) {
         let c = input.charCodeAt(j);
         if (c === 46) {
             if (hasDot || input.charCodeAt(j + 1) === 46) break;
             hasDot = true;
         }
-        else if (c === 101 || c === 69) {
+        else if ((c === 101 || c === 69) && !hasExp) {
             let sign = input.charCodeAt(j + 1);
             if ((sign === 43 || sign === 45) && isDigitCode(input.charCodeAt(j + 2))) {
                 j += 3;
+                hasDot = hasExp = true;
                 continue;
             }
             if (isDigitCode(sign)) {
                 j += 2;
+                hasDot = hasExp = true;
                 continue;
             }
             break;
