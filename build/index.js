@@ -6,7 +6,7 @@ import swc from '@swc/core';
 import packageInfo from '../package.json' with { type: 'json' };
 import { TAG_RE, stripTaggedTemplates, squeezeGlslTemplates, mangleGlsl, seedGlslNames } from './tagged-template.js';
 
-const GLSL_NAMES = ['pattern', 'scene', 'glsl-math-transformer'];
+const GLSL_NAMES = ['pattern', 'scene', 'glsl-math-transformer', 'shaders'];
 const GLSL_FILES = new RegExp(String.raw`(?:^|[/\\])(${GLSL_NAMES.join('|')})\.js$`);
 
 const collapseTaggedTemplates = {
@@ -34,13 +34,17 @@ console.time('Build time');
 const INTERNAL_PROPS = [
     // Token predicates
     'isSymbol', 'isSpace', 'isWord', 'isNumber',
-    // Generator private methods (src/generator/css.js)
+    // Generator private methods & fields (src/generator/css.js)
     'addRule', 'addRaw', 'addFont', 'scopedVars', 'isRef', 'groupVar',
     'calcContext', 'condContext', 'frameContext', 'callFunc', 'composeSelector',
     'readVar', 'composeComposable', 'composeArgument', 'injectVariables',
     'getComposedValue', 'composeRule', 'composeRuleValue', 'composeVars',
     'preCompose', 'scanTokens', 'condInfo', 'condSelector', 'addCellRule',
     'layoutCells', 'composeGroup', 'printGroups', 'compose',
+    'rawRules', 'keyframes', 'isGapSet', 'ruleMemo', 'condMemo', 'warned',
+    'hasPlace', 'hasTile', 'bgSized', 'nextId', 'filterIds', 'skips',
+    'onPiece', 'cover', 'hasAnimation', 'families', 'shared', 'byRef',
+    'seqRead', 'singlePart', 'holes', 'uniforms', 'scope', 'texts', 'chain',
     // CSSDoodle internal-only methods & fields (src/component/index.js)
     'waitForViewport', 'waitForSource', 'reducesMotion', 'syncMotion',
     'watchViewport', 'getMaxGrid', 'getGrid', 'cellRules', 'pauseCells',
@@ -48,7 +52,8 @@ const INTERNAL_PROPS = [
     'shouldRebuild', 'buildGrid', 'applyStyles', 'clockNow', 'restamp',
     'mountFilters', 'setStyle', 'reflow', 'syncSvgAnimations', 'report',
     'shaderRenders', 'observers', 'gridSize',
-    // Internal parser, AST, SVG, shader & calc properties (bundle-only)
+    'animations', 'cleanup', 'mount', 'patch', 'start', 'generate',
+    // Internal parser, AST, SVG, shader, shape & calc properties (bundle-only)
     'headIndex', 'findSpareDefs', 'ignoreInlineComment', 'lineCommentsIn',
     'contextVariable', 'readStatement', 'readBlocks',
     'readTail', 'rawValue', 'noSpace', 'hasTransition',
@@ -64,6 +69,11 @@ const INTERNAL_PROPS = [
     'columnRule', 'rowRule', 'calcTemplate', 'cellPrefix', 'spaced',
     'expanded', 'rings', 'hasFunc', 'keyword', 'ruleOrder', 'dispose',
     'groups', 'prefix', 'suffix', 'misses',
+    'dotted', 'candidates', 'variants', 'endIndex', 'pureName', 'times',
+    'variable', 'pseudo', 'using', 'defs', 'calls', 'bare', 'unused', 'curr',
+    'evenodd', 'positive', 'cuts', 'preset', 'hasPoints', 'growth', 'rim', 'formula',
+    'atlas', 'drawing', 'counts', 'sites', 'scales', 'filled', 'lined',
+    'shaped', 'loose', 'vertex', 'fragment', 'textures', 'marks', 'record', 'slots',
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
 

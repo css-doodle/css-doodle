@@ -5,19 +5,20 @@ export const TAG_RE = new RegExp(String.raw`\b(?:${TAGS.join('|')})\``);
 
 const GLSL_PUNCT = /[-+*/%<>=!&|^?:,;(){}\[\]]/;
 const GLSL_GLUE = /^(\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\^\^|[-+*/%&|^]=|\/[/*])$/;
-const GLSL_EDGE = /^[;,()\[\]{}]$/;
+const GLSL_LEAD_EDGE = /^[;,()\[\]{}]$/;
+const GLSL_TRAIL_EDGE = /^[;,()\[\]{}=]$/;
 
 const GLSL_IDENT = /\\[nrtb]|(?<=^|[^a-zA-Z0-9_$])g_[a-zA-Z]\w*\b|(?<=\\[nrtb])g_[a-zA-Z]\w*\b/g;
 const GLSL_KEEP = new Set(['g_place', 'g_to']);
-const GLSL_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const GLSL_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const glslNames = new Map();
 
 function mangleGlslIdent(match) {
     if (match[0] === '\\' || GLSL_KEEP.has(match)) return match;
     let short = glslNames.get(match);
     if (!short) {
-        let n = glslNames.size;
-        short = '_' + GLSL_CHARS[n % 52] + (n >= 52 ? GLSL_CHARS[(n / 52 | 0) - 1] : '');
+        let n = glslNames.size, base = GLSL_CHARS.length;
+        short = '_' + GLSL_CHARS[n % base] + (n >= base ? GLSL_CHARS[(n / base | 0) - 1] : '');
         glslNames.set(match, short);
     }
     return short;
@@ -71,7 +72,7 @@ function cssCollapse(s, first, last) {
 function glslSqueeze(line) {
     return line.replace(/\s+/g, ' ')
         // 1.0 → 1., 0.5 → .5
-        .replace(/(?<=[^\w.])(\d+\.)0+(?=[^\w.])/g, '$1').replace(/(?<=[^\w.])0\.(?=\d)/g, '.').replace(/(.) (?=(.))/g, (space, before, after) =>
+        .replace(/(?<=^|[^\w.])(\d+\.)0+(?=$|[^\w.])/g, '$1').replace(/(?<=^|[^\w.])0\.(?=\d)/g, '.').replace(/(.) (?=(.))/g, (space, before, after) =>
         (GLSL_PUNCT.test(before) || GLSL_PUNCT.test(after)) && !GLSL_GLUE.test(before + after)
             ? before
             : space
@@ -94,41 +95,50 @@ function glslCollapse(s, first, last, afterDirective) {
         ? l.replace(/^#define (\S+) (.+)$/, (_, lhs, rhs) => `#define ${lhs} ${glslSqueeze(rhs)}`)
         : /^#/.test(l) ? l : glslSqueeze(l)
     ).join('\n');
-    if (!out) return first || last ? '' : leading === '\n' ? '\n' : leading || trailing;
+    if (!out) return first || last ? '' : leading === '\n' ? '\n' : leadWs?.includes('\n') ? '' : leading || trailing;
     if (out.startsWith('#') && !first) leading = '\n';
-    else if (leading === ' ' && GLSL_EDGE.test(out[0])) leading = '';
-    if (trailing === ' ' && GLSL_EDGE.test(out.at(-1)) && !out.split('\n').at(-1).startsWith('#')) trailing = '';
+    else if (leading === ' ' && GLSL_LEAD_EDGE.test(out[0])) leading = '';
+    if (trailing === ' ' && GLSL_TRAIL_EDGE.test(out.at(-1)) && !out.split('\n').at(-1).startsWith('#')) trailing = '';
     return leading + out + trailing;
 }
 
 const GLSL_CODE_RE = /(?:^|\b)(?:vec[234]|float|int|bool|mat[234]|for\s*\(|if\s*\(|mix\(|min\(|max\(|length\(|clamp\(|pow\(|abs\(|sign\(|trunc\(|rect\(|radians\()|;\s*\\n|\s=\s/;
-const GLSL_SKIP_RE = /unknown|invalid|missing|unused|misplaced|read-only|expected|no /;
+const GLSL_STR_RE = /(?:^|\b)(?:vec[234]|float|int|bool|mat[234]|void\s+main|uniform\s+|flat\s+|if\s*\(|mix\(|min\(|max\(|dot\(|length\(|clamp\(|#define\s|FragColor|u_resolution|u_mouse|u_px|u_drag|u_slot|g_to|g_place|g_L|g_hi|g_lo|g_open|g_shadow|g_line|g_masked)/;
+const GLSL_SKIP_RE = /^(?:unknown|invalid|missing|unused|misplaced|read-only|expected|no |use |grid:)|\blimit\b|\btraced\b/;
 
 export function squeezeGlslTemplates(src) {
     const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
     const edits = [];
     walk(ast, node => {
-        if (node.type !== 'TemplateLiteral') return;
-        const qs = node.quasis;
-        const joined = qs.map(q => q.value.raw).join('X');
-        if (!GLSL_CODE_RE.test(joined) || GLSL_SKIP_RE.test(joined)) return;
-        for (let i = 0; i < qs.length; i++) {
-            const q = qs[i];
-            const raw = q.value.raw;
-            if (raw.includes('#')) continue;
-            let lead = /^\s/.test(raw) ? ' ' : '';
-            let trail = /\s$/.test(raw) ? ' ' : '';
-            let body = raw.replace(/\\n/g, '').trim();
-            let text;
-            if (body) {
-                body = glslSqueeze(body);
-                if (i === 0 || GLSL_EDGE.test(body[0])) lead = '';
-                if (i === qs.length - 1 || GLSL_EDGE.test(body.at(-1))) trail = '';
-                text = lead + body + trail;
-            } else {
-                text = (i === 0 || i === qs.length - 1) ? '' : ' ';
+        if (node.type === 'TemplateLiteral') {
+            const qs = node.quasis;
+            const joined = qs.map(q => q.value.raw).join('X');
+            if (!GLSL_CODE_RE.test(joined) || GLSL_SKIP_RE.test(joined)) return;
+            for (let i = 0; i < qs.length; i++) {
+                const q = qs[i];
+                const raw = q.value.raw;
+                if (!raw || raw.includes('#')) continue;
+                let lead = /^\s/.test(raw) ? ' ' : '';
+                let trail = /\s$/.test(raw) ? ' ' : '';
+                let body = raw.replace(/\\n/g, '').trim();
+                let text;
+                if (body) {
+                    body = glslSqueeze(body);
+                    if (i === 0 || GLSL_LEAD_EDGE.test(body[0])) lead = '';
+                    if (i === qs.length - 1 || GLSL_TRAIL_EDGE.test(body.at(-1))) trail = '';
+                    text = lead + body + trail;
+                } else {
+                    text = (i === 0 || i === qs.length - 1 || raw.includes('\n')) ? '' : ' ';
+                }
+                if (text !== raw) edits.push({ start: q.start, end: q.end, text });
             }
-            if (text !== raw) edits.push({ start: q.start, end: q.end, text });
+        } else if (node.type === 'Literal' && typeof node.value === 'string') {
+            const s = node.value;
+            if (!GLSL_STR_RE.test(s) || GLSL_SKIP_RE.test(s)) return;
+            const out = s.startsWith('#define ')
+                ? s.replace(/^#define (\S+) (.+)$/, (_, a, b) => `#define ${a} ${glslSqueeze(b)}`)
+                : glslSqueeze(s.replace(/\n/g, ' ')).trim();
+            if (out !== s) edits.push({ start: node.start, end: node.end, text: JSON.stringify(out) });
         }
     });
     if (!edits.length) return src;
