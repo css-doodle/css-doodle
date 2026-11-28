@@ -49,10 +49,17 @@ function patternToImage(host, pattern) {
     let quiet = false;
     let addon = pattern.fname?.split('.').reduce((fn, key) => fn?.[key], Func);
     let generate = pattern.fname === 'scene' ? generateScene : addon?.shader || generatePattern;
-    let source = generate(pattern.source, host.extra, message => {
+    let warn = message => {
         quiet = true;
         host.report([{ message }]);
-    });
+    };
+    let source;
+    try {
+        source = generate(pattern.source, host.extra, warn);
+    } catch (err) {
+        warn(err.message);
+        return Promise.resolve();
+    }
     return shaderToImage(host, { ...pattern, quiet, source });
 }
 
