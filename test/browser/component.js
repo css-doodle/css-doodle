@@ -600,6 +600,17 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await el.evaluate(el => el.warnings), []);
     }));
 
+    test('stroke() draws the line of an arc where it runs through the middle of a pixel quad', () => chrome.withPage(async page => {
+        // the line is at x = 91, between pixels 90 and 91, where |d| folds and its slope reads 0
+        for (let d of ['arc(pos, 31 / 120, -1, 1)', 'abs(length(vec2(du, dv)) - 31 / 120)']) {
+            let el = await mount(page, `@grid: 1 / 120px; @content: @paint(fill: #000; fill: #fff, stroke(${d}, 2px););`);
+            let { image } = await shot(page, el);
+            assertColor(image, 90, 60, '#fff');
+            assertColor(image, 91, 60, '#fff');
+            assertColor(image, 94, 60, '#000');
+        }
+    }));
+
     test('a turned cell draws its shader at its own size, not its turned bounding box', () => chrome.withPage(async page => {
         let el = await mount(page, '@grid: 1 / 120px 200px; rotate: 3deg; @content: @paint(fill: #f00);');
         await settle(page, el);

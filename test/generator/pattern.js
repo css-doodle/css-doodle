@@ -1147,6 +1147,20 @@ test('angle, circle, rect, stroke, union, intersect and subtract', () => {
     assert.doesNotMatch(shader('fill: red'), /float circle|g_stroke|g_union|float rect/);
 });
 
+test('stroke() takes the slope of segment(), arc() and abs() from how their point is made', () => {
+    let floor = code => shader(`fill: red, stroke(${code})`).match(/g_stroke\((.*)\)\);/)[1];
+    assert.match(floor('arc(pos, .3, 0, 5), 2px'), /, \(2\.0 \* px\), 1\.0 \/ g_res$/);
+    assert.match(floor('segment(3mod(pos, .2) - .1, vec2(0), vec2(.1))'), /, 0\.0, 3\.0 \* 1\.0 \/ g_res$/);
+    assert.match(floor('abs(length(rotate(vec2(du, dv), random() * turn)) - .3)'), /, min\(X \/ u_resolution\.x, Y \/ u_resolution\.y\)$/);
+    let held = shader('q: vec2(du, dv); d: 1e9; k*3 { d: min(d, arc(q - .1k, .5, 0, 7)); } fill: red, stroke(d)');
+    assert.match(held, /g_stroke\(g_\d+, 0\.0, min\(X \/ u_resolution\.x, Y \/ u_resolution\.y\)\)/);
+    // a signed or bent field keeps its own slope
+    for (let code of ['circle(pos, .3)', 'segment(pos + .1noise(pos), vec2(0), vec2(.3))', 'segment(rotate(pos, length(pos)), vec2(0), vec2(.3))', 'arc(vec2(du, .5), .3, 0, 5)']) {
+        assert.doesNotMatch(floor(code), /g_res|u_resolution/, code);
+    }
+    assert.ok(shader('fill: red, stroke(arc(pos, .3, 0, 5))').includes('float g_stroke(float d, float w, float s)'));
+});
+
 test('smin() is a smooth union', () => {
     assert.equal(color('fill: smin(x, y, .1)'), color('fill: union(x, y, .1)'));
 });

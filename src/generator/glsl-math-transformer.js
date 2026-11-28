@@ -110,7 +110,7 @@ function lex(source) {
     return tokens;
 }
 
-export function compile(code, { types = { __proto__: null }, names, unknown, warn, rand } = {}) {
+export function compile(code, { types = { __proto__: null }, names, unknown, warn, rand, scales } = {}) {
     const source = hexColors(code);
     const tokens = lex(source);
 
@@ -281,6 +281,8 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
                 return cast(out, res, exp);
             }
             if (n.val === 'gradient') return cast(gradient(a, res), res, exp);
+            const s = n.val === 'g_stroke' && scales && scaleOf(a[0]);
+            if (s && s !== '0') return cast(`g_stroke(${gen(a[0], 'float')}, ${a[1] ? gen(a[1], 'float') : '0.0'}, ${s})`, res, exp);
             const wide = /^vec/.test(res) && !CALL_TYPES[n.val] && n.val !== res;
             let args = a.map((v, i) => gen(v, res[0] === 'b' ? null : wide && !isVector(infer(v)) && !SCALAR_ARGS[n.val]?.includes(i) ? res : 'float'));
             if (POINTS.has(n.val) && a.length > 1 && !isVector(infer(a[0]))) {
@@ -337,6 +339,22 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         return lab ? `g_rgb(${out})` : out;
     }
 
+    function scaleOf(n) {
+        if (!n || n.type === 'Lit') return n && '0';
+        if (n.type === 'Var') return n.val in scales ? scales[n.val] : '0';
+        const all = (n.args || [n.left, n.right].filter(Boolean)).map(scaleOf), moving = all.filter(v => v !== '0');
+        if (all.includes(null)) return null;
+        if (!moving.length) return '0';
+        if (n.type !== 'Bin' && n.type !== 'Call' || /^(vec2|min|max|match|g_union|g_intersect|g_subtract)$/.test(n.val)) {
+            return n.val === 'vec2' && all.includes('0') ? '0' : [...new Set(moving)].reduce((a, b) => `min(${a}, ${b})`);
+        }
+        if (moving.length > 1) return null;
+        if (/^[-+]$/.test(n.val) || all[0] !== '0' && /^(rotate|mod|fract|abs|length|distance|segment|arc)$/.test(n.val)) return moving[0];
+        if (n.val === '*' && n.left.type === 'Lit') return `${float(Math.abs(n.left.val))} * ${moving[0]}`;
+        if (/^[*/]$/.test(n.val) && n.right.type === 'Lit') return `${moving[0]} ${n.val} ${float(Math.abs(n.right.val))}`;
+        return null;
+    }
+
     function infer(n) {
         return n ? n.t || (n.t = inferType(n)) : 'float';
     }
@@ -375,5 +393,5 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
 
     const tree = parse();
     stray();
-    return { type: infer(tree), code: exp => gen(tree, exp) };
+    return { type: infer(tree), code: exp => gen(tree, exp), scale: scales && scaleOf(tree) };
 }

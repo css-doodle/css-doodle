@@ -90,11 +90,14 @@ const WORDS = [
         return clamp((v - a) / max(b - a, w + 1e-5), 0.0, 1.0);
     }`],
     [/\bg_stroke\(/, glsl`
-    float g_stroke(float d, float w) {
+    float g_stroke(float d, float w, float s) {
         float res = min(u_resolution.x, u_resolution.y);
-        float e = abs(d) / max(length(vec2(dFdx(d), dFdy(d))), 1e-6);
+        float e = abs(d) / max(length(vec2(dFdx(d), dFdy(d))), max(s, 1e-6));
         float h = 0.5 * max(w * res, 1.0);
         return clamp(h - e + 0.5, 0.0, 1.0) * (w > 0.0 ? min(w * res, 1.0) : 1.0);
+    }
+    float g_stroke(float d, float w) {
+        return g_stroke(d, w, 0.0);
     }
     float g_stroke(float d) {
         return g_stroke(d, 0.0);
@@ -259,7 +262,7 @@ export function compileValue(value, named, expr, extra, warn, expect) {
         let e = expr(items[0]);
         let type = e.type === 'int' ? 'float' : e.type;
         let code = e.code(expect || type);
-        return code ? { type, code } : null;
+        return code ? { type, code, scale: e.scale } : null;
     }
     let n = 0, codes = [];
     for (let v of items) {
@@ -299,7 +302,7 @@ function vector(n, items) {
 }
 
 function expr(code, scope, ctx) {
-    return parse(code, { types: ctx.types, names: scope.ids, unknown: ctx.unknown, warn: ctx.warn, rand: () => `rand(vec2(g_i, ${scope.key || '0.0'}), ${float(++ctx.sites)})` });
+    return parse(code, { types: ctx.types, names: scope.ids, unknown: ctx.unknown, warn: ctx.warn, scales: ctx.scales, rand: () => `rand(vec2(g_i, ${scope.key || '0.0'}), ${float(++ctx.sites)})` });
 }
 
 function generateStatement(name, value, scope, ctx) {
@@ -331,6 +334,7 @@ function generateStatement(name, value, scope, ctx) {
         if (!v) return '';
         if (!own) {
             let copy = id ? '' : generateStatement(base, base, scope, ctx);
+            keepScale(id || scope.ids[base], !part && v, ctx);
             return `${copy}${id || scope.ids[base]}${part ? '.' + part : ''} = ${v.code};\n`;
         }
     } else {
@@ -341,7 +345,12 @@ function generateStatement(name, value, scope, ctx) {
     ctx.declared.add(name);
     ctx.types[id] = v.type;
     if (/^\d+$/.test(value)) ctx.counts.set(id, Number(value));
+    keepScale(id, v, ctx);
     return `${v.type} ${id} = ${v.code};\n`;
+}
+
+function keepScale(id, v, ctx) {
+    if (ctx.scales) ctx.scales[id] = v?.scale ?? null;
 }
 
 function generateFill(value, scope, ctx, opts) {
@@ -656,6 +665,9 @@ export default function drawPattern(code, extra, warn = () => {}) {
         else parts.push(w);
     }
     ctx.marks = !!marks || drawsMarks(tokens);
+    if (!ctx.marks && /\bstroke\(/.test(code)) {
+        ctx.scales = { __proto__: null, pos: '1.0 / g_res', uv: '1.0 / max(u_resolution.x, u_resolution.y)', du: 'X / u_resolution.x', dv: 'Y / u_resolution.y' };
+    }
     let textures = new Map();
     for (let { type, name, value } of tokens) {
         if (type === 'texture') {
