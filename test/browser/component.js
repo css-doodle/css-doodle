@@ -805,6 +805,14 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await outlines(), ['p']);
     }));
 
+    test('cells: ::letters gives the text back when the doodle goes', () => chrome.withPage(async page => {
+        await page.evaluate(() => document.body.innerHTML = '<h1>Hi <em>new</em> café</h1>');
+        let el = await mount(page, 'color: red;', { seed: 1, cells: 'h1::letters' });
+        await el.evaluate(el => el.remove());
+        assert.deepEqual(await page.evaluate(() => [document.querySelector('h1').innerHTML, document.querySelectorAll('[cssd-split]').length]),
+            ['Hi <em>new</em> café', 0]);
+    }));
+
     test('cells: rows and columns come from the page, follow a resize, and @udx measures from each element',() => chrome.withPage(async page => {
         await page.evaluate(() => document.body.innerHTML =
             '<div id="p" style="display:flex;flex-wrap:wrap;width:180px">' + '<i style="width:60px;height:40px"></i>'.repeat(7) + '</div>');

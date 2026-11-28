@@ -366,6 +366,12 @@ if (typeof HTMLElement !== 'undefined') {
             }
             this._cells?.forEach(el => el.removeAttribute('cssd-' + this._instance));
             this._hosts?.forEach(el => el.removeAttribute(`cssd-${this._instance}-host`));
+            if (this._cells?.[0]?.hasAttribute(SPLIT)) {
+                for (let copy of this._hosts.flatMap(el => [...el.querySelectorAll(`[${SPLIT}=text]`)])) {
+                    if (!copy.source.data) copy.source.data = copy.textContent;
+                    copy.nextSibling?.remove(), copy.remove();
+                }
+            }
             unbindUniforms(this);
             hoistProperties(this);
             clearInterval(this._auto_update_timer);
