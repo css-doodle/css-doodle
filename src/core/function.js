@@ -458,7 +458,7 @@ function createNoise(outline) {
             scale = clamp(scale, 0, Infinity);
             octave = clamp(octave, 1, 100);
 
-            if (to === undefined) [from, to] = [0, from ?? 1];
+            if (to === undefined) [from, to] = [isLetter(from) ? (from < 'a' ? 'A' : 'a') : 0, from ?? 1];
             from ??= 0;
 
             if (outline) {
@@ -472,9 +472,13 @@ function createNoise(outline) {
             let { noise2d, offsetX, offsetY } = context[counter] ??= {
                 noise2d: new Noise(random), offsetX: random(), offsetY: random()
             };
-            let transform = (isLetter(from) && isLetter(to)) ? byCharcode : byUnit;
             let t = noise2d.fbm((offsetX + u) * frequency, (offsetY + v) * frequency, octave, scale);
-            let fn = transform((from = 0, to = 1) => map2d(t, from, to, scale));
+            let fn = (isLetter(from) && isLetter(to))
+                ? byCharcode((a, b) => {
+                    let k = Math.abs(b - a);
+                    return a + Math.sign(b - a) * Math.min(Math.floor(map2d(t / scale, 0, k + 1)), k);
+                })
+                : byUnit((from = 0, to = 1) => map2d(t, from, to, scale));
             return pushStack(context, 'lastRand', fn(from, to));
         };
     };

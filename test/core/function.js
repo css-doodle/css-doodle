@@ -253,6 +253,22 @@ test('@R: the seed draws the same noise field, so seeded art keeps its values', 
     assert.deepEqual(values('10', 'scale=2'), values('10').map(v => +(v * 2).toFixed(10)));
 });
 
+test('@R: a letter range reaches both ends, one letter counts from a, scale leaves letters alone', () => {
+    let grid = { x: 32, y: 32, z: 1, count: 1024 };
+    let values = (...args) => ['1', '2', '3', '4'].flatMap(seed => {
+        let env = { context: {}, extra: [], random: createRandom(seed).random };
+        let out = [];
+        for (let y = 1; y <= 32; y++) for (let x = 1; x <= 32; x++) out.push(Function.R({ x, y, grid }, env, 1)(...args));
+        return out;
+    });
+    let letters = values('a', 'e');
+    assert.deepEqual([...new Set(letters)].sort(), ['a', 'b', 'c', 'd', 'e']);
+    assert.deepEqual(values('e', 'a'), letters.map(c => String.fromCharCode(198 - c.charCodeAt(0))));
+    assert.deepEqual(values('e'), letters);
+    assert.deepEqual(values('E'), letters.map(c => c.toUpperCase()));
+    assert.deepEqual(values('a', 'e', 'scale=2'), letters);
+});
+
 test('@R: inside a sequence the step position is sampled, as the cell position is outside one', () => {
     let grid = { x: 4, y: 1, z: 1, count: 4 };
     let cells = [1, 2, 3, 4].map(x =>
