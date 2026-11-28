@@ -316,17 +316,20 @@ function cellContext(cell, extra) {
 
 function evalTemplateHoles({ holes, names, signSensitive }, frame, extra, target) {
     let n = holes.length;
-    let values = new Array(n);
+    let values = new Array(n), raw = new Array(n);
     frame.env.extra.push(extra);
     for (let i = 0; i < n; i++) {
-        let v = holes[i](frame, extra);
+        let v = raw[i] = holes[i](frame, extra);
         values[i] = (/%$/.test(v) ? toPlainNumber(v.slice(0, -1)) : null) ?? v;
     }
     frame.env.extra.pop();
     let context = target || cellContext(frame.cell, frame.env.extra);
     for (let i = 0; i < n; i++) {
         let num = toPlainNumber(values[i]);
-        if (num === null || (signSensitive[i] && isSignLeading(values[i]))) {
+        if (num === null) {
+            return { values: raw };
+        }
+        if (signSensitive[i] && isSignLeading(values[i])) {
             return { values };
         }
         context[names[i]] = num;
