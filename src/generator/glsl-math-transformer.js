@@ -70,6 +70,7 @@ const swizzle = s => (s = s.slice(s.lastIndexOf('.'))).length > 2 ? `vec${s.leng
 function cast(out, res, exp) {
     if (!exp || exp === res || exp === 'float' && /vec|mat|sampler/.test(res)) return out;
     if (exp === 'bool' && /^b?vec/.test(res)) return `any(${res[0] === 'b' ? out : `b${res}(${out})`})`;
+    if (exp === 'vec4' && res === 'vec3') return `vec4(${out}, 1.0)`;
     return `${exp}(${out})`;
 }
 
@@ -284,7 +285,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             const s = n.val === 'g_stroke' && scales && scaleOf(a[0]);
             if (s && s !== '0') return cast(`g_stroke(${gen(a[0], 'float')}, ${a[1] ? gen(a[1], 'float') : '0.0'}, ${s})`, res, exp);
             const wide = /^vec/.test(res) && !CALL_TYPES[n.val] && n.val !== res;
-            let args = a.map((v, i) => gen(v, res[0] === 'b' ? null : wide && !isVector(infer(v)) && !SCALAR_ARGS[n.val]?.includes(i) ? res : 'float'));
+            let args = a.map((v, i) => gen(v, res[0] === 'b' ? null : wide && (!isVector(infer(v)) || infer(v) + res === 'vec3vec4') && !SCALAR_ARGS[n.val]?.includes(i) ? res : 'float'));
             if (POINTS.has(n.val) && a.length > 1 && !isVector(infer(a[0]))) {
                 args = args.flatMap((v, i) => i % 2 ? [] : i + 1 < args.length ? `vec2(${v}, ${args[i + 1]})` : v);
             }

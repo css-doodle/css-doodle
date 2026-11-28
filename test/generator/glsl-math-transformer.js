@@ -511,7 +511,9 @@ test('unknown may answer with a color, which is a vec3 or vec4 literal', () => {
     const colors = { __proto__: null, red: [1, 0, 0], glass: [0, 0, 1, 0.5] };
     const unknown = n => colors[n];
     assert.equal(transform('red', { unknown }), 'vec3(1.0, 0.0, 0.0)');
-    assert.equal(transform('mix(red, glass, .5)', { unknown }), 'mix(vec3(1.0, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.5), .5)');
+    assert.equal(transform('mix(red, glass, .5)', { unknown }), 'mix(vec4(vec3(1.0, 0.0, 0.0), 1.0), vec4(0.0, 0.0, 1.0, 0.5), .5)');
+    assert.equal(transform('match(x > 0, red, glass)', { unknown }), '((x > 0.0) ? vec4(vec3(1.0, 0.0, 0.0), 1.0) : vec4(0.0, 0.0, 1.0, 0.5))');
+    assert.equal(transform('pick(k: red, glass)', { unknown }), 'vec4[](vec4(vec3(1.0, 0.0, 0.0), 1.0), vec4(0.0, 0.0, 1.0, 0.5))[g_pick(k, 2)]');
     assert.equal(transform('red.g + glass.a', { unknown }), '(vec3(1.0, 0.0, 0.0).g + vec4(0.0, 0.0, 1.0, 0.5).a)');
     assert.equal(transform('red', { unknown, type: true }), 'vec3');
     // a mapped name wins over a color of the same spelling
