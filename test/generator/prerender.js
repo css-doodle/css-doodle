@@ -77,6 +77,9 @@ test('an unmatched closing template tag in content does not end the shadow root'
     assert.equal(stray.html.match(/<cell [^>]+>hi<\/cell>/g).length, 4);
     let kept = await prerender('@grid: 1; @content: "<template><i>t</i></template>ok";', { seed: 1 });
     assert.match(kept.html, /<cell [^>]+><template><i>t<\/i><\/template>ok<\/cell>/);
+    let filter = await prerender('filter: @svg-filter(<filter></filter></template></css-doodle><b>x</b>);', { seed: 1 });
+    assert.equal(filter.html.match(/<\/template>/g).length, 1);
+    assert.ok(filter.html.endsWith('</filter><b>x</b></svg></ft></css-doodle>'));
 });
 
 test('nested doodles are resolved to svg images', async () => {

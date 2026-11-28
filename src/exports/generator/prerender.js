@@ -20,9 +20,9 @@ function escapeAttr(text) {
     return String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 }
 
-function dropStrayTemplateEnds(html) {
+function dropStrayEnds(html, name) {
     let depth = 0;
-    return html.replace(/<(\/?)template(?=[\s/>])[^>]*>/gi, (tag, end) => {
+    return html.replace(new RegExp(`<(/?)${name}(?=[\\s/>])[^>]*>`, 'gi'), (tag, end) => {
         if (!end) return depth++, tag;
         return depth ? (depth--, tag) : '';
     });
@@ -94,13 +94,13 @@ export default async function prerender(code = '', options = {}) {
 
     let shadow = `<style>${sheet.replace(/\n\s+/g, ' ').replace(/<\/(style)/gi, '<\\/$1')}</style>`;
     if (styles.cells || styles.container || hasEntries(content)) {
-        shadow += dropStrayTemplateEnds(createGrid(grid, compiled));
+        shadow += dropStrayEnds(createGrid(grid, compiled), 'template');
     }
-    let defs = Object.values(filters).join('');
+    let defs = dropStrayEnds(Object.values(filters).join(''), 'template');
     let light = '';
     if (defs) {
         shadow += `<slot name="ft"></slot><ft style="${FilterHolderStyle}">${defs}</ft>`;
-        light = `<ft slot="ft" style="${FilterHolderStyle}">${defs}</ft>`;
+        light = `<ft slot="ft" style="${FilterHolderStyle}">${dropStrayEnds(defs, 'css-doodle')}</ft>`;
     }
 
     let before = '';
