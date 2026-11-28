@@ -75,8 +75,13 @@ export function stampSvgImages(host, sheet) {
     let t = host.clockNow();
     return sheet.replace(/url\("data:image\/svg\+xml;utf8,([^"#]*)(#[^"]*)?"\)/g, (m, data, hash = '') => {
         if (!hasImageClock(data)) return m;
-        let svg = decodeURIComponent(data)
-            .replace(RE_SMIL, tag => shiftSmil(tag, t, paused))
+        let svg;
+        try {
+            svg = decodeURIComponent(data);
+        } catch {
+            return m;
+        }
+        svg = svg.replace(RE_SMIL, tag => shiftSmil(tag, t, paused))
             .replace(/<style[^>]*>[\s\S]*?<\/style>|\sstyle=(?:"[^"]*"|'[^']*')/g, s => shiftCssAnimations(s, t));
         if (paused && RE_CSS_CLOCK.test(svg)) {
             svg = svg.replace(/<\/svg>\s*$/, `<style>${PAUSED_RULE}</style></svg>`);

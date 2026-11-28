@@ -101,6 +101,11 @@ test('the fragment of a filter url survives', () => {
     assert.equal(decode(out), '<svg><animate dur="1s" begin="-500ms"/></svg>');
 });
 
+test('a hand-written svg url with a bare % is left as written', () => {
+    let sheet = `url("data:image/svg+xml;utf8,%3Csvg width='100%'%3E%3Canimate dur='1s'/%3E%3C/svg%3E")`;
+    assert.equal(stampSvgImages(host(0.5, true), sheet), sheet);
+});
+
 test('a nested sheet runs with the host clock and holds when paused', () => {
     const PAUSED_RULE = PAUSED.slice(7, -8);
     let sheet = 'cell{animation:spin 4s}';
