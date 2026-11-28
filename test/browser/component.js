@@ -710,6 +710,15 @@ describe('component', { concurrency: 4 }, () => {
         assert.equal(await el.evaluate(el => [el.shadowRoot.querySelectorAll('cell').length, el.children.length].join()), '25,0');
     }));
 
+    test('cells: one cell with a filter is a doodle of its own again without the attribute', () => chrome.withPage(async page => {
+        await page.evaluate(() => document.body.innerHTML = '<p>x</p>');
+        let el = await mount(page, 'background: red; filter: @svg-filter(feTurbulence { baseFrequency: .1 });', { seed: 1, cells: 'p' });
+        await next(el, 'update');
+        await el.evaluate(el => el.removeAttribute('cells'));
+        await arrived(el);
+        assert.equal(await el.evaluate(el => el.shadowRoot.querySelectorAll('cell').length), 1);
+    }));
+
     test('cells: its rules weigh one id against the page\'s own styles', () => chrome.withPage(async page => {
         await page.evaluate(() => document.body.innerHTML =
             '<style>ul li.k.k { color: blue } #u li { background-color: blue }</style><ul id="u"><li class="k">x</li><li class="k">x</li></ul>');

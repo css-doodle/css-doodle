@@ -715,8 +715,8 @@ if (typeof HTMLElement !== 'undefined') {
             if (!this.shadowRoot.firstChild || this.shadowRoot.querySelector('css-doodle')) {
                 return true;
             }
-            let { x, y, z } = this.gridSize;
-            if (grid.x !== x || grid.y !== y || grid.z !== z) {
+            let { x, y, z, cells } = this.gridSize;
+            if (cells || grid.x !== x || grid.y !== y || grid.z !== z) {
                 return true;
             }
             if (JSON.stringify(old.content) !== JSON.stringify(compiled.content)) {
