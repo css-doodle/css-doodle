@@ -1022,6 +1022,11 @@ test('warnings collect on the compiled result', () => {
     // a plain @word without an argument list is not a typo signal
     compiled = compile('content: "hi @example";');
     assert.equal(compiled.warnings.length, 0);
+    // a cell selector ended by ; instead of a block selects nothing
+    for (let [code, message] of [['@nth(2); color: red;', '@nth needs {}'], ['@even;', '@even needs {}'], ['@match(x > 1: color: red);', '@match needs {}']]) {
+        assert.deepEqual(compile(code, '2').warnings.map(w => w.message), [message], code);
+    }
+    assert.equal(compile('@import url(a.css); @layer a, b;').warnings.length, 0);
 });
 
 test('composed arguments in conditional block heads unwrap to their value', () => {

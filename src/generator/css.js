@@ -1143,7 +1143,9 @@ class Rules {
                 }
 
                 case 'at-rule': {
-                    this.addRaw(token.value);
+                    let name = /^@([\w-]+)/.exec(token.value)?.[1];
+                    if (Selector[name]) this.warn(`@${name} needs {}`, token);
+                    else this.addRaw(token.value);
                     break;
                 }
             }
