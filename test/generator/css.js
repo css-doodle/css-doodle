@@ -1957,6 +1957,8 @@ test('a user function argument that would change with each use is worked out onc
     let first = body => numbers(`--f(a, b): ${body}; --d: $f(@r(9), @r(9));`)[0];
     assert.equal(first('[$b] [$a]'), first('[$b] [$a] [$a]'));
     assertContains('@grid: 2; --f(k): @nth($k) { width: $(k)px } $f(@p(1));', '#c-1-1-1 {width:1px;}');
+    assertContains('@grid: 3; --f(x): $x; @nth($f(@p(2))) { width: 1px; }', '#c-2-1-1 {width:1px;}');
+    assertContains('@grid: 1; --f(x): $x; @media (min-width: $f(@p(100px))) { width: 1px; }', '@media (min-width: 100px)');
     let [bw, bh] = numbers('--box(w, h = $w): { width: $(w)px; height: $(h)px } $box(@r(9));');
     assert.equal(bw, bh);
 });

@@ -631,7 +631,7 @@ class Rules {
     }
 
     composeArgument(argument, cell, env, extra = EMPTY_EXTRA) {
-        return compileArgument(argument)({ cell, env }, extra);
+        return compileArgument(argument)({ cell, env, contextVariable: {} }, extra);
     }
 
     injectVariables(value, count) {
@@ -1132,7 +1132,7 @@ class Rules {
                             for (let arg of args) {
                                 let compiled = compileArgument(arg);
                                 if (compiled.split) input.push(...compiled.split);
-                                else pushInput(input, compiled({ cell, env }, EMPTY_EXTRA), compiled.composed || compiled.cluster);
+                                else pushInput(input, compiled({ cell, env, contextVariable: {} }, EMPTY_EXTRA), compiled.composed || compiled.cluster);
                             }
                             let hit = this.callFunc(fn, { cell, env }, token.position + '.' + i + (j ? '.' + j : ''), removeEmptyValues(input));
                             if (not ? hit : !hit) break;
