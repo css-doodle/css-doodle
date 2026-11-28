@@ -4,7 +4,7 @@ import { join, basename } from 'node:path';
 import * as esbuild from 'esbuild';
 import swc from '@swc/core';
 import packageInfo from '../package.json' with { type: 'json' };
-import { TAG_RE, stripTaggedTemplates, mangleGlsl, seedGlslNames } from './tagged-template.js';
+import { TAG_RE, stripTaggedTemplates, squeezeGlslTemplates, mangleGlsl, seedGlslNames } from './tagged-template.js';
 
 const GLSL_NAMES = ['pattern', 'scene', 'glsl-math-transformer'];
 const GLSL_FILES = new RegExp(String.raw`(?:^|[/\\])(${GLSL_NAMES.join('|')})\.js$`);
@@ -20,7 +20,7 @@ const collapseTaggedTemplates = {
                 changed = true;
             }
             if (GLSL_FILES.test(args.path)) {
-                source = mangleGlsl(source);
+                source = mangleGlsl(squeezeGlslTemplates(source));
                 changed = true;
             }
             return changed ? { contents: source, loader: 'js' } : null;

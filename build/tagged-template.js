@@ -5,8 +5,9 @@ export const TAG_RE = new RegExp(String.raw`\b(?:${TAGS.join('|')})\``);
 
 const GLSL_PUNCT = /[-+*/%<>=!&|^?:,;(){}\[\]]/;
 const GLSL_GLUE = /^(\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\^\^|[-+*/%&|^]=|\/[/*])$/;
+const GLSL_EDGE = /^[;,()\[\]{}]$/;
 
-const GLSL_IDENT = /\\[nrtb]|(?<=^|[^a-zA-Z0-9_$])g_[a-zA-Z]\w+\b|(?<=\\[nrtb])g_[a-zA-Z]\w+\b/g;
+const GLSL_IDENT = /\\[nrtb]|(?<=^|[^a-zA-Z0-9_$])g_[a-zA-Z]\w*\b|(?<=\\[nrtb])g_[a-zA-Z]\w*\b/g;
 const GLSL_KEEP = new Set(['g_place', 'g_to']);
 const GLSL_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const glslNames = new Map();
@@ -53,13 +54,18 @@ export function mangleGlsl(src) {
     return src;
 }
 
-function cssCollapse(s) {
-    return s
-        .replace(/([:;><{])\s+/g, '$1')
+function cssCollapse(s, first, last) {
+    let out = s
+        .replace(/([:;><{,])\s+/g, '$1')
         .replace(/\s+([:;><}{])/g, '$1')
         .replace(/\s+([{}])\s+/g, '$1')
         .replace(/>\s+</g, '><')
+        .replace(/\s+!important/g, '!important')
+        .replace(/;}/g, '}')
         .replace(/\s{2,}/g, ' ');
+    if (first) out = out.trimStart();
+    if (last) out = out.trimEnd();
+    return out;
 }
 
 function glslSqueeze(line) {
@@ -72,13 +78,11 @@ function glslSqueeze(line) {
     );
 }
 
-function boundary(ws) {
-    return ws === undefined ? '' : ws.includes('\n') ? '\n' : ' ';
-}
-
-function glslCollapse(s) {
-    const leading = boundary(s.match(/^\s+/)?.[0]);
-    const trailing = boundary(s.match(/\s+$/)?.[0]);
+function glslCollapse(s, first, last, afterDirective) {
+    const leadWs = s.match(/^\s+/)?.[0];
+    const trailWs = s.match(/\s+$/)?.[0];
+    let leading = first ? '' : !leadWs ? '' : afterDirective && leadWs.includes('\n') ? '\n' : ' ';
+    let trailing = last ? '' : !trailWs ? '' : ' ';
     const kept = s.split('\n').map(l => l.replace(/\/\/.*$/, '').trim()).filter(Boolean);
     let out = kept[0] ?? '';
     for (let i = 1; i < kept.length; i++) {
@@ -90,8 +94,49 @@ function glslCollapse(s) {
         ? l.replace(/^#define (\S+) (.+)$/, (_, lhs, rhs) => `#define ${lhs} ${glslSqueeze(rhs)}`)
         : /^#/.test(l) ? l : glslSqueeze(l)
     ).join('\n');
-    if (!out) return leading === '\n' || trailing === '\n' ? '\n' : leading || trailing;
+    if (!out) return first || last ? '' : leading === '\n' ? '\n' : leading || trailing;
+    if (out.startsWith('#') && !first) leading = '\n';
+    else if (leading === ' ' && GLSL_EDGE.test(out[0])) leading = '';
+    if (trailing === ' ' && GLSL_EDGE.test(out.at(-1)) && !out.split('\n').at(-1).startsWith('#')) trailing = '';
     return leading + out + trailing;
+}
+
+const GLSL_CODE_RE = /(?:^|\b)(?:vec[234]|float|int|bool|mat[234]|for\s*\(|if\s*\(|mix\(|min\(|max\(|length\(|clamp\(|pow\(|abs\(|sign\(|trunc\(|rect\(|radians\()|;\s*\\n|\s=\s/;
+const GLSL_SKIP_RE = /unknown|invalid|missing|unused|misplaced|read-only|expected|no /;
+
+export function squeezeGlslTemplates(src) {
+    const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
+    const edits = [];
+    walk(ast, node => {
+        if (node.type !== 'TemplateLiteral') return;
+        const qs = node.quasis;
+        const joined = qs.map(q => q.value.raw).join('X');
+        if (!GLSL_CODE_RE.test(joined) || GLSL_SKIP_RE.test(joined)) return;
+        for (let i = 0; i < qs.length; i++) {
+            const q = qs[i];
+            const raw = q.value.raw;
+            if (raw.includes('#')) continue;
+            let lead = /^\s/.test(raw) ? ' ' : '';
+            let trail = /\s$/.test(raw) ? ' ' : '';
+            let body = raw.replace(/\\n/g, '').trim();
+            let text;
+            if (body) {
+                body = glslSqueeze(body);
+                if (i === 0 || GLSL_EDGE.test(body[0])) lead = '';
+                if (i === qs.length - 1 || GLSL_EDGE.test(body.at(-1))) trail = '';
+                text = lead + body + trail;
+            } else {
+                text = (i === 0 || i === qs.length - 1) ? '' : ' ';
+            }
+            if (text !== raw) edits.push({ start: q.start, end: q.end, text });
+        }
+    });
+    if (!edits.length) return src;
+    edits.sort((a, b) => b.start - a.start);
+    for (const { start, end, text } of edits) {
+        src = src.slice(0, start) + text + src.slice(end);
+    }
+    return src;
 }
 
 function walk(node, visit) {
@@ -110,10 +155,21 @@ export function stripTaggedTemplates(src) {
     walk(ast, node => {
         if (node.type !== 'TaggedTemplateExpression') return;
         if (node.tag.type !== 'Identifier' || !TAGS.includes(node.tag.name)) return;
-        const collapse = node.tag.name === 'glsl' ? glslCollapse : cssCollapse;
+        const isGlsl = node.tag.name === 'glsl';
+        const qs = node.quasi.quasis;
         edits.push({ start: node.tag.start, end: node.quasi.start, text: '' });
-        for (const quasi of node.quasi.quasis) {
-            edits.push({ start: quasi.start, end: quasi.end, text: collapse(quasi.value.raw) });
+        let afterDirective = false;
+        for (let i = 0; i < qs.length; i++) {
+            const quasi = qs[i];
+            const first = i === 0, last = i === qs.length - 1;
+            const text = isGlsl
+                ? glslCollapse(quasi.value.raw, first, last, afterDirective)
+                : cssCollapse(quasi.value.raw, first, last);
+            edits.push({ start: quasi.start, end: quasi.end, text });
+            if (isGlsl) {
+                const lines = quasi.value.raw.split('\n').map(l => l.replace(/\/\/.*$/, '').trim()).filter(Boolean);
+                afterDirective = lines.length > 0 && lines.at(-1).startsWith('#');
+            }
         }
     });
     edits.sort((a, b) => b.start - a.start);
