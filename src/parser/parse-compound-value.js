@@ -4,7 +4,7 @@ import { memo } from '../lib/cache.js';
 function parse(input) {
     let tokens = scan(input);
     let ret = {};
-    let i = 0;
+    let i = tokens[0]?.isSymbol('+') && tokens[1]?.isNumber() ? 1 : 0;
     while (tokens[i]?.isNumber()) {
         ret.value = Number(tokens[i++].value);
     }
