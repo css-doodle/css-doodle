@@ -68,6 +68,18 @@ describe('prerender() paints what the element paints', { concurrency: 4 }, () =>
     }
 });
 
+test('a prerendered lazy doodle keeps its picture while the runtime takes it over', () => chrome.withPage(async page => {
+    let { html } = await prerender('background: red;', { seed: 1, attributes: { loading: 'lazy' } });
+    await page.setContent(html);
+    let kept = await page.evaluate(() => new Promise(resolve => {
+        let script = document.createElement('script');
+        script.onload = () => resolve(!!document.querySelector('css-doodle').shadowRoot.querySelector('grid'));
+        script.src = 'css-doodle.js';
+        document.head.append(script);
+    }));
+    assert.ok(kept);
+}, { runtime: false }));
+
 describe('image() draws what the element draws', { concurrency: 4 }, () => {
     for (let c of drawable) {
         test(c.name, async () => {

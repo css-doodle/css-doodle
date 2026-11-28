@@ -274,7 +274,7 @@ if (typeof HTMLElement !== 'undefined') {
         constructor() {
             super();
             this._declared = !!this.shadowRoot;
-            this.attachShadow({ mode: 'open' });
+            if (!this._declared) this.attachShadow({ mode: 'open' });
             for (let name of ['render', 'update', 'beforeUpdate']) {
                 this.shadowRoot.addEventListener(name, e => e.stopPropagation());
             }
