@@ -105,7 +105,7 @@ export default async function prerender(code = '', options = {}) {
 
     let before = '';
     if (styles.property.length) {
-        before += `<style>${styles.property.join('')}</style>`;
+        before += `<style>${styles.property.join('').replace(/<\/(style)/gi, '<\\/$1')}</style>`;
     }
     if (styles.gf.length) {
         before += `<link rel="stylesheet" href="${escapeAttr(getGoogleFontLink(styles.gf))}">`;

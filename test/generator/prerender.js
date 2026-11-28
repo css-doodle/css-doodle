@@ -150,6 +150,8 @@ test('the time uniform is registered in the document', async () => {
 test('a doodle @property is registered in the document', async () => {
     let { html } = await prerender('@property --a { syntax: "<length>"; inherits: false; initial-value: 0px; } color: red;', { seed: 1 });
     assert.match(html, /^<style>@property --a \{[^}]+\}<\/style><css-doodle /);
+    let closed = await prerender('@property --b { syntax: "*"; inherits: false; initial-value: </style><b>x</b>; }', { seed: 1 });
+    assert.match(closed.html, /^<style>@property --b \{[^}]+<\\\/style><b>x<\/b>[^}]*\}<\/style><css-doodle /);
 });
 
 test('google fonts are linked before the element', async () => {
