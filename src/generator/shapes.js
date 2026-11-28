@@ -272,7 +272,7 @@ function createShapePoints(props, lo, hi, raw) {
                 continue;
             }
             let f = fns[0].formula(text), frame = name == 'frame';
-            if (frame || name == 'grow' && !text.includes(',') && Array.from({ length: 64 }, (_, i) => f(i * PI / 32)).every(v => v == f(0))) {
+            if (frame || name == 'grow' && parseValueGroup(text, { noSpace: true }).length < 2 && Array.from({ length: 64 }, (_, i) => f(i * PI / 32)).every(v => v == f(0))) {
                 let d = frame ? -(evaluate(text, props) || .002) : f(0), next = [], ids = [];
                 for (let [u, own] of Map.groupBy(rings, (_, c) => units[c])) {
                     let region = own.flat(2).every(isFinite) && offset(own, 0, evenodd);

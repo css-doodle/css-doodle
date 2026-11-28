@@ -608,6 +608,9 @@ test('a match block draws its rows where its test holds', () => {
     assert.deepEqual(shapeWarnings('r: 1; match { r: .5; i > 1 { r: .2 } }'), ['arm needs test']);
     assert.deepEqual(shapeWarnings('r: 1; match(else) { r: .5 }'), ['arm needs test']);
     assert.equal(shape('points: 5; r: 1; match(else) { r: .5 }'), shape('points: 5; r: 1'));
+    let tri = 'points: 0 .8, .7 -.5, -.7 -.5';
+    assert.equal(shape(`${tri}; match(1 > 0) { grow: .1 }`), shape(`${tri}; grow: .1`));
+    assert.equal(shape(`${tri}; grow: max(.1, 0)`), shape(`${tri}; grow: .1`));
 });
 
 test('a row that runs into the next row or shape is reported', () => {
