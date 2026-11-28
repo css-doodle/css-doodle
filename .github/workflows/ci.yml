@@ -54,5 +54,9 @@ jobs:
 
       - run: npm install --no-audit --no-fund
 
-      # the runner's Google Chrome, drawing WebGL on SwiftShader
+      - run: npm run build
+
+      # the runner's Google Chrome, drawing WebGL on SwiftShader, with the built file
       - run: npm run test:browser
+        env:
+          CSSD_MIN: 1

@@ -30,10 +30,12 @@ jobs:
 
       - run: npm test
 
-      # the runner's Google Chrome, drawing WebGL on SwiftShader
-      - run: npm run test:browser
-
       - run: npm run build
+
+      # the runner's Google Chrome, drawing WebGL on SwiftShader, with the built file
+      - run: npm run test:browser
+        env:
+          CSSD_MIN: 1
 
       - run: npm publish
 

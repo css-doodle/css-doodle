@@ -3,6 +3,7 @@
 // downloaded. macOS draws shaders on the GPU through Metal, anywhere else
 // on SwiftShader, which is what a CI runner without a GPU has;
 // CSSD_GPU=swiftshader picks it on macOS too, CHROME_PATH another binary.
+// CSSD_MIN=1 draws with the built css-doodle.min.js instead of the source.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { build } from 'esbuild';
@@ -25,13 +26,18 @@ const NOISE = /GL Driver Message|GPU stall|WebGL: too many errors|Automatic fall
 
 export async function launch() {
     let dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cssd-browser-'));
-    await build({
-        entryPoints: [path.join(root, 'src', 'index.js')],
-        bundle: true,
-        format: 'iife',
-        outfile: path.join(dir, 'css-doodle.js'),
-        logLevel: 'warning',
-    });
+    let script = path.join(dir, 'css-doodle.js');
+    if (process.env.CSSD_MIN) {
+        fs.copyFileSync(path.join(root, 'css-doodle.min.js'), script);
+    } else {
+        await build({
+            entryPoints: [path.join(root, 'src', 'index.js')],
+            bundle: true,
+            format: 'iife',
+            outfile: script,
+            logLevel: 'warning',
+        });
+    }
     let head = '<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff}</style>';
     fs.writeFileSync(path.join(dir, 'index.html'), head + '<script src="css-doodle.js"></script>');
     fs.writeFileSync(path.join(dir, 'bare.html'), head);
