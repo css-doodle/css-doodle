@@ -165,7 +165,7 @@ function createPlot(unit, kind, pieces) {
                 delete rules['fill-rule'];
                 delete rules['round'];
                 delete rules['grow'];
-                if (!preset && (rules.split || rules.points)) {
+                if (rules.points || !preset && rules.split) {
                     rules.hasPoints = true;
                 } else {
                     rules.points = count;

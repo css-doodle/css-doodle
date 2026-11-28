@@ -352,6 +352,9 @@ test('@plot: the shape follows the grid count', () => {
     assert.equal(String(Function.plot(cell(25, 2), env)('r: 1')), String(a));
     // with a point count every point is returned
     assert.equal(Function.plot(cell(25), env)('r: 1; points: 25').length, 25);
+    // a preset with a point count too, since a preset never sets points itself
+    assert.equal(Function.plot(cell(25), env)('star; points: 6').length, 6);
+    assert.equal(Function.Plot(cell(25), env)('heart; points: 40').length, 40);
     // a preset's own split is its outline, not a point count
     let points = [1, 2, 3, 4].map(n => xy(Function.plot(cell(9, n), env)('triangle')));
     assert.equal(new Set(points.map(String)).size, 4);
