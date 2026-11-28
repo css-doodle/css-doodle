@@ -145,7 +145,7 @@ function combine(group, op, warn) {
         let region = offset(rings, 0, rings.evenodd, tol);
         rings = [...region, ...offset(region, -w, false, tol).map(ring => ring.reverse())];
     }
-    let [x0, y0, x1, y1] = bounds(rings.flat(2)), size = max(x1 - x0, y1 - y0), digits = max(0, ceil(4 - Math.log10(size)));
+    let [x0, y0, x1, y1] = bounds(rings.flat(2)), size = max(x1 - x0, y1 - y0), digits = min(20, max(0, ceil(4 - Math.log10(size))));
     let f = v => +v.toFixed(digits), xy = ([x, y]) => f(x) + ' ' + f(y);
     for (let ring of rings) {
         ring = thin(ring, tol / 200);

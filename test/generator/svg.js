@@ -547,6 +547,7 @@ test('union, subtract, intersect and exclude join their shapes into one path', (
         `<svg ${NS}><path d="M1 0L0.5 0.866L-0.5 0.866L-1 0L-0.5 -0.866L0.5 -0.866Z"/></svg>`);
     assert.equal(svg('union { path { d: M0 0H10V10H0Z M3 3H7V7H3Z; fill-rule: evenodd } }'),
         `<svg ${NS}><path fill-rule="evenodd" d="M0 0L10 0L10 10L0 10ZM3 3L7 3L7 7L3 7Z"/></svg>`);
+    assert.equal(svg('union { path { d: M0 0 L0 0 L0 0 } }'), `<svg ${NS}><path d="M0 0L0 0L0 0Z"/></svg>`);
 });
 
 test('a joining block counts all its shapes at once', () => {
