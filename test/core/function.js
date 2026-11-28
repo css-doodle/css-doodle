@@ -211,6 +211,8 @@ test('@ri gives each whole number as often, the ends too, and a letter range of 
     let letters = count(Function.r({}, { context: {}, rand }), 'a', 'c');
     assert.deepEqual(Object.keys(letters).sort(), ['a', 'b', 'c']);
     assert.ok(Object.values(letters).every(v => v > 1700 && v < 2300), JSON.stringify(letters));
+    assert.deepEqual(Object.keys(count(Function.r({}, { context: {}, rand }), 'c')).sort(), ['a', 'b', 'c']);
+    assert.deepEqual(Object.keys(count(Function.ri({}, { context: {}, rand }), 'C')).sort(), ['A', 'B', 'C']);
 });
 
 test('@pn inside an argument keeps a counter per call site', () => {

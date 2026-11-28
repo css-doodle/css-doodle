@@ -424,6 +424,7 @@ export const KEYED = Symbol();
 function createRand(integer) {
     let fn = (_, { context, rand }) => (...args) => {
         let letters = args.length && args.every(isLetter);
+        if (letters && args.length === 1) args.unshift(args[0] < 'a' ? 'A' : 'a');
         let draw = letters || integer ? whole(rand) : rand;
         return pushStack(context, 'lastRand', (letters ? byCharcode : byUnit)(draw)(...args));
     };
