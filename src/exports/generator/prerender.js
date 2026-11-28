@@ -33,6 +33,9 @@ export default async function prerender(code = '', options = {}) {
     let variables = options.variables ?? {};
     let seed = options.seed ?? (attributes.seed || hash(JSON.stringify(attributes) + code));
     attributes.seed = seed;
+    for (let name in attributes) {
+        if (attributes[name] === false || attributes[name] == null) delete attributes[name];
+    }
 
     let needs = new Set();
     let warnings = [];

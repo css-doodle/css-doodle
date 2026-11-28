@@ -59,6 +59,9 @@ test('attributes are kept and escaped', async () => {
     });
     assert.match(html, /^<css-doodle role="img" grid="5" click:update title="a &quot;b&quot; &amp; c" seed="1">/);
     assert.equal(html.match(/<cell /g).length, 25);
+    let off = await prerender('background: red;', { seed: 1, attributes: { hidden: false, 'click:update': false, title: null } });
+    assert.match(off.html, /^<css-doodle role="img" seed="1">/);
+    assert.deepEqual(off.needs, []);
 });
 
 test('the source is escaped as text', async () => {
