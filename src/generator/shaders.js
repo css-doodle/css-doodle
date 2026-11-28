@@ -87,9 +87,10 @@ export function generateFragment(fragment, textures) {
         push('out vec4 FragColor;');
     }
 
-    for (const u of ['vec2 u_resolution', 'float u_time', 'float u_timeDelta', 'int u_frameIndex', 'vec2 u_seed']) {
+    for (const u of ['vec2 u_resolution', 'float u_time', 'float u_timeDelta', 'int u_frameIndex', 'vec2 u_seed', 'vec2 u_slot']) {
         push(`uniform ${u};`);
     }
+    push('#define gl_FragCoord (gl_FragCoord - vec4(u_slot, 0.0, 0.0))');
 
     textures.forEach(t => {
         push(`uniform sampler2D ${t.name};`);
@@ -142,7 +143,8 @@ const surfaces = new Map();
 let sweeper = null;
 
 function createSurface(key, width, height, kind) {
-    const canvas = kind === 't' ? new OffscreenCanvas(width, height) : document.createElement('canvas');
+    const offscreen = kind === 't' || kind === 'a';
+    const canvas = offscreen ? new OffscreenCanvas(width, height) : document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
 
@@ -151,7 +153,7 @@ function createSurface(key, width, height, kind) {
         antialias: false,
         premultipliedAlpha: !!kind,
         failIfMajorPerformanceCaveat: true,
-        preserveDrawingBuffer: kind !== 't'
+        preserveDrawingBuffer: !offscreen
     });
 
     if (!gl) {
@@ -229,6 +231,36 @@ function acquireSurface(width, height, drawing, kind) {
     return surface;
 }
 
+function acquireSlot(width, height, drawing) {
+    const w = width + (width & 1), h = height + (height & 1);
+    for (let n = 0; ; n++) {
+        let surface = surfaces.get('a' + n);
+        if (!surface) {
+            if (surfaces.size >= MAX_SURFACES) sweep();
+            if (surfaces.size >= MAX_SURFACES) return;
+            surfaces.set('a' + n, surface = createSurface('a' + n, width, height, 'a'));
+            surface.slots = [];
+            surface.row = { x: 0, y: 0, h: 0 };
+        }
+        const { slots, canvas, row } = surface;
+        let slot = slots.find(s => !s.drawing && s.w >= w && s.h >= h);
+        if (!slot) {
+            const next = row.x + w > MAX_TEXTURE_SIZE ? { x: 0, y: row.y + row.h, h: 0 } : row;
+            if (next.y + h > MAX_TEXTURE_SIZE) continue;
+            Object.assign(row, next);
+            slots.push(slot = { x: row.x, y: row.y, w, h });
+            row.x += w;
+            row.h = Math.max(row.h, h);
+            if (canvas.width < row.x) canvas.width = row.x;
+            if (canvas.height < row.y + h) canvas.height = row.y + h;
+        }
+        slot.drawing = drawing;
+        surface.users.add(drawing);
+        drawing.slot = [slot.x, slot.y];
+        return surface;
+    }
+}
+
 function releaseSurface(surface, drawing) {
     surface.users.delete(drawing);
     if (!sweeper) {
@@ -246,16 +278,17 @@ export default function drawShader(shaders, seed, onLost) {
     const uploaded = textures.map(t => t.value);
     const raster = size => Math.min(size * dpr, MAX_TEXTURE_SIZE) | 0;
     const seeds = [hash(seed) / 1e16, hash(seed, 1) / 1e16];
+    const atlas = transfer && raster(shaders.width) * raster(shaders.height) <= 3e6;
 
     let surface, gl, entries, program, textureList, uniforms, size, records, quads, resolution;
     let frameIndex = 0;
     let currentTime = 0;
 
-    const drawing = { onLost, draw, dispose };
+    const drawing = { onLost, draw, dispose, atlas };
 
     function setup(width, height) {
         size = { width, height };
-        surface = acquireSurface(width, height, drawing, kind);
+        surface = atlas && acquireSlot(width, height, drawing) || acquireSurface(width, height, drawing, kind);
         gl = surface.gl;
         entries = [acquireProgram(surface, vertex, fragment, marks?.record)];
         program = entries[0].program;
@@ -291,7 +324,7 @@ export default function drawShader(shaders, seed, onLost) {
             gl.uniform1i(gl.getUniformLocation(program, n.name), i);
         });
         uniforms = {};
-        for (const name of ['resolution', 'seed', 'time', 'frameIndex', 'timeDelta', 'drag', 'px', 'mouse']) {
+        for (const name of ['resolution', 'seed', 'time', 'frameIndex', 'timeDelta', 'drag', 'px', 'mouse', 'slot']) {
             uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
         }
         drawing.animated = !!(uniforms.time || uniforms.frameIndex || uniforms.timeDelta);
@@ -304,6 +337,10 @@ export default function drawShader(shaders, seed, onLost) {
         entries.forEach(entry => entry.users--);
         gl.deleteBuffer(records);
         gl.deleteVertexArray(quads);
+        if (drawing.slot) {
+            surface.slots.find(s => s.drawing === drawing).drawing = null;
+            drawing.slot = null;
+        }
         releaseSurface(surface, drawing);
         surface = null;
     }
@@ -328,13 +365,19 @@ export default function drawShader(shaders, seed, onLost) {
         }
         if (!uniforms) bind();
 
-        const { canvas } = surface;
-        if (canvas.width !== width || canvas.height !== height) {
+        const { canvas } = surface, { slot } = drawing;
+        if (slot) {
+            gl.viewport(...slot, width, height);
+            gl.scissor(...slot, width, height);
+            gl.enable(gl.SCISSOR_TEST);
+        } else if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
             gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         }
+        drawing.rect = slot ? [slot[0], canvas.height - slot[1] - height, width, height] : [0, 0, width, height];
         gl.useProgram(program);
+        if (slot) gl.uniform2f(uniforms.slot, ...slot);
         gl.uniform2f(uniforms.resolution, width, height);
 
         images.forEach((n, i) => {

@@ -144,20 +144,20 @@ async function shaderToImage(host, { source, cell, id, arg, target, compiled, na
                 el.replaceChildren(view);
                 return view;
             });
-            let out = live && width * height * devicePixelRatio ** 2 > 3e6 && views[0].getContext('bitmaprenderer');
+            let out = live && !drawing.atlas && views[0].getContext('bitmaprenderer');
             present = () => {
-                let { canvas } = drawing;
+                let { canvas, rect: [x, y, w, h] } = drawing;
                 for (let view of views) {
-                    if (view.width !== canvas.width || view.height !== canvas.height) {
-                        view.width = canvas.width;
-                        view.height = canvas.height;
+                    if (view.width !== w || view.height !== h) {
+                        view.width = w;
+                        view.height = h;
                     }
                 }
                 if (out) out.transferFromImageBitmap(canvas.transferToImageBitmap());
                 for (let view of out ? views.slice(1) : views) {
                     let ctx = view.getContext('2d');
                     ctx.globalCompositeOperation = 'copy';
-                    ctx.drawImage(out ? views[0] : canvas, 0, 0);
+                    ctx.drawImage(out ? views[0] : canvas, x, y, w, h, 0, 0, w, h);
                 }
             }
         } else {
@@ -175,11 +175,12 @@ async function shaderToImage(host, { source, cell, id, arg, target, compiled, na
         const frame = t => {
             if (!width || !height) return;
             drawing.draw(now = t, width, height, textures, turned, pointer);
+            if (drawing.slot) return present;
             present();
         };
 
-        frame(now);
-        redraw = () => frame(now);
+        frame(now)?.();
+        redraw = () => frame(now)?.();
 
         if (drawing.animated) {
             let animation = createAnimation(frame, now);
@@ -292,6 +293,7 @@ async function shaderToImage(host, { source, cell, id, arg, target, compiled, na
                     loadTextures().then(result => {
                         if (!isStale(token)) textures = result;
                     });
+                    redraw();
                 } else {
                     render();
                 }

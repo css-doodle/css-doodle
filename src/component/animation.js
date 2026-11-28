@@ -1,44 +1,54 @@
-export default function createAnimationFrame(fn, time) {
-    let id = null;
-    let paused = false;
-    let last = 0;
+const steps = new Set();
+let frame = 0;
 
-    function loop(now) {
-        if (last) {
-            fn(time += now - last);
-        }
-        last = now;
-        if (!paused && id) {
-            id = requestAnimationFrame(loop);
+function run(now) {
+    frame = requestAnimationFrame(run);
+    let after = [];
+    for (let step of steps) {
+        try {
+            after.push(step(now));
+        } catch (e) {
+            steps.delete(step);
+            reportError(e);
         }
     }
+    after.forEach(fn => fn?.());
+    if (!steps.size) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+    }
+}
 
-    id = requestAnimationFrame(loop);
+export default function createAnimationFrame(fn, time) {
+    let last = 0;
+    let cancelled = false;
+
+    const step = now => {
+        let after = last ? fn(time += now - last) : null;
+        last = now;
+        return after;
+    };
+
+    const start = () => {
+        steps.add(step);
+        frame ||= requestAnimationFrame(run);
+    };
+
+    start();
 
     return {
         pause() {
-            if (!paused && id) {
-                paused = true;
-                cancelAnimationFrame(id);
-                id = null;
-                last = 0;
-            }
+            if (steps.delete(step)) last = 0;
         },
         resume() {
-            if (paused) {
-                paused = false;
-                id = requestAnimationFrame(loop);
-            }
+            if (!cancelled && !steps.has(step)) start();
         },
         seek(t) {
-            fn(time = t);
+            fn(time = t)?.();
         },
         cancel() {
-            paused = false;
-            if (id) {
-                cancelAnimationFrame(id);
-                id = null;
-            }
+            cancelled = true;
+            steps.delete(step);
         }
     };
 }
