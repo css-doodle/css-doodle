@@ -59,7 +59,7 @@ const INTERNAL_PROPS = [
     'transfer', 'animated', 'inside', 'extra', 'context', 'property',
     'inline', 'attrs', 'rows', 'arms', 'alts', 'commands', 'clip',
     'rules', 'peek', 'selector', 'attr', 'args', 'constant',
-    'composed', 'cluster', 'coefficients', 'lastPickArgs', 'updateRandom',
+    'cluster', 'coefficients', 'lastPickArgs', 'updateRandom',
     'columnRule', 'rowRule', 'calcTemplate', 'cellPrefix', 'spaced',
     'expanded', 'rings', 'hasFunc', 'keyword', 'ruleOrder', 'dispose',
     'groups', 'prefix', 'suffix', 'misses',

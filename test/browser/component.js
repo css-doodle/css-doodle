@@ -381,6 +381,15 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(events, ['host']);
     }));
 
+    test('a doodle inside a shadow root sends its render event out to the document', () => chrome.withPage(async page => {
+        await within(page.evaluate(() => new Promise(resolve => {
+            document.addEventListener('render', () => resolve(), { once: true });
+            let outer = document.createElement('div');
+            outer.attachShadow({ mode: 'open' }).innerHTML = '<css-doodle>@grid: 1 / 40px; background: red;</css-doodle>';
+            document.body.append(outer);
+        })), 5000, 'no render event on the document');
+    }));
+
     describe('pause() and resume()', () => {
         let code = `@grid: 2 / 160px;
             @nth(1) { animation: spin 1s linear infinite; background: #09f; }
