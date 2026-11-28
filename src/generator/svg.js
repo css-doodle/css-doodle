@@ -291,7 +291,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
             if (isInlineAndNotDefs || isParentInlineDefs) {
                 let found = value.find(n => n.type === 'statement' && n.name === 'id');
                 if (found) {
-                    inlineId = found.value;
+                    inlineId = unquote(found.value);
                 } else if (isSingleDefChild || isInlineAndNotDefs) {
                     inlineId = nextInlineId(name);
                     el.attr('id', inlineId);

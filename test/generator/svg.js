@@ -36,6 +36,8 @@ test('an inline defs element is referenced by url(#id)', () => {
             <circle filter="url(#linearGradient-1)"/>
         </svg>
     `));
+    assert.equal(svg('rect { fill: defs linearGradient { id: "g1" } }'),
+        `<svg ${NS}><defs><linearGradient id="g1"/></defs><rect fill="url(#g1)"/></svg>`);
 });
 
 test('an inline defs element on href is referenced by #id', () => {
