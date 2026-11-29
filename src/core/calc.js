@@ -756,7 +756,7 @@ export function isSignLeading(v) {
 }
 
 export function operand(v, after) {
-    return isSignLeading(v) && /^\s*(\^|\*\*)/.test(after) ? `(${v})` : v;
+    return /^\s*(\^|\*\*)/.test(after) && isSignLeading(v) ? `(${v})` : v;
 }
 
 export function compileTemplate(segments) {
