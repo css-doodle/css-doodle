@@ -284,7 +284,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 }
             }
         } else {
-            let source = paint ? def.body : resultOf(def.body) ?? def.body;
+            let source = paint ? def.body : def.result ??= resultOf(def.body) ?? def.body;
             let n = ctx.calls + 1, word = name.replace(/\W/g, '_'), loops = RE_LOOP.test(source);
             let bound = [], lets = [];
             params.forEach((p, k) => {
@@ -295,7 +295,8 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 if (id) lets.push([id, arg.trim()]);
                 bound.push(!id ? arg : paint ? id : `@--(${id})`);
             });
-            body = bindParams(source, params, bound, defs, paint, inMath);
+            let tokens = paint ? def.tokens ??= tokensOf(source, true) : def.resultTokens ??= tokensOf(source);
+            body = bindParams(source, params, bound, defs, paint, inMath, tokens);
             if (lets.length) {
                 ctx.calls++;
                 if (paint) pending.push(lets.map(([id, arg]) => `${id}: ${arg};\n`).join(''));
@@ -358,7 +359,7 @@ function colonAt(tokens, j) {
 function kindOf(def, defs) {
     if (def.kind) return def.kind;
     def.kind = INCLUDE;
-    let tokens = tokensOf(def.body, true);
+    let tokens = def.tokens ??= tokensOf(def.body, true);
     let statements = 0, depth = 0, parens = 0, quote = false, start = true, declares = false;
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i];
@@ -540,8 +541,7 @@ function mathOpen(tokens, i, defs) {
     return close > 0 && solidAt(tokens, close + 1)?.isSymbol('{') ? MATH : PLAIN;
 }
 
-function bindParams(body, params, args, defs, paint, math) {
-    let tokens = tokensOf(body, paint);
+function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(body, paint)) {
     let out = '', from = 0, quote = false;
     let parens = math || math === ARGS ? [math] : [], blocks = [], head = 0;
     for (let i = 0; i < tokens.length; i++) {
