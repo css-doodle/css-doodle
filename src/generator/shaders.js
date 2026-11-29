@@ -324,7 +324,7 @@ export default function drawShader(shaders, seed, onLost) {
             gl.uniform1i(gl.getUniformLocation(program, n.name), i);
         });
         uniforms = {};
-        for (const name of ['resolution', 'seed', 'time', 'frameIndex', 'timeDelta', 'drag', 'px', 'mouse', 'slot']) {
+        for (const name of ['resolution', 'seed', 'time', 'frameIndex', 'timeDelta', 'drag', 'px', 'mouse', 'slot', 'vary']) {
             uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
         }
         drawing.animated = !!(uniforms.time || uniforms.frameIndex || uniforms.timeDelta);
@@ -396,6 +396,7 @@ export default function drawShader(shaders, seed, onLost) {
         if (uniforms.drag) gl.uniform2f(uniforms.drag, ...drag);
         if (uniforms.mouse) gl.uniform2f(uniforms.mouse, x / w * width, (1 - y / h) * height);
         if (uniforms.px) gl.uniform1f(uniforms.px, 1 / Math.min(w, h));
+        if (uniforms.vary) gl.uniform1fv(uniforms.vary, shaders.values);
         if (uniforms.timeDelta) {
             gl.uniform1f(uniforms.timeDelta, (t - currentTime) * 0.001);
             currentTime = t;

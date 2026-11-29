@@ -1,7 +1,7 @@
 import parseGrid from '../parser/parse-grid.js';
 
 import generateShaders from '../generator/shaders.js';
-import generatePattern from '../generator/pattern.js';
+import generatePattern, { HELPERS } from '../generator/pattern.js';
 import generateScene from '../generator/scene.js';
 import Func from '../core/function.js';
 
@@ -35,6 +35,31 @@ const stills = new WeakMap();
 
 const MAX_URL = 2 ** 21;
 
+const FLOAT = /(?<![\w.])(?:(?<=[(,=]\s*)-)?(?:(?:\d+\.\d*|\.\d+)(?:e[+-]?\d+)?|\d+e[+-]?\d+)(?![\w.])/g;
+
+let batch = null;
+
+function share(list) {
+    let texts = list.map(parsed => [parsed, ((parsed.vertex || '') + '\0' + parsed.fragment).replaceAll(HELPERS, '\x01')]);
+    let groups = Map.groupBy(texts.filter(([, t]) => !/\b(rand|noise|fbm|voronoi)\(/.test(t)), ([, t]) => t.replace(FLOAT, '#'));
+    for (let group of groups.values()) {
+        let [[, text]] = group, found = group.map(([, t]) => t.match(FLOAT)), slots = new Map(), i = 0, fixed;
+        let [vertex, fragment] = text.replace(FLOAT, (m, index) => {
+            let j = i++, column = found.map(f => f[j]);
+            if (column.every(v => v === m)) return m;
+            let before = text.slice(0, index), key = column.join();
+            fixed ||= before.split('{').length <= before.split('}').length || /\bconst\b[^;{}]*$/.test(before);
+            if (!slots.has(key)) slots.set(key, slots.size);
+            return `u_vary[${slots.get(key)}]`;
+        }).replaceAll('\x01', HELPERS).split('\0');
+        if (fixed || !slots.size || slots.size > 64) continue;
+        let decl = `uniform float u_vary[${slots.size}];\n`;
+        [vertex, fragment] = [vertex, fragment].map(s => s.includes('u_vary') ? s.replace(/^(#version.*\n)?/, '$1' + decl) : s);
+        let columns = [...slots.keys()].map(c => c.split(','));
+        group.forEach(([parsed], k) => Object.assign(parsed, { vertex, fragment, values: new Float32Array(columns.map(c => c[k])) }));
+    }
+}
+
 function toDataURL(canvas, scale) {
     if (scale === 1) return canvas.toDataURL();
     let small = document.createElement('canvas');
@@ -53,7 +78,7 @@ function canvasUrl(canvas, fit) {
     return `url("${url}")`;
 }
 
-function patternToImage(host, pattern) {
+async function patternToImage(host, pattern) {
     let quiet = false;
     let addon = pattern.fname?.split('.').reduce((fn, key) => fn?.[key], Func);
     let generate = pattern.fname === 'scene' ? generateScene : addon?.shader || generatePattern;
@@ -66,14 +91,21 @@ function patternToImage(host, pattern) {
         source = generate(pattern.source, host.extra, warn);
     } catch (err) {
         warn(err.message);
-        return Promise.resolve();
+        return;
     }
-    return shaderToImage(host, { ...pattern, quiet, source });
+    let parsed = typeof source === 'string' ? { fragment: source, textures: [] } : source;
+    if (generate !== addon?.shader) (batch ||= []).push(parsed);
+    await null;
+    if (batch) {
+        let list = batch;
+        batch = null;
+        share(list);
+    }
+    return shaderToImage(host, { ...pattern, quiet, source: parsed });
 }
 
-async function shaderToImage(host, { source, cell, id, arg, target, compiled, quiet, inside }) {
+async function shaderToImage(host, { source: parsed, cell, id, arg, target, compiled, quiet, inside }) {
     let fixed = arg && parseGrid(arg, Infinity);
-    let parsed = typeof source === 'string' ? { fragment: source, textures: [] } : source;
     let width = fixed?.x, height = fixed?.y, textures = [];
     const loadTextures = () => {
         let dpr = devicePixelRatio;
@@ -177,7 +209,7 @@ async function shaderToImage(host, { source, cell, id, arg, target, compiled, qu
             }
         } else {
             let urls = stills.get(compiled) || stills.set(compiled, new Map()).get(compiled);
-            let key = !live && !textures.length && [parsed.vertex, parsed.fragment, width, height].join('\n');
+            let key = !live && !textures.length && [parsed.values, width, height, parsed.vertex, parsed.fragment].join('\n');
             let fit = { scale: 1 };
             present = () => {
                 let url = urls.get(key) || canvasUrl(drawing.canvas, fit);
