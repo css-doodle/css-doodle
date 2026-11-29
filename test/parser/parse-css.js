@@ -1031,6 +1031,9 @@ test('a value function renames its own names once assigned, colors stay', () => 
     // a swizzle written before the name is its own copies the caller's first
     assert.equal(paintOf('--f(): { p.x: 1; result: p; }; @content: @pattern(p: uv; fill: $f(););'),
         'p: uv;f_1_p: p; f_1_p.x: 1; f_1_result: f_1_p; fill: f_1_result;');
+    // so are several names in one row
+    assert.equal(paintOf('--f(): { a, p.x: 1, 2; match(a > 0) { a: 3; } result: a; }; @content: @pattern(a: 0; p: uv; fill: $f(), p;);'),
+        'a: 0; p: uv;f_1_p: p; f_1_a, f_1_p.x: 1, 2; match(f_1_a > 0) { f_1_a: 3; } f_1_result: f_1_a; fill: f_1_result, p;');
 });
 
 test('the last result a call runs is its value, in a block too', () => {

@@ -425,7 +425,7 @@ function valueCall(name, def, args, defs, ctx, chain) {
 function renameLocals(text, prefix) {
     let tokens = tokensOf(text, true);
     let declared = new Set(), waiting = [], targets = new Set(), arms = [];
-    let out = '', from = 0, depth = 0, atStart = true, quote = false, prev = null, item = 0, count = 1, head = 0;
+    let out = '', from = 0, depth = 0, atStart = true, quote = false, prev = null, item = 0, count = 1, head = 0, list = -1, row = 0;
     let named = t => t.isWord() && t.value[0] !== '.' || t.isSymbol('_');
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i], before = prev;
@@ -452,6 +452,8 @@ function renameLocals(text, prefix) {
         }
         if (atStart && !depth) {
             head = i;
+            list = listColon(tokens, i);
+            row = out.length + t.index - from;
             if (!arms.at(-1)) loopNames(tokens, i).forEach(n => declared.add(n));
         }
         if (item && !depth && t.isSymbol(',')) {
@@ -478,7 +480,7 @@ function renameLocals(text, prefix) {
             let dot = whole.indexOf('.');
             let local = dot < 0 ? whole : whole.slice(0, dot);
             let after = tokens[end + 1];
-            let target = atStart && !depth && whole !== 'stop' && colonAt(tokens, end + 1);
+            let target = i < list && whole !== 'stop' && colonAt(tokens, list);
             let loop = before?.isWord() && before.value === 'as';
             let call = after?.isSymbol('(') && adjacent(tokens[end], after);
             if (target) waiting.push(local);
@@ -486,7 +488,8 @@ function renameLocals(text, prefix) {
             if (loop) declared.add(local);
             if (!call && (target || loop || declared.has(local))) {
                 let copy = target && (dot > 0 || target !== ':') && !declared.has(local) ? `${prefix}_${local}: ${local}; ` : '';
-                out += text.slice(from, t.index) + copy + `${prefix}_${local}`;
+                out += text.slice(from, t.index);
+                out = out.slice(0, row) + copy + out.slice(row) + `${prefix}_${local}`;
                 from = t.index + local.length;
             }
             prev = tokens[end];
@@ -495,6 +498,11 @@ function renameLocals(text, prefix) {
         atStart = false;
     }
     return { text: out + text.slice(from), targets, count };
+}
+
+function listColon(tokens, i) {
+    while (tokens[i]?.isSpace() || tokens[i]?.isWord() || tokens[i]?.isNumber() || tokens[i]?.isSymbol('_', ',')) i++;
+    return colonAt(tokens, i) ? i : -1;
 }
 
 function loopNames(tokens, i) {
