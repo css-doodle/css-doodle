@@ -511,10 +511,11 @@ describe('component', { concurrency: 4 }, () => {
             let before = await clocks(el);
             assert.ok(before.every(t => t >= 500), `clocks at ${before} before update()`);
             await next(el, 'update');
-            await el.evaluate(el => el.update());
+            await el.evaluate(el => { window.updatedAt = performance.now(); el.update(); });
             await arrived(el);
             let times = await clocks(el);
-            assert.ok(times.every(t => t < 400), `clocks at ${times} after update()`);
+            let took = await page.evaluate(() => performance.now() - window.updatedAt);
+            assert.ok(times.every(t => t < took + 100), `clocks at ${times}, ${Math.round(took)} ms after update()`);
             let [T, day] = await el.evaluate(el => [
                 el.getAnimations().find(a => a.animationName === 'cssd-U-ani').currentTime,
                 Date.now() - new Date().setHours(0, 0, 0, 0),
