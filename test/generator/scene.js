@@ -493,6 +493,14 @@ test('the fit reads a twisted shape turned all the way round y, since far probes
     assert.match(dist, /\.xz = rotate\(p\.xz, -radians\(10\.0\) \* p\.y\);/);
 });
 
+test('a twisted shape\'s distance shrinks with how far the twist stretches space, so the march does not step through it', () => {
+    let { dist, body } = scene('box { size: .06 1 .5; twist: 720 }');
+    assert.match(dist, /g_\d+ \/= length\(vec2\(1\.0, radians\(720\.0\) \* length\(p\.xz\)\)\);/);
+    assert.match(body, /g_\d+\.w \/= length\(vec2\(1\.0, radians\(720\.0\) \* length\(p\.xz\)\)\);/);
+    let angles = scene('box { twist: (70 * random() - 35) }').dist.match(/rand\([^;]*?\)\)/g);
+    assert.equal(new Set(angles).size, 1);
+});
+
 test('a moving model fits over its first 2π seconds and where it is now', () => {
     assert.match(scene('sphere { r: .2; move: sin(t) 0 0 }').vertex, /i <= 32; i\+\+\) \{\n\s*if \(i > 0\) t = float\(i - 1\) \* PI \/ 16\.0;/);
     assert.match(scene('sphere { r: .2 }').vertex, /i <= 0; i\+\+/);

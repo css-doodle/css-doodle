@@ -277,7 +277,7 @@ export default function drawScene(code, extra, report = () => {}) {
             if (!mods.length) return atom(node, p);
             let m = mods.at(-1), inner = mods.slice(0, -1);
             let args = () => numbers(m.value, p);
-            let q = next(), r, moved, kept = 0;
+            let q = next(), r, moved, kept = 0, twist;
             types[q] = 'vec3';
             if (m.name === 'move') {
                 let v = args(), o = xyz(v, 0);
@@ -349,6 +349,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 }
                 out += glsl`vec3 ${q} = ${p};\n${q}.xz = rotate(${p}.xz, -radians(${a}) * ${p}.y);` + '\n';
                 moved = b => around(b, [0, 1, 0]);
+                twist = a;
             } else if (m.name === 'repeat') {
                 let [s = [], n] = itemsOf(m.value).map(g => numbers(g, p));
                 if (n) warn('no count');
@@ -383,6 +384,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 return r;
             }
             r = chain(node, inner, q);
+            if (twist) out += glsl`${r}${W} /= length(vec2(1.0, radians(${twist}) * length(${p}.xz)));` + '\n';
             ball = moved(ball);
             sym &= kept;
             return r;
