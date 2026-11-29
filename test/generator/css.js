@@ -515,6 +515,7 @@ test('a function result in % reads its number in $(), where a written % is a uni
     assertContains('@grid: 1; --u: $(@p(61.5%) / 100); --r: $(@p(-20%)); --s: $(1 - @p(-20%) / 100); --w: $(100% - 10%);',
         '--u:0.615;', '--r:-20;', '--s:1.2;', '--w:calc(100% - 10%);');
     assertContains('@grid: 1; --a: 50%; --b: 10px; width: @calc($a + $b);', 'width:calc(50% + 10px);');
+    assertContains('@grid: 1; --t: $(@t / 400 - @p(60%) / 15);', '--t:calc((var(--cssd-utime) / 400) - 4);');
 });
 
 test('a negative function result or variable before a power is one operand', () => {

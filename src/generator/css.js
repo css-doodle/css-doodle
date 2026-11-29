@@ -249,8 +249,9 @@ function compileArgument(argument, parent) {
                 segments.push('');
                 if (v.type === 'func') {
                     let compiledFn = compileFunc(v);
-                    holes.push(compiledFn.seqRead
-                        || ((frame, extra) => compiledFn(frame, extra, true).value));
+                    let hole = compiledFn.seqRead || ((frame, extra) => compiledFn(frame, extra, true).value);
+                    hole.number = v.name != '@$';
+                    holes.push(hole);
                 } else {
                     holes.push(parent?.name === '@var'
                         ? () => v.name
@@ -319,8 +320,9 @@ function evalTemplateHoles({ holes, names, signSensitive }, frame, extra, target
     let values = new Array(n), raw = new Array(n);
     frame.env.extra.push(extra);
     for (let i = 0; i < n; i++) {
-        let v = raw[i] = holes[i](frame, extra);
+        let v = holes[i](frame, extra);
         values[i] = (/%$/.test(v) ? toPlainNumber(v.slice(0, -1)) : null) ?? v;
+        raw[i] = holes[i].number ? values[i] : v;
     }
     frame.env.extra.pop();
     let context = target || cellContext(frame.cell, frame.env.extra);
