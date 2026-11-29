@@ -5,7 +5,7 @@
   "scripts": {
     "test": "node --test --test-reporter dot 'test/{core,parser,generator,component,lib,fuzz}/*.js'",
     "test:dev": "node --test 'test/{core,parser,generator,component,lib,fuzz}/*.js'",
-    "test:browser": "node --test --test-reporter dot test/browser/render.js test/browser/component.js",
+    "test:browser": "node --test --test-reporter dot test/browser/render.js test/browser/component.js test/browser/glsl.js",
     "test:pixel": "node test/browser/pixel.js",
     "build": "node ./build/index.js",
     "version": "git add changelog"
