@@ -32,11 +32,11 @@ const WORDS = [
     float angle(vec2 p) {
         return atan(p.y, p.x);
     }`],
-    [/\bcircle\(/, glsl`
+    [/\b(circle|polygon)\(/, glsl`
     float circle(vec2 p, float r) {
         return length(p) - r;
     }
-    float circle(vec2 p, float r, float n) {
+    float polygon(vec2 p, float r, float n) {
         float an = PI / max(floor(n), 3.0);
         vec2 acs = vec2(cos(an), sin(an));
         float bn = mod(atan(p.x, p.y), 2.0 * an) - an;
@@ -44,8 +44,14 @@ const WORDS = [
         p.y += clamp(-p.y, 0.0, r * acs.y);
         return length(p) * sign(p.x);
     }
+    float polygon(vec2 p, vec2 rn) {
+        return polygon(p, rn.x, rn.y);
+    }
+    float circle(vec2 p, float r, float n) {
+        return polygon(p, r, n);
+    }
     float circle(vec2 p, vec2 rn) {
-        return circle(p, rn.x, rn.y);
+        return polygon(p, rn);
     }`],
     [/\brect\(/, glsl`
     float rect(vec2 p, vec2 size) {

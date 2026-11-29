@@ -103,13 +103,14 @@ test('rect gives exact distances from its full size', async () => {
     `));
 });
 
-test('circle(p, r, n) has a vertex up and is a distance', async () => {
+test('polygon(p, r, n) has a vertex up and is a distance; circle(p, r, n) still draws it', async () => {
     assert.ok(await passes(`
         for (int n = 3; n <= 9; n++) {
-            if (abs(circle(vec2(0.0, 0.4), 0.4, float(n))) > 1e-5) return false;
+            if (abs(polygon(vec2(0.0, 0.4), 0.4, float(n))) > 1e-5) return false;
             for (int i = 0; i < 1024; i++) {
                 vec2 p = vec2(i % 32, i / 32) / 16.0 - 1.0;
-                if (abs(circle(p + vec2(0.0, 1e-3), 0.4, float(n)) - circle(p, 0.4, float(n))) > 1.001e-3) return false;
+                if (abs(polygon(p + vec2(0.0, 1e-3), 0.4, float(n)) - polygon(p, 0.4, float(n))) > 1.001e-3) return false;
+                if (circle(p, 0.4, float(n)) != polygon(p, 0.4, float(n))) return false;
             }
         }
         return true;

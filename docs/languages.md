@@ -474,7 +474,7 @@ was last. A `@paint` that reads it draws again as the pointer moves.
 
 **Functions.** GLSL, plus `pick(k: …)`, `gradient(t, stop, …)`,
 `random(p [, k])`, `noise(p)`, `fbm(p)`, `voronoi(p)`, `hsl(h, s, l)`,
-`rotate(p, a)`, `angle(p)`, `circle(p, r [, n])`, `rect(p, size)`,
+`rotate(p, a)`, `angle(p)`, `circle(p, r)`, `polygon(p, r, n)`, `rect(p, size)`,
 `segment(p, a, b)`, `arc(p, r, a, b)`, `union(a, b [, k])`,
 `intersect(a, b [, k])`, `subtract(a, b [, k])`, `stroke(d [, w])`,
 `escape([z,] c)` and `dither(p)`. A point is one `vec2` or two floats:
@@ -493,8 +493,8 @@ was last. A `@paint` that reads it draws again as the pointer moves.
   land a hair below it.
 - `escape` runs 96 steps with a bailout radius of 16.
 - `circle(p, r)` and `rect(p, size)` are signed distances, below 0
-  inside. With `n`, `circle(p, r, n)` is the regular polygon of `n`
-  sides inside that circle, a corner up. `size` is the full width, a
+  inside. `polygon(p, r, n)` is the regular polygon of `n` sides
+  inside the circle of radius `r`, a corner up. `size` is the full width, a
   `vec2` or one float, or two numbers: `rect(p, w, h)`.
   `segment(p, a, b)` is the distance to the segment from `a` to `b`.
 - `arc(p, r, a, b)` is the distance to the arc of radius `r` about the

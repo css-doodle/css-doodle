@@ -721,9 +721,9 @@ test('hsl() without percentages is the shader function, not a CSS color', () => 
 });
 
 test('the 2D words of @paint join distances here too, but stroke() is for @paint', () => {
-    let { fragment, warnings } = scene('sdf { d: union(length(p) - .3, circle(p.xy, .2, 6), .05) }');
+    let { fragment, warnings } = scene('sdf { d: union(length(p) - .3, polygon(p.xy, .2, 6), .05) }');
     assert.deepEqual(warnings, []);
     assert.match(fragment, /float g_union\(float a, float b, float k\)/);
-    assert.match(fragment, /float circle\(vec2 p, float r, float n\)/);
+    assert.match(fragment, /float polygon\(vec2 p, float r, float n\)/);
     assert.deepEqual(scene('sdf { d: stroke(length(p) - .3, .1) }').warnings, ['unknown stroke']);
 });

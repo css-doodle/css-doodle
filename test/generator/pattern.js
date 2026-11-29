@@ -198,8 +198,8 @@ test('du and dv: coordinates inside the cell', () => {
     assert.match(s, /float du = fract\(uv\.x \* X\) - 0\.5;/);
     assert.match(s, /float dv = 0\.5 - fract\(\(1\.0 - uv\.y\) \* Y\);/);
     assert.match(s, /const float PI = 3\.14159/);
-    // composes with circle() for per-cell polygon masks
-    assert.equal(condition('match(circle(du, dv, .4, 6) < 0) { fill: red }'), 'if ((circle(vec2(du, dv), vec2(.4, 6.0)) < 0.0)) {');
+    // composes with polygon() for per-cell masks
+    assert.equal(condition('match(polygon(du, dv, .4, 6) < 0) { fill: red }'), 'if ((polygon(vec2(du, dv), vec2(.4, 6.0)) < 0.0)) {');
     // a bare `du` is not a CSS color, so it compiles as an expression
     assert.equal(color('fill: du'), 'g_color = vec4(vec3(du), 1.0);');
 });
