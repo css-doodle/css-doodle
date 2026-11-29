@@ -397,6 +397,16 @@ test('match() is a ternary chain: first test that holds, trailing default, else 
         '((x > 4.0) ? .8 : ((dr < 3.0) ? .5 : .3))');
 });
 
+test('match(…, else: v) names the default; else: before another test warns', () => {
+    assert.equal(transform('match(x > 4: .8, dr < 3: .5, else: .3)', { expect: 'float' }),
+        '((x > 4.0) ? .8 : ((dr < 3.0) ? .5 : .3))');
+    assert.equal(transform('match(else: .3)', { expect: 'float' }), '.3');
+    const messages = [];
+    assert.equal(transform('match(else: .3, x > 4: .8)', { expect: 'float', warn: m => messages.push(m) }),
+        '(bool(0.0) ? .3 : ((x > 4.0) ? .8 : 0.0))');
+    assert.deepEqual(messages, ['misplaced else']);
+});
+
 test('gradient() mixes its stops, each segment linear and at least a pixel wide', () => {
     assert.equal(transform('gradient(x, 0, 1)', { expect: 'float' }),
         'mix(0.0, 1.0, g_seg(x, 0.0, 1.0))');

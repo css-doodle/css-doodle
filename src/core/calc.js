@@ -402,6 +402,7 @@ function parseFunctionArgs(tokens, startIndex, name) {
     let current = [];
     let depth = 1;
     let at = false;
+    let other = -1;
 
     let i = startIndex + 1;
     for (; i < tokens.length; i++) {
@@ -419,6 +420,7 @@ function parseFunctionArgs(tokens, startIndex, name) {
         const colon = value === ':' && (name === 'match' ? !(args.length % 2) : name === 'pick' && !at && !args.length);
         if (depth === 1 && (value === ',' || colon)) {
             at ||= colon && name === 'pick';
+            if (colon && name === 'match' && current.length === 1 && current[0].value === 'else') other = args.length;
             if (current.length || colon) {
                 args.push(toPostfix(current));
             }
@@ -427,6 +429,7 @@ function parseFunctionArgs(tokens, startIndex, name) {
             current.push(token);
         }
     }
+    if (other >= 0 && other === args.length - 2) args.splice(other, 1);
 
     return { args, endIndex: i, at };
 }

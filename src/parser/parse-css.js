@@ -306,6 +306,7 @@ function parseArguments(cur, copying, whole, name) {
     let paren = 0;
     let quote = false;
     let at = false;
+    let other = -1;
     let head = cur.peek();
     let blocks = [];
 
@@ -379,6 +380,7 @@ function parseArguments(cur, copying, whole, name) {
                 if (!paren) {
                     flush(false);
                     if (values.length || !args.length) pushArgument();
+                    if (other >= 0 && other === args.length - 2) args.splice(other, 1);
                     cur.next();
                     return { args, end: tok.index, at };
                 }
@@ -386,6 +388,7 @@ function parseArguments(cur, copying, whole, name) {
             } else if (v === ',' && !paren && !whole && !blocks.length
                     || v === ':' && !paren && (name === '@match' ? !(args.length % 2) : RE_KEYED.test(name) && !at && !args.length)) {
                 at ||= v === ':' && name !== '@match';
+                if (v === ':' && name === '@match' && !values.length && buf.trim() === 'else') other = args.length;
                 flush(false);
                 pushArgument();
                 cur.next();

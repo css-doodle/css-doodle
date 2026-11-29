@@ -377,8 +377,8 @@ steps. With `light: none` it reads 1.
 **Blocks.** A `match` block runs where its test holds. `match { … }`
 holds arms, each a test and a body, and runs the first whose test
 holds, or a last `else { … }` arm when none does. Blocks nest, each
-with its own scope. In a value, `match(t1: v1, t2: v2, …, else)` gives
-the value after the first test that holds.
+with its own scope. In a value, `match(t1: v1, t2: v2, …, else: v)`
+gives the value after the first test that holds, else `v`.
 
 **`k*n { … }`** runs its body `n` times, with `k` counting from 1
 to `n`, like `i` and `n` elsewhere. `n` is a whole number, or a name

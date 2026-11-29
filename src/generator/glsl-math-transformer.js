@@ -219,8 +219,13 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         name = CALLS[name] || name;
         consume();
         const args = [];
-        let comma = true, at = false;
+        let comma = true, at = false, other = -1;
         while (peek() && peek().value !== ')') {
+            if (name === 'match' && !(args.length % 2) && peek().value === 'else' && tokens[pos + 1]?.value === ':') {
+                other = args.push(ZERO) - 1;
+                pos += 2;
+                continue;
+            }
             const arg = parse();
             if (name === 'gradient' && !comma && args.length > 1) {
                 if (args[args.length - 1].type === 'Stop') report('extra position');
@@ -239,6 +244,10 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             else if (!isValue(peek())) stray(')');
         }
         consume();
+        if (other >= 0) {
+            if (other === args.length - 2) args.splice(other, 1);
+            else report('misplaced else');
+        }
         if (name === 'rand' && !args.length && rand) return { type: 'Var', val: rand() };
         if (name === 'pow' && args.length === 2) return { type: 'Bin', val: '**', left: args[0], right: args[1], group: true };
         return { type: 'Call', val: name, args, at };

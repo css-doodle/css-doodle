@@ -1497,6 +1497,12 @@ test('@match(t: v, …) writes a colon after each test, and a colon in a value s
     assert.equal(svgImage('background: @svg(g { fill: @match(1 > 0: red, blue) })'), '<svg><g fill="red"/></svg>');
 });
 
+test('@match(…, else: v) names the default', () => {
+    assert.equal(cells('color: @match(x > 2: red, x > 1: gold, else: blue);', '4x1'),
+        cells('color: @match(x > 2: red, x > 1: gold, blue);', '4x1'));
+    assert.equal(cells('--v: @match(x > 1: a, else: b:c);', '2x1'), '#c-1-1-1 {--v:b:c;}#c-2-1-1 {--v:a;}');
+});
+
 test('@match() and @pick(k: …) read custom properties, under the cell names', () => {
     assert.equal(svgImage('background: @svg(circle*3 { --c: 2; display: @match(@n > c, none, inline) })'),
         '<svg><circle display="inline"/><circle display="inline"/><circle display="none"/></svg>');
