@@ -102,6 +102,12 @@ test('round and frame keep the outer size, grow inflates', () => {
     assert.match(scene('box { size: .4; frame: .02 }').body, /(g_\d+)\.w = max\(\1\.w, -\1\.w - \.02\);/);
 });
 
+test('a name only a match arm test reads is kept', () => {
+    let { dist, warnings } = scene('lim: .5; sphere { r: match(t < lim: .3, else: .2) }');
+    assert.deepEqual(warnings, []);
+    assert.match(dist, /t < g_\d+/);
+});
+
 test('attributes a shape does not take are reported', () => {
     assert.deepEqual(scene('sphere { r: .2; round: .02; colr: red }').warnings, ['unused round', 'unused colr']);
     assert.deepEqual(scene('sphere { smooth: .1 }').warnings, ['unused smooth']);

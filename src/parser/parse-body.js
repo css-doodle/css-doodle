@@ -90,7 +90,7 @@ function readValue(iter) {
     return value;
 }
 
-const reads = (code, name) => new RegExp(`(?<![a-zA-Z_]\\w*|\\.)${name}\\b(?!\\s*:)|\\bpick\\([^:;{}]*?(?<![a-zA-Z_]\\w*|\\.)${name}\\s*:`).test(code);
+const reads = (code, name) => new RegExp(`(?<![a-zA-Z_]\\w*|\\.)${name}\\b(?!\\s*:)|\\b(?:pick|match)\\((?:[^;{}()]|\\([^;{}()]*\\))*?(?<![a-zA-Z_]\\w*|\\.)${name}\\s*:`).test(code);
 
 const used = (code, name) => /^\w+_\d+_/.test(name) || reads(code, name);
 
