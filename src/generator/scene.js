@@ -791,13 +791,19 @@ export default function drawScene(code, extra, report = () => {}) {
             return;
         }
         vec3 g_ro = g_vc + g_v * g_o, g_rd = g_v * g_r;
-        float g_tn = g_t, g_near = 1e9;
+        float g_tn = g_t, g_near = 1e9, g_dt = 0.0;
         for (int k = 0; k < 128; k++) {
             float d = g_dist(g_ro + g_rd * g_t);
             float e = d * g_px / (g_d > 0.0 ? g_t * g_f : g_k);
+            if (e < -1.0 && g_dt > 0.0) {
+                g_dt *= 0.5;
+                g_t -= g_dt;
+                continue;
+            }
             if (e < g_near) { g_near = e; g_tn = g_t; }
             if (g_near < 0.1 || g_t > g_far) break;
             g_t += d;
+            g_dt = d;
         }
         ${slopes ? '' : glsl`
             if (g_near >= 1.1) {

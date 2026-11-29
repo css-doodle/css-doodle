@@ -501,6 +501,12 @@ test('a twisted shape\'s distance shrinks with how far the twist stretches space
     assert.equal(new Set(angles).size, 1);
 });
 
+test('a march that lands more than a pixel inside a surface goes back half its last step', () => {
+    let { fragment } = scene('sdf { d: length(p) - .3 + .06 * sin(40 * p.x) }');
+    assert.match(fragment, /if \(e < -1\.0 && g_dt > 0\.0\) \{\s*g_dt \*= 0\.5;\s*g_t -= g_dt;\s*continue;\s*\}/);
+    assert.match(fragment, /g_t \+= d;\s*g_dt = d;/);
+});
+
 test('a moving model fits over its first 2π seconds and where it is now', () => {
     assert.match(scene('sphere { r: .2; move: sin(t) 0 0 }').vertex, /i <= 32; i\+\+\) \{\n\s*if \(i > 0\) t = float\(i - 1\) \* PI \/ 16\.0;/);
     assert.match(scene('sphere { r: .2 }').vertex, /i <= 0; i\+\+/);
