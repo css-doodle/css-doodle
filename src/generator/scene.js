@@ -813,7 +813,7 @@ export default function drawScene(code, extra, report = () => {}) {
         `}
         vec3 g_h = g_ro + g_rd * g_tn;
         vec3 n = vec3(0.0);
-        float g_u = g_k / ${zoom};
+        float g_u = (g_d > 0.0 ? g_tn * g_f : g_k) / ${zoom};
         for (int k = 0; k < 4; k++) {
             vec3 e = 0.5773 * (2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0);
             n += e * g_dist(g_h + e * 5e-4 * g_u);

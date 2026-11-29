@@ -316,7 +316,8 @@ camera), so `1 - normal.z` is bright at the edges.
 
 **Shapes.** `round` keeps the outer size of a `box`, `cylinder` or
 `polygon`, while `grow` makes any shape bigger. `repeat: x y z`
-repeats it that far apart along each axis (0 for none), and
+repeats it that far apart along each axis (0 for none, one value for
+all three), and
 `twist: a` turns it `a` degrees per unit up `y`. `sdf { d: … }` takes
 a distance written in `p`; far from the shape it should still grow as
 the distance does, since the scene's bounds are found from it, and one

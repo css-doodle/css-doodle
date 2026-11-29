@@ -293,7 +293,7 @@ test('zoom scales the fitted view', () => {
     let { fragment, warnings } = scene('zoom: 2; sphere;');
     assert.deepEqual(warnings, []);
     assert.match(fragment, /g_px = g_m \* 2\.0;\n\s*vec2 g_q = \(gl_FragCoord\.xy - 0\.5 \* u_resolution\.xy\) \/ g_px;/);
-    assert.match(fragment, /float g_u = g_k \/ 2\.0;/);
+    assert.match(fragment, /float g_u = \(g_d > 0\.0 \? g_tn \* g_f : g_k\) \/ 2\.0;/);
 });
 
 test('eye places the camera, which faces look instead of fitting the model', () => {
