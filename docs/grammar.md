@@ -13,6 +13,27 @@ background: @p(#f00, #00f);
 }
 ```
 
+**Rules that hold everywhere.**
+
+- **Cells are elements.** A doodle is a grid of real elements, and one
+  rule set runs once for each cell.
+- **Counting starts at 1**: `@i`, `@n`, and `n`, `i` and `k*n` in the
+  embedded languages, like CSS `sibling-index()`. `repeat(n as k)`,
+  the older loop of `@paint`, counts from 0.
+- **`@` belongs to the doodle.** In `@svg`, `@shape` and `@scene`, `@`
+  functions are worked out per cell, and per copy, before the language
+  reads its body; bare names belong to that language: `@n` in `@svg`,
+  `n` in `@shape`. `@paint` takes no `@` and reads the cell through
+  `$name`:
+  `--c: @p(red, blue); background: @paint(fill: $c);`.
+- **One body.** `@svg`, `@shape`, `@scene` and `@paint` share rows,
+  blocks, `match` and `name*N` copies (§9).
+- **Same code and seed, same picture.**
+- **The rest is CSS.** What css-doodle doesn't define reaches the
+  browser unchanged, native `if()`, `random()` and `sibling-index()`
+  included. A `random()` in a plain value is the browser's, so the
+  seed can't reach it; `@r()` and `random()` in `$()` follow the seed.
+
 **Contents.** 1 [Tokens](#1-tokens) · 2 [Statements](#2-statements) ·
 3 [Selectors](#3-selectors) · 4 [Conditional blocks](#4-conditional-blocks) ·
 5 [Values](#5-values) · 6 [Functions](#6-functions) ·
