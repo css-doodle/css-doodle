@@ -43,8 +43,8 @@ const INTERNAL_PROPS = [
     'layoutCells', 'composeGroup', 'printGroups', 'compose',
     'rawRules', 'keyframes', 'isGapSet', 'ruleMemo', 'condMemo', 'warned',
     'hasPlace', 'hasTile', 'bgSized', 'nextId', 'filterIds', 'skips',
-    'onPiece', 'cover', 'hasAnimation', 'families', 'shared', 'byRef',
-    'seqRead', 'singlePart', 'holes', 'uniforms', 'scope', 'texts', 'chain',
+    'onPiece', 'cover', 'families', 'shared', 'byRef',
+    'seqRead', 'singlePart', 'holes', 'scope', 'texts', 'chain',
     // CSSDoodle internal-only methods & fields (src/component/index.js)
     'waitForViewport', 'waitForSource', 'reducesMotion', 'syncMotion',
     'watchViewport', 'getMaxGrid', 'getGrid', 'cellRules', 'pauseCells',
@@ -52,17 +52,17 @@ const INTERNAL_PROPS = [
     'shouldRebuild', 'buildGrid', 'applyStyles', 'clockNow', 'restamp',
     'mountFilters', 'setStyle', 'reflow', 'syncSvgAnimations', 'report',
     'shaderRenders', 'observers', 'gridSize',
-    'animations', 'cleanup', 'mount', 'patch', 'start', 'generate',
+    'cleanup', 'mount', 'patch', 'start', 'generate',
     // Internal parser, AST, SVG, shader, shape & calc properties (bundle-only)
     'headIndex', 'findSpareDefs', 'ignoreInlineComment', 'lineCommentsIn',
     'contextVariable', 'readStatement', 'readBlocks',
-    'readTail', 'rawValue', 'noSpace', 'hasTransition',
+    'readTail', 'rawValue', 'noSpace',
     'getRgbaColor', 'getVariable', 'signSensitive', 'branched', 'readonly',
     'declared', 'disposed', 'onLost', 'fname', 'fallback', 'segments',
-    'verbose', 'copies', 'selectors', 'warnings', 'addons', 'patterns',
-    'filters', 'doodles', 'styles', 'tokens', 'origin', 'params', 'defaults',
+    'verbose', 'copies', 'selectors', 'addons',
+    'tokens', 'origin', 'params', 'defaults',
     'targets', 'parallel', 'shaders', 'program', 'programs', 'users',
-    'transfer', 'animated', 'inside', 'extra', 'context', 'property',
+    'transfer', 'animated', 'inside', 'extra', 'context',
     'inline', 'attrs', 'rows', 'arms', 'alts', 'commands', 'clip',
     'rules', 'peek', 'selector', 'attr', 'args', 'constant',
     'cluster', 'coefficients', 'lastPickArgs', 'updateRandom',
@@ -77,6 +77,13 @@ const INTERNAL_PROPS = [
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
 
+const PUBLIC_PROPS = [
+    'animations', '_styleReady',
+    'styles', 'doodles', 'patterns', 'filters', 'uniforms', 'warnings',
+    'hasAnimation', 'hasTransition', 'property',
+];
+const RESERVE_PROPS = new RegExp(`^(?:${PUBLIC_PROPS.join('|')})$`);
+
 seedGlslNames(await Promise.all(GLSL_NAMES.map(name => fs.readFile(`./src/generator/${name}.js`, 'utf8'))));
 
 const { metafile, outputFiles } = await esbuild.build({
@@ -87,6 +94,7 @@ const { metafile, outputFiles } = await esbuild.build({
     metafile: true,
     minify: true,
     mangleProps: MANGLE_PROPS,
+    reserveProps: RESERVE_PROPS,
     plugins: [collapseTaggedTemplates],
 });
 

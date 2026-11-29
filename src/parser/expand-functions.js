@@ -305,7 +305,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
             body = expandCalls(body, defs, ctx, [...chain, name], !paint ? CSS : kind === INCLUDE ? BODY : EXPR, pending, inMath);
             if (!paint && lets.length) {
                 let statements = !maths.length && isStatements(body);
-                body = lets.map(([id, arg]) => statements ? `--${id}: ${arg}; ` : `@--(${id}, ${arg})`).join('') + body;
+                body = lets.map(([id, arg]) => statements ? `--${id}: ${arg};` : `@--(${id}, ${arg})`).join('') + body;
             }
             let whole = (!lead || /[:(,]$/.test(lead)) && (!next || next.isSymbol(';', '{', '}') || next.isSymbol(')', ','));
             let glued = /[\d.]/.test(from < t.index ? text[t.index - 1] : out.at(-1)) && /^[\d.]/.test(body.trim());

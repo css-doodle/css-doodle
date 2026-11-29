@@ -5,8 +5,8 @@ export const TAG_RE = new RegExp(String.raw`\b(?:${TAGS.join('|')})\``);
 
 const GLSL_PUNCT = /[-+*/%<>=!&|^?:,;(){}\[\]]/;
 const GLSL_GLUE = /^(\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\^\^|[-+*/%&|^]=|\/[/*])$/;
-const GLSL_LEAD_EDGE = /^[;,()\[\]{}]$/;
-const GLSL_TRAIL_EDGE = /^[;,()\[\]{}=]$/;
+const GLSL_LEAD_EDGE = /^[;,()\[\]{}=*/?:<>]$/;
+const GLSL_TRAIL_EDGE = /^[;,()\[\]{}=*?:<>]$/;
 
 const GLSL_IDENT = /\\[nrtb]|(?<=^|[^a-zA-Z0-9_$])g_[a-zA-Z]\w*\b|(?<=\\[nrtb])g_[a-zA-Z]\w*\b/g;
 const GLSL_KEEP = new Set(['g_place', 'g_to']);
