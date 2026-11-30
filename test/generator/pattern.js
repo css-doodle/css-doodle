@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import draw from '../../src/generator/pattern.js';
-import { generateFragment } from '../../src/generator/shaders.js';
 
 // emulates the browser's parse-or-null getRgbaColor: values the CSS
 // engine would accept as colors resolve (to red, for easy assertions),
@@ -171,7 +170,6 @@ test('pos: centered, aspect-correct canvas position', () => {
     assert.equal(color('fill: pos.x + .5'), 'g_color = vec4(vec3((pos.x + .5)), 1.0);');
     assert.match(main('fill: length(pos)'), /vec2 pos = \(gl_FragCoord\.xy - 0\.5 \* u_resolution\.xy\) \/ g_res;/);
     assert.match(main('fill: length(pos)'), /g_res = min\(u_resolution\.x, u_resolution\.y\);/);
-    assert.doesNotMatch(generateFragment(shader('fill: length(pos)'), []), /#define pos/);
     assert.match(main('pos: uv; fill: pos.x'), /pos = uv;\s*g_color = vec4\(vec3\(pos\.x\), 1\.0\);/);
 });
 

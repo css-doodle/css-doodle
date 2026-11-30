@@ -71,46 +71,18 @@ export function shaderError(log) {
 }
 
 export function generateFragment(fragment, textures) {
-    fragment = fragment.replace(/^\s*#version[^\n]*/, '');
-
-    const precisionMatch = fragment.match(/precision\s+(highp|mediump|lowp)\s+float\s*;/);
-    const outputMatch = fragment.match(/\bout\s+vec4\s+(\w+)/);
-    const snippets = ['#version 300 es'];
-
-    const push = line => fragment.includes(line) || snippets.push(line);
-    if (precisionMatch) {
-        fragment = fragment.replace(precisionMatch[0], '');
-    }
-    push(`precision ${precisionMatch?.[1] || 'highp'} float;`);
-
-    if (!outputMatch) {
-        push('out vec4 FragColor;');
-    }
-
-    for (const u of ['vec2 u_resolution', 'float u_time', 'vec2 u_seed', 'vec2 u_slot']) {
-        push(`uniform ${u};`);
-    }
-    push('#define gl_FragCoord (gl_FragCoord - vec4(u_slot, 0.0, 0.0))');
-
-    textures.forEach(t => {
-        push(`uniform sampler2D ${t.name};`);
-    });
-
-    if (/gl_FragColor\s*=/.test(fragment)) {
-        push(`#define gl_FragColor ${outputMatch?.[1] || 'FragColor'}`);
-    }
-
-    if (/texture2D\s*\(/.test(fragment)) {
-        push('#define texture2D texture');
-    }
-
-    if (/\bpos\b/.test(fragment) && !/\b(?:[biu]?vec[234]|float|int|bool|mat[234])\s+pos\b/.test(fragment)) {
-        push('#define pos ((gl_FragCoord.xy - 0.5 * u_resolution.xy) / min(u_resolution.x, u_resolution.y))');
-    }
-
-    snippets.push(fragment);
-
-    return snippets.join('\n');
+    return [
+        '#version 300 es',
+        'precision highp float;',
+        'out vec4 FragColor;',
+        'uniform vec2 u_resolution;',
+        'uniform float u_time;',
+        'uniform vec2 u_seed;',
+        'uniform vec2 u_slot;',
+        '#define gl_FragCoord (gl_FragCoord - vec4(u_slot, 0.0, 0.0))',
+        ...textures.map(t => `uniform sampler2D ${t.name};`),
+        fragment,
+    ].join('\n');
 }
 
 function loadTexture(gl, image, i) {
