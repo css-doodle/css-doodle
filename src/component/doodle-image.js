@@ -26,11 +26,10 @@ export function createReplacer(host, compiled, inside) {
     const { doodles, patterns } = compiled;
     const unset = () => Promise.resolve();
     const { pattern = unset } = host.draw ?? {};
-    const paint = draw => (id, v) => draw(host, { ...v, compiled, inside }).then(url => url ?? `var(--${id})`);
     const groups = [
         [doodles, (id, v) => doodleToImage(host, v.doodle, { ...v, instance: id, compiled })
             .then(url => `url("${url}")`)],
-        [patterns, paint(pattern)],
+        [patterns, (id, v) => pattern(host, { ...v, compiled, inside }).then(url => url ?? `var(--${id})`)],
     ];
     return input => {
         let present = new Set();
