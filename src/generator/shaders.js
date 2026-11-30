@@ -87,7 +87,7 @@ export function generateFragment(fragment, textures) {
         push('out vec4 FragColor;');
     }
 
-    for (const u of ['vec2 u_resolution', 'float u_time', 'float u_timeDelta', 'int u_frameIndex', 'vec2 u_seed', 'vec2 u_slot']) {
+    for (const u of ['vec2 u_resolution', 'float u_time', 'vec2 u_seed', 'vec2 u_slot']) {
         push(`uniform ${u};`);
     }
     push('#define gl_FragCoord (gl_FragCoord - vec4(u_slot, 0.0, 0.0))');
@@ -281,8 +281,6 @@ export default function drawShader(shaders, seed, onLost) {
     const atlas = transfer && raster(shaders.width) * raster(shaders.height) <= 3e6;
 
     let surface, gl, entries, program, textureList, uniforms, size, records, quads, resolution;
-    let frameIndex = 0;
-    let currentTime = 0;
 
     const drawing = { onLost, draw, dispose, atlas };
 
@@ -324,10 +322,10 @@ export default function drawShader(shaders, seed, onLost) {
             gl.uniform1i(gl.getUniformLocation(program, n.name), i);
         });
         uniforms = {};
-        for (const name of ['resolution', 'seed', 'time', 'frameIndex', 'timeDelta', 'drag', 'px', 'mouse', 'slot', 'vary']) {
+        for (const name of ['resolution', 'seed', 'time', 'drag', 'px', 'mouse', 'slot', 'vary']) {
             uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
         }
-        drawing.animated = !!(uniforms.time || uniforms.frameIndex || uniforms.timeDelta);
+        drawing.animated = !!uniforms.time;
         drawing.mouse = !!uniforms.mouse;
         if (marks) resolution = gl.getUniformLocation(entries[1].program, 'u_resolution');
     }
@@ -392,15 +390,10 @@ export default function drawShader(shaders, seed, onLost) {
         gl.clear(gl.COLOR_BUFFER_BIT);
         if (uniforms.seed) gl.uniform2f(uniforms.seed, seeds[0], seeds[1]);
         if (uniforms.time) gl.uniform1f(uniforms.time, t * 0.001);
-        if (uniforms.frameIndex) gl.uniform1i(uniforms.frameIndex, frameIndex++);
         if (uniforms.drag) gl.uniform2f(uniforms.drag, ...drag);
         if (uniforms.mouse) gl.uniform2f(uniforms.mouse, x / w * width, (1 - y / h) * height);
         if (uniforms.px) gl.uniform1f(uniforms.px, 1 / Math.min(w, h));
         if (uniforms.vary) gl.uniform1fv(uniforms.vary, shaders.values);
-        if (uniforms.timeDelta) {
-            gl.uniform1f(uniforms.timeDelta, (t - currentTime) * 0.001);
-            currentTime = t;
-        }
         if (!marks) {
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
             return;
