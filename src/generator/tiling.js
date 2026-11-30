@@ -393,13 +393,14 @@ function delaunay(px, py, box, inside, count, gap) {
     let d = (p, q) => (px[p] - px[q]) ** 2 + (py[p] - py[q]) ** 2;
     let twice = (k, a, b) => (px[a] - px[k]) * (py[b] - py[k]) - (px[b] - px[k]) * (py[a] - py[k]);
     let circum = ([k, a, b]) => d(k, a) * d(a, b) * d(b, k) / (4 * twice(k, a, b) ** 2);
-    let sorted = tris.map(circum).sort((u, v) => u - v);
-    let keep = sorted[sorted.length >> 1] * 9, edge = (p, q) => min(p, q) + ' ' + max(p, q);
+    let near = px.map(() => Infinity);
+    for (let [k, a, b] of tris) for (let [p, q] of [[k, a], [a, b], [b, k]]) near[p] = min(near[p], d(p, q)), near[q] = min(near[q], d(p, q));
+    let long = t => circum(t) > 9 * max(near[t[0]], near[t[1]], near[t[2]]), edge = (p, q) => min(p, q) + ' ' + max(p, q);
     for (let drop = 1; drop;) {
         let uses = {};
         for (let [k, a, b] of tris) for (let e of [edge(k, a), edge(a, b), edge(b, k)]) uses[e] = (uses[e] || 0) + 1;
         let outer = tris.filter(([k, a, b]) => uses[edge(k, a)] < 2 || uses[edge(a, b)] < 2 || uses[edge(b, k)] < 2);
-        drop = outer.filter(t => circum(t) > keep);
+        drop = outer.filter(long);
         if (!drop.length) drop = outer.sort((u, v) => circum(v) - circum(u)).slice(0, max(0, tris.length - count));
         tris = tris.filter(t => !drop.includes(t));
         drop = drop.length;

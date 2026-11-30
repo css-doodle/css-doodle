@@ -616,6 +616,9 @@ test('@tile.delaunay: triangles between points scattered inside the shape and sp
     for (let x = 1.37; x < 100; x += 3) for (let y = 1.71; y < 100; y += 3) {
         assert.equal(square.filter(v => inside(v, [x, y])).length, 1, x + ' ' + y);
     }
+    // a sharply peaked density still fills the far corners
+    let peaked = tiles('density: 1 / (.004 + (x - .3)^2 + (y + .2)^2)', 600).reduce((sum, t) => sum + area(verts(t)), 0);
+    assert.ok(peaked > 9990, peaked);
     // the origin is the centroid, and no triangle holds another's centroid
     for (let t of tris) {
         let vs = verts(t), [ox, oy] = xy(t.origin);
