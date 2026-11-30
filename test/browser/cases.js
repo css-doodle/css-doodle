@@ -175,4 +175,10 @@ export default [
         warnings: ['invalid nosie'],
         blank: true,
     },
+    {
+        name: 'pattern-glsl-error-after-warning',
+        code: `@grid: 1 / 120px; background: @pattern(b: 1; fill: vec3(nosie(uv)));`,
+        warnings: ['unused b', 'invalid nosie'],
+        blank: true,
+    },
 ];
