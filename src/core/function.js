@@ -864,9 +864,9 @@ for (let name of Object.getOwnPropertyNames(Math)) {
     let member = defaultContext[name];
     MathFunc[name] = (typeof member === 'number')
         ? () => () => tidyNumber(member)
-        : () => (...args) => tidyNumber(args.some(n => RE_LIVE.test(n))
-            ? calc(`${name}(${args})`, 0, 1)
-            : member(...args.map(n => calc(n))));
+        : () => (context, ...args) => tidyNumber(args.some(n => RE_LIVE.test(n))
+            ? calc(`${name}(${args})`, { __proto__: context, [name]: member }, 1)
+            : member(...args.map(n => calc(n, context))));
 }
 
 export const alias = {

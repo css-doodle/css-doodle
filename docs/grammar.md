@@ -440,6 +440,8 @@ Each caller provides its own context:
   value: with `--p: 3 -2`, `$p` is the point `3 -2`, though `$(3 -2)`
   is `1`. An angle passes through unless `sin`, `cos`, `tan` or
   `degrees` take it.
+- **`Math` functions**, `@abs(…)` or `@sin(…)`, see what `$(…)` sees:
+  with `--k: 3`, `@abs(k - 5)` is `2`.
 - **`@match`, `@cell` and `@random`** see the cell variables below and
   the custom properties without `--`, a cell variable winning a shared
   name; the `@match` function inside `@m` or `@M` also sees `n`, `nx`,

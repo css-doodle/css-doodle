@@ -186,7 +186,7 @@ function compileFunc(node) {
                 }
                 if (isMath && arg.calcTemplate) {
                     let t = arg.calcTemplate;
-                    let { context, values } = evalTemplateHoles(t, frame, e);
+                    let { context, values } = evalTemplateHoles(t, frame, e, frame.env.rules.frameContext(frame));
                     if (context) {
                         input.push(calc(t.template, context));
                     } else {
@@ -553,6 +553,9 @@ class Rules {
             }
             if (fn.vars) {
                 return _fn(() => this.condContext(cell, contextVariable, env.extra), ...input);
+            }
+            if (fn === MathFunc[fname]) {
+                return _fn(this.frameContext(frame), ...input);
             }
             return _fn(...input);
         }

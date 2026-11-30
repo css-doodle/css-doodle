@@ -558,11 +558,23 @@ test('@calc and Math functions evaluate templated arguments the same', () => {
     assertContains('@grid: 1; opacity: @sin(π/2+@i-1);', 'opacity:1;');
     assertContains('@grid: 1; width: @max(@i, 5)px;', 'width:5px;');
     assertContains('@grid: 1; height: @pow(@i+1, 2)px;', 'height:4px;');
-    // non-numeric results splice as before; Math functions see no
-    // variables, so `a` reads as 0 either way
-    assertContains('@grid: 1; --a: 3; width: @abs(@p(a)-5)px;', 'width:5px;');
+    // non-numeric results splice as before, and the name they leave is read
+    assertContains('@grid: 1; --a: 3; width: @abs(@p(a)-5)px;', 'width:2px;');
     // constants ignore their arguments either way
     assertContains('@grid: 1; width: @trunc(@PI(@i))px;', 'width:3px;');
+});
+
+test('Math functions read the names $() reads', () => {
+    let values = code => [...cells(code, '3x1').matchAll(/--z:([^;]+);/g)].map(m => m[1]);
+    assert.deepEqual(values('--z: @abs(x - 2);'), ['1', '0', '1']);
+    assert.deepEqual(values('--k: @i; --z: @abs(k - 2);'), ['1', '0', '1']);
+    assertContains('@grid: 1; --k: 5; order: @abs(@i + k - 2);', 'order:4;');
+    assertContains('@grid: 1; --k: 3; order: @m3(@abs(n - k));', 'order:2,1,0;');
+    assert.match(svgImage('background: @svg(viewBox: 0 0 3 3; line*3 { --p: $(n / 2); stroke-width: @abs(p - 1); });'),
+        /stroke-width="0.5".*stroke-width="0".*stroke-width="0.5"/);
+    // a live argument reads them too, and keeps its function when a variable has the name
+    assertContains('--min: 10; --k: 3; scale: @min(@t, k);', 'scale:calc(min(var(--cssd-utime),3));');
+    assertContains('--max: 10; order: @max(1, 2);', 'order:2;');
 });
 
 test('function results that are not plain strings reach calc functions safely', () => {
