@@ -1993,6 +1993,17 @@ test('a nested doodle inherits the variables, but not one holding an image of it
     assert.deepEqual(compile(nested).warnings, []);
 });
 
+test('a nested @content doodle reads a live variable from its cell, so it runs no clock of its own', () => {
+    let { doodles } = compile('--c: red; --k: $(@t / 1000); @content: @doodle(@grid: 1; scale: $(k * 2); color: $c;); background: @doodle(@grid: 1; scale: $k;);');
+    let [content, image] = Object.values(doodles).map(d => d.doodle);
+    assert.equal(content, ':doodle {--c: red;--k: var(--k);}@grid: 1; scale: $(k * 2); color: $c;');
+    assert.equal(image, ':doodle {--c: red;--k: calc(@t / 1000);}@grid: 1; scale: $k;');
+    let inner = compile(content).styles.all;
+    assert.deepEqual(inner.match(/(--k|scale|color):[^;]+/g), ['scale:calc(var(--k) * 2)', 'color:red']);
+    assert.ok(!inner.includes('cssd-u-ani'));
+    assert.ok(compile(image).styles.all.includes('cssd-u-ani'));
+});
+
 test('a texture section does not inherit a variable holding statements', () => {
     let { patterns, warnings } = compile(`
         --body: @raw(a: 1; fill: a;);

@@ -583,7 +583,7 @@ class Rules {
             }
             let id = this.nextId('doodle');
             this.doodles[id] = {
-                doodle: this.injectVariables(value, cell.uid), arg: size, tile: !!tile,
+                doodle: this.injectVariables(value, cell.uid, property === '@content'), arg: size, tile: !!tile,
                 outer: [...env.outer, ...env.extra.filter(e => e?.length)],
             };
             return placeholder(id);
@@ -636,14 +636,15 @@ class Rules {
         return compileArgument(argument)({ cell, env, contextVariable: {} }, extra);
     }
 
-    injectVariables(value, count) {
+    injectVariables(value, count, inherit) {
         let variables = '';
         let group = this.scopedVars(count);
         for (let name in group) {
-            let bare = String(group[name]).replace(/"[^"]*"|'[^']*'/g, '');
+            let text = String(group[name]);
+            let bare = text.replace(/"[^"]*"|'[^']*'/g, '');
             if (hasPlaceholder(bare)) continue;
             while (bare !== (bare = bare.replace(/\([^()]*\)/g, '')));
-            if (!/[;{}]/.test(bare)) variables += `${name}: ${group[name]};`;
+            if (!/[;{}]/.test(bare)) variables += `${name}: ${inherit && text.includes('var(') ? `var(${name})` : text};`;
         }
         variables = variables.replace(/var\(--cssd-(utime|UTime)\)/g, (_, n) => n == 'utime' ? '@t' : '@T');
         return variables ? `:doodle {${variables}}` + value : value;
@@ -748,7 +749,7 @@ class Rules {
             origin = '';
         }
 
-        let rule = /^--\d/.test(prop) ? '' : `${prop}:${value};`;
+        let rule = /^--\d/.test(prop) || value === `var(${prop})` ? '' : `${prop}:${value};`;
 
         if (origin) {
             rule += `transform-origin:${origin};`;

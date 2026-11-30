@@ -457,7 +457,7 @@ describe('component', { concurrency: 4 }, () => {
             assert.ok(await moving(page, el), 'nothing moves once motion is allowed');
         }));
 
-        let timed = code + ':doodle { --t: @t; }';
+        let timed = code.replace('background: red;', 'background: red; --t: @t;') + ':doodle { --t: @t; }';
         const clocks = el => el.evaluate(el => [
             el.currentTime,
             ...[...el.getAnimations(), ...el.shadowRoot.getAnimations()]
