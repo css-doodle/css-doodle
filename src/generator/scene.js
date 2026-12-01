@@ -230,7 +230,7 @@ export default function drawScene(code, extra, report = () => {}) {
         };
         let skip = (mark, g, near, bound, d) => (out = out.slice(0, mark) + `${T} ${g} = ${dist ? near : none};\nif (${dist ? g : near} < ${bound}) {\n${out.slice(mark)}${g} = ${d};\n}\n`, g);
 
-        function generate(node, p) {
+        function generate(node, p, joint = '0.0') {
             let commands = node => node.rows.filter(r => COMMANDS.has(r.name));
             let outer = names;
             if (!node.count) {
@@ -246,8 +246,9 @@ export default function drawScene(code, extra, report = () => {}) {
                 key = glsl`(${outerKey} * 31.0 + ${n})`;
                 sites = start;
                 scope(node, p);
-                let c = within(!row(node, 'smooth').length && below(r), () => chain(node, commands(node), p));
-                k = first(row(node, 'smooth'), p);
+                let own = row(node, 'smooth');
+                let c = within(!own.length && joint === '0.0' && below(r), () => chain(node, commands(node), p));
+                k = own.length ? first(own, p) : joint;
                 sym = all &= isFinite(+k) && sym;
                 balls.push(ball);
                 out += join(r, c, k);
@@ -417,7 +418,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 for (let child of node.children) {
                     held = outerHeld || cut || name === 'subtract' && !!a;
                     let bound = k !== '0.0' ? null : !a || name === 'intersect' ? cap : name === 'union' ? below(a) : `-${a}${W}`, mark = out.length;
-                    let b = within(bound, () => generate(child, p));
+                    let b = within(bound, () => generate(child, p, k));
                     if (!fit && bound && (child.count || child.children.length > 1) && ball.every(isFinite) && !DERIVATIVES.test(out.slice(mark))) {
                         let [x, y, z, s] = ball.map(v => float(+v.toFixed(6)));
                         b = skip(mark, next(), `length(${p} - vec3(${x}, ${y}, ${z})) - ${s} - 1e-4`, bound, b);

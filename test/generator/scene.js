@@ -66,6 +66,8 @@ test('groups join their shapes with smooth', () => {
     assert.equal(join('union { smooth: .1; sphere { r: .2 } sphere { r: .1 } }'), '.1 1.0, 1.0');
     assert.equal(join('subtract { box { size: .4 } sphere { r: .2 } }'), '0.0 -1.0, 1.0');
     assert.equal(join('intersect { box { size: .4 } sphere { r: .3 } }'), '0.0 -1.0, -1.0');
+    assert.equal(join('union { smooth: .1; sphere*3 { r: .2; move: n * .1 0 0 } }'), '.1 1.0, 1.0');
+    assert.equal(join('union { smooth: .1; sphere*3 { r: .2; smooth: .2; move: n * .1 0 0 } }'), '.2 1.0, 1.0');
 });
 
 test('the distance alone joins with min and max', () => {
