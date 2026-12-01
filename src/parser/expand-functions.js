@@ -198,11 +198,13 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 continue;
             }
         } else if (mode === BODY) {
-            depth += t.isSymbol('(') - t.isSymbol(')');
-            if (!depth && t.isSymbol(';', '{', '}')) {
+            let group = !depth && (t.isSymbol('(') ? solidAt(tokens, head) === t : t.isSymbol(')') && blocks.at(-1) === null);
+            if (!group) depth += t.isSymbol('(') - t.isSymbol(')');
+            if (group || !depth && t.isSymbol(';', '{', '}')) {
                 let lead = textOf(tokens.slice(head, i)).trim();
-                if (t.isSymbol('}')) blocks.pop();
+                if (t.isSymbol('}', ')')) blocks.pop();
                 else if (t.isSymbol('{')) blocks.push(lead === 'match');
+                else if (group) blocks.push(null);
                 if (t.isSymbol('{') && RE_TEXTURE_HEAD.test(lead)) {
                     let close = closing(tokens, i);
                     if (close < 0) break;
@@ -360,13 +362,18 @@ function kindOf(def, defs) {
     if (def.kind) return def.kind;
     def.kind = INCLUDE;
     let tokens = def.tokens ??= tokensOf(def.body, true);
-    let statements = 0, depth = 0, parens = 0, quote = false, start = true, declares = false;
+    let statements = 0, depth = 0, parens = 0, groups = 0, quote = false, start = true, declares = false;
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i];
         if (t.status) quote = t.status === 'open';
         if (quote || t.isSpace()) continue;
         if (start && !parens && t.value === 'result' && solidAt(tokens, i + 1)?.isSymbol(':')) {
             return def.kind = VALUE;
+        }
+        if (!parens && (t.isSymbol('(') ? start : t.isSymbol(')') && groups)) {
+            groups += t.isSymbol('(') ? 1 : -1;
+            start = true;
+            continue;
         }
         start = !parens && t.isSymbol(';', '{', '}');
         parens += t.isSymbol('(') - t.isSymbol(')');

@@ -1070,6 +1070,13 @@ test('a value function\'s match block pastes as written, in @scene as in @patter
     ].join(' '));
 });
 
+test('in @scene a value call inside a group in parentheses is worked out in its own shape', () => {
+    assert.equal(paintOf(`--h(c): { result: c * 2; }; --b(): ( sphere { k: 1; fill: $h(k) } ); @content: @scene(w: 1; $b());`),
+        'w: 1; ( sphere { k: 1;h_1_result: k * 2; fill: h_1_result } )');
+    assert.equal(paintOf(`--h(c): { result: c * 2; }; @content: @scene(w: 1; (sphere { k: 1; fill: $h(k) } move: 1 0 0));`),
+        'w: 1; (sphere { k: 1;h_1_result: k * 2; fill: h_1_result } move: 1 0 0)');
+});
+
 test('a value function gives several results to as many names', () => {
     let code = `--f(p, h): { c: p * 2; result: c, h + 1; }; @content: @pattern(col, dab: $f(uv.x, 1); fill: col * $f(.5, 2), dab, 0;);`;
     // one name, or a call inside a larger value, takes the first
