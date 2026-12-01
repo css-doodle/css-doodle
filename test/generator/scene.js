@@ -84,6 +84,8 @@ test('angles are degrees, and turn converts', () => {
     assert.match(body, /radians\(\(\.25 \* 360\.0\)\)/);
     assert.match(body, /rotate\(p\.xz, -radians\(30\.0\) \* p\.y\)/);
     assert.match(fragment, /g_x = g_rotate\(vec3\(1\.0, 0\.0, 0\.0\), vec3\(0\.0, 1\.0, 0\.0\), radians\(30\.0\)\)/);
+    for (let bad of ['1 30', '1 0 0 1 30']) assert.deepEqual(scene(`box { rotate: ${bad} }`).warnings, ['invalid rotate'], bad);
+    assert.deepEqual(scene('box { rotate: 0 1 0, 30 }').warnings, []);
 });
 
 test('an angle\'s own deg and turn are degrees; inside a call they are radians, and a variable may be named turn', () => {

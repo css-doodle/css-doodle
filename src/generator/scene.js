@@ -334,6 +334,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     if (v.length === 3) axis = v.join(', ');
                     else if (v.length === 4) [axis, angle, deg] = [v.slice(0, 3).join(', '), `radians(${v[3]})`, v[3]];
                     else if (v.length === 1) angle = `radians(${deg = v[0]})`;
+                    else if (v.length) warn('invalid rotate');
                 }
                 out += `vec3 ${q} = g_rotate(${p}, vec3(${axis}), ${angle});\n`;
                 moved = b => around(b, axis.split(',').map(Number));
