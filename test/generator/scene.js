@@ -160,6 +160,18 @@ test('fill reads the surface normal as the camera sees it', () => {
     assert.deepEqual(scene('sphere { r: .3 + .1 * normal.z }').warnings, ['misplaced normal']);
 });
 
+test('fill reads dist, how far the point is from the eye; a name of its own hides it', () => {
+    let { body, fragment, warnings } = scene('sphere { fill: mix(red, white, smoothstep(1, 4, dist)) }');
+    assert.deepEqual(warnings, []);
+    assert.match(body, /smoothstep\(1\.0, 4\.0, dist\)/);
+    assert.match(fragment, /float dist = 0\.0;/);
+    assert.match(fragment, /normal = n \* g_v;\n\s*dist = g_tn;/);
+    assert.deepEqual(scene('sphere { r: .3 + .1 * dist }').warnings, ['misplaced dist']);
+    let own = scene('sphere { dist: .5; fill: red * dist }');
+    assert.deepEqual(own.warnings, []);
+    assert.match(own.body, /float (g_\d+) = \.5;\nvec3 g_\d+ = \(vec3\(1\.0, 0\.0, 0\.0\) \* \1\);/);
+});
+
 test('fill and variables read values as @pattern does', () => {
     let list = scene('sphere { fill: .2, .4, .6 }');
     assert.deepEqual(list.warnings, []);

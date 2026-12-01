@@ -113,7 +113,7 @@ function checkAll(node, warn, unread, code, copy) {
     if (SHAPES[node.name] || GROUPS[node.name]) {
         for (let r of node.rows) {
             if (!isVar(node, r.name)) {
-                let m = !/^(fill|shine|text|font|path)$/.test(r.name) && textOf(r.value).match(/\b(normal|light)\b/);
+                let m = !/^(fill|shine|text|font|path)$/.test(r.name) && textOf(r.value).match(/\b(normal|light|dist)\b/);
                 if (m) warn(`misplaced ${m[1]}`);
                 continue;
             }
@@ -166,7 +166,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let arrays = new Map();
     let build = (dist, warn, fit, drop = fit) => {
         let counter = 0, sites = 0, key = '0.0', cap, fill, gloss, cut, held, open, loose, ball, sym;
-        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float' };
+        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
         let next = () => `g_${++counter}`;
@@ -612,6 +612,7 @@ export default function drawScene(code, extra, report = () => {}) {
     float t;
     vec3 normal = vec3(0.0, 0.0, 1.0);
     float light = 1.0;
+    float dist = 0.0;
     ${HELPERS}${words(emitted)}
     ${SCENE_HELPERS}
     ${[...arrays].map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n')}
@@ -825,6 +826,7 @@ export default function drawScene(code, extra, report = () => {}) {
         if (g_near >= 0.1) g_near /= clamp(length(n) * 1500.0 / g_u, 1e-3, 1.0);
         n = normalize(n);
         normal = n * g_v;
+        dist = g_tn;
         ${lights.length ? glsl`
             vec3 g_lit = vec3(0.0);
             ${shadow ? glsl`
