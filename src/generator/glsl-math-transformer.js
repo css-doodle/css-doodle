@@ -286,8 +286,13 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             const res = infer(n);
             if (n.at) {
                 if (a.length < 2) return gen(ZERO, exp);
+                let key = a[0];
+                if (isVector(infer(key))) {
+                    report('invalid pick');
+                    key = ZERO;
+                }
                 const items = a.slice(1).map(v => gen(v, res));
-                const out = items.length > 1 ? `${res}[](${items.join(', ')})[g_pick(${gen(a[0], 'float')}, ${items.length})]` : items[0];
+                const out = items.length > 1 ? `${res}[](${items.join(', ')})[g_pick(${gen(key, 'float')}, ${items.length})]` : items[0];
                 return cast(out, res, exp);
             }
             if (n.val === 'gradient') return cast(gradient(a, res), res, exp);

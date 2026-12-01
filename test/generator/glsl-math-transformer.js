@@ -370,6 +370,12 @@ test('pick(k: …) takes item k from 1, wrapping, in the widest type of the item
     assert.equal(transform('pick(k:)', { expect: 'float' }), '0.0');
 });
 
+test('a pick(k: …) key that is a vector warns and picks the first item', () => {
+    let messages = [];
+    assert.equal(transform('pick(uv: 1, 2)', { expect: 'float', warn: m => messages.push(m) }), 'float[](1.0, 2.0)[g_pick(0.0, 2)]');
+    assert.deepEqual(messages, ['invalid pick']);
+});
+
 test('a pick(k: …) item of values side by side is a vector', () => {
     assert.equal(transform('pick(k: 1 2 3, 4 5 6)'),
         'vec3[](vec3(1.0, 2.0, 3.0), vec3(4.0, 5.0, 6.0))[g_pick(k, 2)]');
