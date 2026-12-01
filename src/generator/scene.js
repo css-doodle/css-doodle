@@ -400,8 +400,18 @@ export default function drawScene(code, extra, report = () => {}) {
                     let starts = [0];
                     bins.forEach(b => starts.push(starts.at(-1) + b.length));
                     let sa = constant(`int[${starts.length}](${starts.join(', ')})`);
+                    let near = (x, z) => {
+                        let d = Infinity;
+                        for (let k = 0; k * h < d; k++) for (let bz = z - 1 - k; bz <= z + k; bz++) {
+                            let step = bz === z - 1 - k || bz === z + k ? 1 : 2 * k + 1;
+                            for (let bx = x - 1 - k; bx <= x + k; bx += step) {
+                                if (bx >= 0 && bz >= 0 && bx < cols && bz < rows) for (let i of bins[bx + cols * bz]) d = Math.min(d, Math.hypot(P[i][0] - x0 - x * h, P[i][1] - z0 - z * h));
+                            }
+                        }
+                        return d;
+                    };
                     let corners = [];
-                    for (let z = 0; z <= rows; z++) for (let x = 0; x <= cols; x++) corners.push(f(Math.min(...P.map(v => Math.hypot(v[0] - x0 - x * h, v[1] - z0 - z * h)))));
+                    for (let z = 0; z <= rows; z++) for (let x = 0; x <= cols; x++) corners.push(f(near(x, z)));
                     let ca = constant(`float[${corners.length}](${corners.join(', ')})`);
                     let oa = constant('ivec2[9](ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(1, 1), ivec2(-1, 0), ivec2(0, -1), ivec2(-1, 1), ivec2(1, -1), ivec2(-1, -1))');
                     let [u, b, e, dir, c, far, j, bin, from, to] = [next(), next(), next(), next(), next(), next(), next(), next(), next(), next()];
