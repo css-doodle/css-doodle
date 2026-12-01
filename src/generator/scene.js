@@ -788,7 +788,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ` : ''}
         vec3 g_a = (g_lo - 0.02 * g_k - g_o) / (g_r + 1e-9), g_c = (g_hi + 0.02 * g_k - g_o) / (g_r + 1e-9);
         vec3 g_in = min(g_a, g_c), g_out = max(g_a, g_c);
-        float g_t = ${box} ? max(max(max(g_in.x, g_in.y), g_in.z), 0.0) : 0.0;
+        float g_t = max(${box} ? max(max(g_in.x, g_in.y), g_in.z) : 0.0, 1e-3 * g_k);
         float g_far = ${box} ? min(min(g_out.x, g_out.y), g_out.z) : g_z0 + 4.0 * g_k;
         if (g_t > g_far) {
             FragColor = vec4(0.0);

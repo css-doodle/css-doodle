@@ -479,8 +479,8 @@ test('the fit walks onto the surface of an sdf or an intersect, whose far line m
 test('the fit leaves out a plane that adds to the model, and the march then has no box', () => {
     let fit = code => scene(code).vertex.match(/float g_fit[^]*?return/)[0];
     assert.match(fit('plane { move: 0 -.5 0 } sphere'), /= 1e5;/);
-    assert.match(scene('plane { move: 0 -.5 0 } sphere').fragment, /float g_t = false \?/);
-    assert.match(scene('sphere').fragment, /float g_t = g_b \?/);
+    assert.match(scene('plane { move: 0 -.5 0 } sphere').fragment, /float g_t = max\(false \?/);
+    assert.match(scene('sphere').fragment, /float g_t = max\(g_b \?/);
     // the walk onto the surface leaves it out too
     assert.match(scene('plane { move: 0 -.5 0 } intersect { box; sphere { r: .6 } }').vertex, /float g_dist[^]*= 1e5;[^]*float g_walk/);
     // inside an intersect or cutting a subtract it bounds the model
