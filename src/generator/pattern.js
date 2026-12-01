@@ -620,9 +620,9 @@ const MARKS = {
             kind = vec2(2.0, 0.0);
         } else {
             float w = mark.x * res, c = min(w, 1.0);
-            float side = max(w, 1.0) + step(0.5, mark.y);
             vec2 axis = (ends.zw - ends.xy) * res;
-            float len = length(axis);
+            float len = length(axis), k = len > 0.0 && mark.y < 0.5 ? 2.0 : mark.y;
+            float side = max(w, 1.0) + step(0.5, k);
             vec2 dir = len > 0.0 ? axis / len : vec2(1.0, 0.0);
             float along = (corner.x + 0.5) * (len + side) - 0.5 * side;
             at = ends.xy * res + dir * along + vec2(-dir.y, dir.x) * corner.y * side;
@@ -630,7 +630,7 @@ const MARKS = {
             color = fill;
             color.a *= c * (len + c) / (len + 1.0);
             uv = vec2((along - 0.5 * len) / side, -corner.y);
-            kind = vec2(mark.y, 0.5 * len / side);
+            kind = vec2(k, 0.5 * len / side);
         }
         gl_Position = hide ? vec4(0.0) : vec4(2.0 * at / u_resolution, 0.0, 1.0);
     }

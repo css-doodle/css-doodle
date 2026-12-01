@@ -1079,7 +1079,7 @@ test('a mark is size across in pos units, the cell side until set, with a named 
     assert.match(vertex, /g_mark = vec4\(size, g_masked \? g_dist : 0\.0, /);
     // a quad, not a point, so no GPU caps the size; one pixel at least, fainter when thinner,
     // and a pixel more when masked so the antialiased edge is centred on the mark's own
-    assert.match(MARKS.vertex, /float side = max\(w, 1\.0\) \+ step\(0\.5, mark\.y\);/);
+    assert.match(MARKS.vertex, /float side = max\(w, 1\.0\) \+ step\(0\.5, k\);/);
     assert.match(MARKS.vertex, /color\.a \*= c \* \(len \+ c\) \/ \(len \+ 1\.0\);/);
     assert.doesNotMatch(MARKS.vertex, /gl_PointSize/);
     assert.doesNotMatch(draw('marks: 8x8; size: 2px; fill: red;', extra).vertex, /g_masked = true/);
@@ -1096,6 +1096,7 @@ test('place: a, b draws the mark as a stroke from a to b, its shape the ends', (
     assert.match(dot, /vec2 g_to = g_place;/);
     assert.doesNotMatch(dot, /g_line/);
     assert.match(draw('marks: 4; place: pos, pos + .1; place: pos;', extra).vertex, /g_line = 1\.0;[\s\S]*g_line = 0\.0;\s*g_place = pos;/);
+    assert.match(MARKS.vertex, /k = len > 0\.0 && mark\.y < 0\.5 \? 2\.0 : mark\.y;/);
     assert.deepEqual(warnings('marks: 4; place: pos, 1;'), ['invalid place']);
     assert.deepEqual(warnings('marks: 4; place: pos, pos, pos;'), ['extra args']);
 });
