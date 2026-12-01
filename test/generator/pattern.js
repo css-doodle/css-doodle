@@ -1065,6 +1065,13 @@ test('marks: in place of grid: draws each cell as a mark: the body runs once per
     assert.equal(plain.points, undefined);
 });
 
+test('random() in marks keys past 16384 cells by a smaller index', () => {
+    let fold = /g_i -= floor\(\(g_i - 1\.0\) \/ 16384\.0\) \* 16383\.382;/;
+    assert.match(draw('marks: 1000x1000; place: vec2(random(), random()) - .5;', extra).vertex, fold);
+    assert.doesNotMatch(draw('marks: 1000x1000; place: vec2(random(x, y), 1) - .5;', extra).vertex, fold);
+    assert.doesNotMatch(main('grid: 200; fill: random();'), fold);
+});
+
 test('a mark is size across in pos units, the cell side until set, with a named shape', () => {
     let { vertex } = draw('marks: 8x8; shape: diamond; fill: red;', extra);
     assert.match(vertex, /float size = min\(u_resolution\.x \/ X, u_resolution\.y \/ Y\) \/ g_res;/);

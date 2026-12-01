@@ -526,7 +526,7 @@ function generateShader(grid, body, marks, textures) {
     `;
     let dims = `float X = ${float(grid.x)}, Y = ${float(grid.y)}, I = X * Y, g_res = min(u_resolution.x, u_resolution.y);`;
     let run = glsl`
-        float g_i = x + (y - 1.0) * X, i = g_i;
+        float g_i = x + (y - 1.0) * X, i = g_i;${marks && /\bg_i\b/.test(body) ? ' g_i -= floor((g_i - 1.0) / 16384.0) * 16383.382;' : ''}
         float t = ${usesTime ? 'u_time' : '0.0'};${usesPx ? ' float px = u_px;' : ''}${usesMouse ? ' vec2 mouse = (u_mouse - 0.5 * u_resolution) / g_res;' : ''}
         ${CELL_INDEX}
         vec4 g_color = vec4(0.0);
