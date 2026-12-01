@@ -114,10 +114,12 @@ function isVar(node, name) {
 function checkAll(node, warn, unread, code, copy) {
     if (!NAME.test(node.name)) warn(`unexpected ${node.name}${node.count ? '*' + node.count.join('x') : ''}`);
     if (SHAPES[node.name] || GROUPS[node.name]) {
-        for (let r of node.rows) {
+        let after = node.rows.findLastIndex(r => r.name === 'repeat' || r.name === 'place') + 1;
+        for (let [i, r] of node.rows.entries()) {
             if (!isVar(node, r.name)) {
                 let m = !/^(fill|shine|text|font|path)$/.test(r.name) && textOf(r.value).match(/\b(normal|light|dist)\b/);
                 if (m) warn(`misplaced ${m[1]}`);
+                if (after && i >= after && COMMANDS.has(r.name) && /\bplace\b/.test(textOf(r.value))) warn('misplaced place');
                 continue;
             }
             let valid = NAME.test(r.name);

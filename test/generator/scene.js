@@ -301,6 +301,9 @@ test('place puts a copy at each point on the ground, found through bins', () => 
     // two placed groups side by side keep their own names
     assert.deepEqual(scene('sphere { r: .1; place: 0 0, 1 0, 0 1 } box { size: .1; place: 2 2, 3 3, 4 2 }').warnings, []);
     for (let bad of ['1 2 3', '1 2, 3', '1, 2']) assert.deepEqual(scene(`sphere { r: .1; place: ${bad} }`).warnings, ['invalid place'], bad);
+    assert.deepEqual(scene('sphere { r: .1; place: 0 0, 1 0; move: 0 place.x 0 }').warnings, ['misplaced place']);
+    assert.deepEqual(scene('sphere { r: .1; repeat: 1 0 1; rotate: y place.x }').warnings, ['misplaced place']);
+    assert.deepEqual(scene('sphere { r: .1; move: 0 place.x 0; place: 0 0, 1 0; move: 0 1 0 }').warnings, []);
 });
 
 test('polygon takes points and a depth', () => {
