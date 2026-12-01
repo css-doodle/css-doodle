@@ -200,7 +200,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         } else if (mode === BODY) {
             depth += t.isSymbol('(') - t.isSymbol(')');
             if (!depth && t.isSymbol(';', '{', '}')) {
-                let lead = text.slice(head, t.index).trim();
+                let lead = textOf(tokens.slice(head, i)).trim();
                 if (t.isSymbol('}')) blocks.pop();
                 else if (t.isSymbol('{')) blocks.push(lead === 'match');
                 if (t.isSymbol('{') && RE_TEXTURE_HEAD.test(lead)) {
@@ -214,7 +214,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 }
                 flush(tokenEnd(t));
                 start = out.length;
-                head = from;
+                head = i + 1;
                 continue;
             }
         }
@@ -259,7 +259,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         }
         let body = '';
         let kind = paint ? kindOf(def, defs) : INCLUDE;
-        let lead = paint ? text.slice(head, t.index).trim() : '';
+        let lead = paint ? textOf(tokens.slice(head, i)).trim() : '';
         let hoists = pending && !(blocks.at(-1) && !depth) && !RE_REPEAT_HEAD.test(lead);
         let next = solidAt(tokens, end + 1);
         let link = !paint && from < t.index && t.isSymbol('$') && linkAt(tokens, i);

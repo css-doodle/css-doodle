@@ -1084,6 +1084,10 @@ test('a value function gives several results to as many names', () => {
     let more = `--f(): { result: 1; }; @content: @pattern(a, b: $f(); fill: a, b, 0;);`;
     assert.equal(paintOf(more), 'f_1_result: 1; a: f_1_result; fill: a, b, 0;');
     assert.deepEqual(parseCss(more).warnings.map(w => w.message), ['extra names']);
+    for (let note of ['/* c */', '// c\n']) {
+        assert.equal(paintOf(`--f(): { result: 1, 2; }; @content: @pattern(x: 0; ${note} a, b: $f(); fill: a, b, 0;);`),
+            'x: 0;f_1_result: 1; f_1_result_2: 2; a: f_1_result; b: f_1_result_2; fill: a, b, 0;', note);
+    }
 });
 
 test('a value function reads the caller until it assigns a name, and never writes it', () => {
@@ -1187,6 +1191,8 @@ test('a body of statements alone still writes the caller\'s names, and comments 
     // a texture holds a doodle, where calls are CSS
     assert.equal(paintOf(`--f(a, b): $a * $b; @content: @pattern(texture_0 { width: $f(1 + 1, 2)px; } fill: 1;);`),
         'texture_0 { width: 1 + 1 * 2px; } fill: 1;');
+    assert.equal(paintOf(`--f(a, b): $a * $b; @content: @pattern(/* c */ texture_0 { width: $f(1 + 1, 2)px; } fill: 1;);`),
+        '/* c */ texture_0 { width: 1 + 1 * 2px; } fill: 1;');
 });
 
 test('text pulled in by @use calls the user functions around it and keeps its own', () => {
