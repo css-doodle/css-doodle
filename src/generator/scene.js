@@ -693,6 +693,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let usesTime = timed([drawn, fit.out, turn, tilt, depth, zoom, shadow, wide, eye, look]);
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
     let world = ranged && (drags || turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
+    let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
     let emitted = [drawn, fit.out, fit.result, bare.out, bare.result].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
     let common = glsl`
@@ -703,7 +704,6 @@ export default function drawScene(code, extra, report = () => {}) {
     float dist = 0.0;
     ${HELPERS}${words(emitted)}
     ${SCENE_HELPERS}
-    ${[...arrays].map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n')}
     `;
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let turned = drags && (turn != '0.0' || tilt != '0.0');
@@ -723,6 +723,7 @@ export default function drawScene(code, extra, report = () => {}) {
     ${drags ? 'flat out vec3 g_rhi, g_rlo;' : ''}
     ${ranged ? 'flat out vec3 g_whi, g_wlo;' : ''}
     ${common}
+    ${consts(fit.out + (fit.loose ? walk.out : ''))}
     float g_fit(vec3 p) {
         ${fit.out}
         return ${fit.result};
@@ -830,6 +831,7 @@ export default function drawScene(code, extra, report = () => {}) {
     ${drags ? 'flat in vec3 g_rhi, g_rlo;' : ''}
     ${ranged ? 'flat in vec3 g_whi, g_wlo;' : ''}
     ${common}
+    ${consts(emitted)}
     float g_dist(vec3 p) {
         ${bare.out}
         return ${bare.result};

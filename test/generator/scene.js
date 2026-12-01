@@ -296,6 +296,7 @@ test('place puts a copy at each point on the ground, found through bins', () => 
     assert.match(kept, /if \((g_\d+) == 4 && (g_\d+) <= (g_\d+)\.x\) break;[\s\S]*\2 = min\(\2, \3\.y\);/);
     assert.match(kept, /length\(max\(max\(g_wlo - p, p - g_whi\), 0\.0\)\)/);
     assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_whi = g_vhi;/);
+    assert.doesNotMatch(vertex, /const float g_c/);
     // a turned view finds the world box on its own, once when the shapes do not move
     assert.match(scene('view: 30 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /\n *g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);[\s\S]*g_whi = g_bhi;/);
     assert.match(scene('view: t 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /if \(i == 0\) g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);/);
