@@ -74,7 +74,7 @@ const LIGHT = glsl`vec3(0.6, 0.8, 0.5)`, SHADE = ' * g_L';
 const shadows = narrow => glsl`
     float g_shadow(vec3 p, vec3 l, float far, float e) {
         float s = 1.0, t = e;
-        for (int k = 0; k < 64 && t < far && s > 1e-3; k++) {
+        for (int k = 0; k < 128 && t < far && s > 1e-3; k++) {
             float d = g_dist(p + l * t);
             s = min(s, ${narrow} * d / t);
             t += max(d, e);
