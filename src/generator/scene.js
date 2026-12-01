@@ -168,7 +168,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, self, shiny;
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
     let build = (dist, warn, fit, drop = fit) => {
-        let counter = 0, sites = 0, key = '0.0', cap, fill, gloss, cut, held, open, loose, ball, sym;
+        let counter = 0, sites = 0, scaled = '', key = '0.0', cap, fill, gloss, cut, held, open, loose, ball, sym;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
@@ -315,7 +315,10 @@ export default function drawScene(code, extra, report = () => {}) {
                 }
                 out += `vec3 ${q} = ${p} / ${s};\n`;
                 let f = glsl`min(abs(${s}.x), min(abs(${s}.y), abs(${s}.z)))`;
+                let outer = scaled;
+                scaled += ` / ${f}`;
                 r = within(cap && `${cap} / ${f}`, () => chain(node, inner, q));
+                scaled = outer;
                 out += `${r}${W} *= ${f};\n`;
                 ball = k.map((v, i) => ball[i] * v).concat(ball[3] * Math.max(...k.map(Math.abs)));
                 if (!k.every(isFinite)) sym = 0;
@@ -384,44 +387,39 @@ export default function drawScene(code, extra, report = () => {}) {
                 let sorted = bins.flat();
                 let pa = constant(`vec2[${N}](${sorted.map(i => `vec2(${f(P[i][0])}, ${f(P[i][1])})`).join(', ')})`);
                 key = glsl`(${outerKey} + float(${i}) * 7.31)`;
+                let close = '}\n';
                 if (drop) out += `for (int ${i} = 0; ${i} < ${N}; ${i}++) {\n`;
                 else {
                     let starts = [0];
                     bins.forEach(b => starts.push(starts.at(-1) + b.length));
                     let sa = constant(`int[${starts.length}](${starts.join(', ')})`);
-                    let near = bins.map((_, k) => {
-                        let cx = x0 + (k % cols + .5) * h, cz = z0 + ((k / cols | 0) + .5) * h, best = 0, d = Infinity;
-                        sorted.forEach((j, n) => {
-                            let e = (P[j][0] - cx) ** 2 + (P[j][1] - cz) ** 2;
-                            if (e < d) [d, best] = [e, n];
-                        });
-                        return best;
-                    });
-                    let na = constant(`int[${near.length}](${near.join(', ')})`);
-                    let [u, b, dir, step, bin, from, to] = [next(), next(), next(), next(), next(), next(), next()];
+                    let corners = [];
+                    for (let z = 0; z <= rows; z++) for (let x = 0; x <= cols; x++) corners.push(f(Math.min(...P.map(v => Math.hypot(v[0] - x0 - x * h, v[1] - z0 - z * h)))));
+                    let ca = constant(`float[${corners.length}](${corners.join(', ')})`);
+                    let oa = constant('ivec2[9](ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(1, 1), ivec2(-1, 0), ivec2(0, -1), ivec2(-1, 1), ivec2(1, -1), ivec2(-1, -1))');
+                    let [u, b, e, dir, c, far, j, bin, from, to] = [next(), next(), next(), next(), next(), next(), next(), next(), next(), next()];
+                    let mid = `vec2(${f((x0 + x1) / 2)}, ${f((z0 + z1) / 2)})`, half = `vec2(${f((x1 - x0) / 2)}, ${f((z1 - z0) / 2)})`;
+                    close = `}\n}\n${r}${W} = min(${r}${W}, ${e}.y);\n`;
                     out += glsl`
                         vec2 ${u} = (${p}.xz - vec2(${f(x0)}, ${f(z0)})) / ${f(h)};
                         ivec2 ${b} = ivec2(floor(${u}));
-                        ivec2 ${dir} = ivec2(sign(${u} - vec2(${b}) - 0.5));
-                        for (int ${step} = 0; ${step} < 5; ${step}++) {
-                            ivec2 ${bin} = ${b} + ivec2(${step} & 1, (${step} >> 1) & 1) * ${dir};
-                            int ${from} = 0, ${to} = 0;
-                            if (${step} < 4) {
-                                if (${bin}.x >= 0 && ${bin}.y >= 0 && ${bin}.x < ${cols} && ${bin}.y < ${rows}) {
-                                    ${to} = ${bin}.x + ${bin}.y * ${cols};
-                                    ${from} = ${sa}[${to}];
-                                    ${to} = ${sa}[${to} + 1];
-                                }
-                            } else if (${r}${W} > 1e4) {
-                                ${from} = ${na}[clamp(${b}.x, 0, ${cols - 1}) + clamp(${b}.y, 0, ${rows - 1}) * ${cols}];
-                                ${to} = ${from} + 1;
-                            }
+                        vec2 ${e} = ${u} - vec2(${b});
+                        ivec2 ${dir} = ivec2(step(0.5, ${e})) * 2 - 1;
+                        ivec2 ${c} = clamp(${b} + max(${dir}, 0), ivec2(0), ivec2(${cols}, ${rows}));
+                        float ${far} = max(length(max(abs(${p}.xz - ${mid}) - ${half}, 0.0)), ${ca}[${c}.x + ${c}.y * ${cols + 1}] - length(${u} - vec2(${c})) * ${f(h)});
+                        ${e} = max(${e}, 1.0 - ${e});
+                        ${e} = max(vec2(min(${e}.x, ${e}.y), 2.0 - max(${e}.x, ${e}.y)) * ${f(h)}, max(${far}, length(max(max(g_wlo - p, p - g_whi), 0.0))${scaled}));
+                        for (int ${j} = 0; ${j} < 9; ${j}++) {
+                            if (${j} == 4 && ${r}${W} <= ${e}.x) break;
+                            ivec2 ${bin} = ${b} + ${oa}[${j}] * ${dir};
+                            if (${bin}.x < 0 || ${bin}.y < 0 || ${bin}.x >= ${cols} || ${bin}.y >= ${rows}) continue;
+                            int ${from} = ${sa}[${bin}.x + ${bin}.y * ${cols}], ${to} = ${sa}[${bin}.x + ${bin}.y * ${cols} + 1];
                             for (int ${i} = ${from}; ${i} < ${to}; ${i}++) {
                     ` + '\n';
                 }
                 out += `vec3 ${cv} = vec3(${pa}[${i}].x, 0.0, ${pa}[${i}].y);\nvec3 ${q} = ${p} - ${cv};\n`;
                 each(node, inner, q, r, cv);
-                out += drop ? '}\n' : '}\n}\n';
+                out += close;
                 key = outerKey;
                 ball = enclose(P.map(([x, z]) => [x + ball[0], ball[1], z + ball[2], ball[3]]));
                 sym = 0;
@@ -677,7 +675,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
     let drawn = [full.out, full.result, ambient, ...lights.flat()].join('\n');
     let usesTime = /(?<![\w.])t\b/.test([drawn, fit.out, turn, tilt, depth, zoom, shadow, wide, eye, look].join('\n'));
-    let slopes = DERIVATIVES.test(drawn);
+    let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
     let emitted = [drawn, fit.out, fit.result, bare.out, bare.result].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
     let common = glsl`
@@ -706,6 +704,7 @@ export default function drawScene(code, extra, report = () => {}) {
     uniform vec2 u_seed;
     flat out vec3 g_vhi, g_vlo, g_vc;
     ${drags ? 'flat out vec3 g_rhi, g_rlo;' : ''}
+    ${ranged ? 'flat out vec3 g_whi, g_wlo;' : ''}
     ${common}
     float g_fit(vec3 p) {
         ${fit.out}
@@ -772,6 +771,7 @@ export default function drawScene(code, extra, report = () => {}) {
         g_vlo = vec3(1e9);
         ${turned ? glsl`g_rhi = vec3(-1e9);\ng_rlo = vec3(1e9);` : ''}
         ${drags ? glsl`float g_dhi[8];\nfor (int k = 0; k < 8; k++) g_dhi[k] = -1e9;` : ''}
+        ${ranged ? glsl`g_whi = vec3(1e9);\ng_wlo = -g_whi;\nvec3 g_bhi = g_wlo, g_blo = g_whi;` : ''}
         for (int i = 0; i <= ${usesTime ? 32 : 0}; i++) {
             if (i > 0) t = float(i - 1) * PI / 16.0;
             ${drags ? view('0.0', '0.0') : view(turn, tilt)}
@@ -781,7 +781,9 @@ export default function drawScene(code, extra, report = () => {}) {
                 g_reach6(mat3(g_x, g_y, g_z), g_rhi, g_rlo);
             }` : ''}
             ${drags ? glsl`for (int k = 0; k < 8; k++) g_dhi[k] = max(g_dhi[k], g_reach(normalize(g_corner(k) * 2.0 - 1.0)));` : ''}
+            ${ranged ? 'g_reach6(mat3(1.0), g_bhi, g_blo);' : ''}
         }
+        ${ranged ? glsl`g_whi = g_bhi;\ng_wlo = g_blo;` : ''}
         g_vc = vec3(0.0);
         ${drags ? glsl`
             ${turned ? '' : glsl`g_rhi = g_vhi;\ng_rlo = g_vlo;`}
@@ -808,6 +810,7 @@ export default function drawScene(code, extra, report = () => {}) {
     uniform vec2 u_drag;
     flat in vec3 g_vhi, g_vlo, g_vc;
     ${drags ? 'flat in vec3 g_rhi, g_rlo;' : ''}
+    ${ranged ? 'flat in vec3 g_whi, g_wlo;' : ''}
     ${common}
     float g_dist(vec3 p) {
         ${bare.out}

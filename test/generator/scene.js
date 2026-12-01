@@ -290,6 +290,12 @@ test('place puts a copy at each point on the ground, found through bins', () => 
     // the view is fit to every point's own copy, not one random() for all
     let fit = vertex.slice(vertex.indexOf('float g_fit'), vertex.indexOf('float g_reach'));
     assert.match(fit, /for \(int (g_\d+) = 0; \1 < 3; \1\+\+\) \{[\s\S]*if \(!\(\(rand\(vec2\(\(0\.0 \+ float\(\1\) \* 7\.31\)/);
+    // the distance never passes the points it did not look at: the 3x3 bins around, the corner table, the world box
+    assert.match(kept, /if \((g_\d+) == 4 && (g_\d+) <= (g_\d+)\.x\) break;[\s\S]*\2 = min\(\2, \3\.y\);/);
+    assert.match(kept, /length\(max\(max\(g_wlo - p, p - g_whi\), 0\.0\)\)/);
+    assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);/);
+    // inside a scale the world box is divided by it, as the distance is multiplied after
+    assert.match(scene('union { sphere { r: .1; place: 0 0, 1 0, 0 1 } scale: 2 }').dist, /g_whi\), 0\.0\)\) \/ min\(abs\(g_\d+\.x\)/);
     // two placed groups side by side keep their own names
     assert.deepEqual(scene('sphere { r: .1; place: 0 0, 1 0, 0 1 } box { size: .1; place: 2 2, 3 3, 4 2 }').warnings, []);
     for (let bad of ['1 2 3', '1 2, 3', '1, 2']) assert.deepEqual(scene(`sphere { r: .1; place: ${bad} }`).warnings, ['invalid place'], bad);
