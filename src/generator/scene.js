@@ -24,7 +24,7 @@ const SHAPES = {
 
 const GROUPS = { __proto__: null, union: '1.0, 1.0', subtract: '-1.0, 1.0', intersect: '-1.0, -1.0' };
 const MIRRORED = { __proto__: null, sphere: 7, ellipsoid: 7, box: 7, torus: 7, cylinder: 7, cone: 5, lathe: 5, polygon: 4 };
-const COMMANDS = new Set(['move', 'rotate', 'scale', 'mirror', 'repeat', 'twist', 'grow', 'frame']);
+const COMMANDS = new Set(['move', 'rotate', 'scale', 'mirror', 'repeat', 'place', 'twist', 'grow', 'frame']);
 const AXES = { __proto__: null, x: glsl`1.0, 0.0, 0.0`, y: glsl`0.0, 1.0, 0.0`, z: glsl`0.0, 0.0, 1.0` };
 
 const SCENE_HELPERS = glsl`
@@ -103,9 +103,12 @@ const enclose = (balls, k = 0, n = balls.length) => {
     return [...c, Math.max(...balls.map(b => Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]) + b[3])) + (n - 1) * k / 4];
 };
 
+const repeats = node => node.rows.some(r => r.name === 'repeat' || r.name === 'place');
+
 function isVar(node, name) {
     return !COMMANDS.has(name) && name !== 'fill' && name !== 'shine' && !SHAPES[node.name]?.includes(name)
-        && !(name === 'smooth' && (GROUPS[node.name] || node.count));
+        && !(name === 'smooth' && (GROUPS[node.name] || node.count))
+        && !(name === 'skip' && repeats(node));
 }
 
 function checkAll(node, warn, unread, code, copy) {
@@ -163,10 +166,10 @@ export default function drawScene(code, extra, report = () => {}) {
     if (/\bcalc\(/.test(code)) warn('no calc()');
 
     let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, self, shiny;
-    let arrays = new Map();
+    let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
     let build = (dist, warn, fit, drop = fit) => {
         let counter = 0, sites = 0, key = '0.0', cap, fill, gloss, cut, held, open, loose, ball, sym;
-        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float' };
+        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
         let next = () => `g_${++counter}`;
@@ -197,20 +200,20 @@ export default function drawScene(code, extra, report = () => {}) {
         let lit = new Set(['light']), reads = code => code.match(/\w+/g)?.some(w => lit.has(w));
         let scoped = new Map();
         let scope = (node, p, again) => {
-            let first = scoped.get(node), end = sites, moved = [p];
+            let first = scoped.get(node), end = sites;
             if (!again) scoped.set(node, { p, sites: end });
             else if (first.p === p) return;
             else sites = first.sites;
             for (let { name, value: text } of vars(node)) {
-                let { type: t, code: c } = value(textOf(text), p);
-                if (!c) continue;
-                if (again && !new RegExp(`\\b(${moved.join('|')})\\b`).test(c)) continue;
-                let id = next();
-                types[id] = t;
-                moved.push(id);
-                names = { __proto__: names, [name]: id };
-                if (reads(c)) lit.add(id);
-                out += `${t} ${id} = ${c};\n`;
+                let { type: t, code: c } = value(textOf(text), p), id = again && names['=' + c];
+                if (!c || id && names[name] === id) continue;
+                if (!id) {
+                    id = next();
+                    types[id] = t;
+                    if (reads(c)) lit.add(id);
+                    out += `${t} ${id} = ${c};\n`;
+                }
+                names = { __proto__: names, [name]: id, ['=' + c]: id };
             }
             if (again) sites = end;
         };
@@ -232,11 +235,23 @@ export default function drawScene(code, extra, report = () => {}) {
             return r;
         };
         let skip = (mark, g, near, bound, d) => (out = out.slice(0, mark) + `${T} ${g} = ${dist ? near : none};\nif (${dist ? g : near} < ${bound}) {\n${out.slice(mark)}${g} = ${d};\n}\n`, g);
+        let each = (node, inner, q, r, cv) => {
+            let outer = names, skipped = row(node, 'skip');
+            types[cv] = 'vec3';
+            names = { __proto__: names, place: cv };
+            scope(node, q, true);
+            let test = skipped.length && compile(textOf(skipped), q);
+            if (test) out += `if (!(${test.type === 'bool' ? test.code() : `${test.code('float')} > 0.5`})) {\n`;
+            let c = within(below(r), () => chain(node, inner, q));
+            out += join(r, c, '0.0') + (test ? '}\n' : '');
+            names = outer;
+        };
 
         function generate(node, p, joint = '0.0') {
             let commands = node => node.rows.filter(r => COMMANDS.has(r.name));
-            let outer = names;
+            let outer = names, inside = repeats(node) ? { __proto__: names, place: 'vec3(0.0)' } : names;
             if (!node.count) {
+                names = inside;
                 scope(node, p);
                 let r = chain(node, commands(node), p);
                 names = outer;
@@ -245,7 +260,7 @@ export default function drawScene(code, extra, report = () => {}) {
             let [X, Y] = node.count, r = next();
             let outerKey = key, start = sites, end = start, balls = [], k, all = 7;
             let copy = (node, n, nx, ny) => {
-                names = { __proto__: outer, n, N: float(X * Y), nx, ny };
+                names = { __proto__: inside, n, N: float(X * Y), nx, ny };
                 key = glsl`(${outerKey} * 31.0 + ${n})`;
                 sites = start;
                 scope(node, p);
@@ -354,15 +369,74 @@ export default function drawScene(code, extra, report = () => {}) {
                 out += glsl`vec3 ${q} = ${p};\n${q}.xz = rotate(${p}.xz, -radians(${a}) * ${p}.y);` + '\n';
                 moved = b => around(b, [0, 1, 0]);
                 twist = a;
+            } else if (m.name === 'place') {
+                let P = itemsOf(m.value).map(g => numbers(g, p).map(Number));
+                if (!P.length || !P.every(v => v.length === 2 && v.every(isFinite))) {
+                    warn('invalid place');
+                    return chain(node, inner, p);
+                }
+                let [x0, z0, x1, z1] = bounds(P.flat()), f = v => float(+v.toFixed(5)), outerKey = key, cv = next(), i = next();
+                declare(r = next());
+                let N = P.length, h = Math.max(Math.sqrt((x1 - x0) * (z1 - z0) / N), (x1 - x0) / N, (z1 - z0) / N, 1e-4);
+                let cols = Math.floor((x1 - x0) / h) + 1, rows = Math.floor((z1 - z0) / h) + 1;
+                let bins = Array.from({ length: cols * rows }, () => []);
+                P.forEach((v, i) => bins[Math.floor((v[0] - x0) / h) + cols * Math.floor((v[1] - z0) / h)].push(i));
+                let sorted = bins.flat();
+                let pa = constant(`vec2[${N}](${sorted.map(i => `vec2(${f(P[i][0])}, ${f(P[i][1])})`).join(', ')})`);
+                key = glsl`(${outerKey} + float(${i}) * 7.31)`;
+                if (drop) out += `for (int ${i} = 0; ${i} < ${N}; ${i}++) {\n`;
+                else {
+                    let starts = [0];
+                    bins.forEach(b => starts.push(starts.at(-1) + b.length));
+                    let sa = constant(`int[${starts.length}](${starts.join(', ')})`);
+                    let near = bins.map((_, k) => {
+                        let cx = x0 + (k % cols + .5) * h, cz = z0 + ((k / cols | 0) + .5) * h, best = 0, d = Infinity;
+                        sorted.forEach((j, n) => {
+                            let e = (P[j][0] - cx) ** 2 + (P[j][1] - cz) ** 2;
+                            if (e < d) [d, best] = [e, n];
+                        });
+                        return best;
+                    });
+                    let na = constant(`int[${near.length}](${near.join(', ')})`);
+                    let [u, b, dir, step, bin, from, to] = [next(), next(), next(), next(), next(), next(), next()];
+                    out += glsl`
+                        vec2 ${u} = (${p}.xz - vec2(${f(x0)}, ${f(z0)})) / ${f(h)};
+                        ivec2 ${b} = ivec2(floor(${u}));
+                        ivec2 ${dir} = ivec2(sign(${u} - vec2(${b}) - 0.5));
+                        for (int ${step} = 0; ${step} < 5; ${step}++) {
+                            ivec2 ${bin} = ${b} + ivec2(${step} & 1, (${step} >> 1) & 1) * ${dir};
+                            int ${from} = 0, ${to} = 0;
+                            if (${step} < 4) {
+                                if (${bin}.x >= 0 && ${bin}.y >= 0 && ${bin}.x < ${cols} && ${bin}.y < ${rows}) {
+                                    ${to} = ${bin}.x + ${bin}.y * ${cols};
+                                    ${from} = ${sa}[${to}];
+                                    ${to} = ${sa}[${to} + 1];
+                                }
+                            } else if (${r}${W} > 1e4) {
+                                ${from} = ${na}[clamp(${b}.x, 0, ${cols - 1}) + clamp(${b}.y, 0, ${rows - 1}) * ${cols}];
+                                ${to} = ${from} + 1;
+                            }
+                            for (int ${i} = ${from}; ${i} < ${to}; ${i}++) {
+                    ` + '\n';
+                }
+                out += `vec3 ${cv} = vec3(${pa}[${i}].x, 0.0, ${pa}[${i}].y);\nvec3 ${q} = ${p} - ${cv};\n`;
+                each(node, inner, q, r, cv);
+                out += drop ? '}\n' : '}\n}\n';
+                key = outerKey;
+                ball = enclose(P.map(([x, z]) => [x + ball[0], ball[1], z + ball[2], ball[3]]));
+                sym = 0;
+                return r;
             } else if (m.name === 'repeat') {
                 let [s = [], n] = itemsOf(m.value).map(g => numbers(g, p));
                 if (n) warn('no count');
                 let [on, base, dir, id, k, outerKey] = [next(), next(), next(), next(), next(), key], head = out;
                 r = next();
-                out = '';
                 key = glsl`(${outerKey} + dot(${id}, vec3(1.0, 57.0, 113.0)))`;
-                let c = within(below(r), () => chain(node, inner, q));
+                let cv = next(), decl = `vec3 ${cv} = ${vec3(s)} * ${id};\n`;
+                out = decl;
+                each(node, inner, q, r, cv);
                 key = outerKey;
+                if (!new RegExp(`\\b${cv}\\b`).test(out.slice(decl.length))) out = out.slice(decl.length);
                 let axes = xyz(s, 0).map(v => v !== 0), j = 0;
                 let one = !fit && axes.every((a, i) => !a || sym >> i & 1) && !new RegExp(`\\b${id}\\b`).test(out);
                 let bits = axes.map(a => a ? `(${k} >> ${j++}) & 1` : '0');
@@ -374,7 +448,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     for (int ${k} = 0; ${k} < ${one ? 1 : 1 << j}; ${k}++) {
                         vec3 ${id} = ${base} + vec3(${bits.join(', ')}) * ${dir};
                         vec3 ${q} = ${p} - ${vec3(s)} * ${id};
-                ` + '\n' + out + join(r, c, '0.0') + '}\n';
+                ` + '\n' + out + '}\n';
                 ball = [0, 0, 0, Infinity];
                 return r;
             } else {
@@ -497,7 +571,6 @@ export default function drawScene(code, extra, report = () => {}) {
                     let all = rings.flatMap(ring => [...ring, ring[0]]).map(([x = '0.0', y = '0.0']) => [x, y]), n = all.length, at = 0, v;
                     let array = `vec2[${n}](${all.map(([x, y]) => `vec2(${x}, ${y})`).join(', ')})`;
                     let [q, e, s, w] = [next(), next(), next(), next()];
-                    let constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
                     let plain = all.flat().every(x => !isNaN(x));
                     if (plain) v = constant(array);
                     else out += `vec2 ${v = next()}[${n}] = ${array};\n`;

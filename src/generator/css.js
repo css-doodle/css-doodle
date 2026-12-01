@@ -574,7 +574,10 @@ class Rules {
 
     composeComposable(fname, node, cell, env, selector, property) {
         let extra = fname === 'scene' ? SCENE_EXTRA : EMPTY_EXTRA;
+        let outer = env.scene;
+        env.scene = fname === 'scene';
         let value = node.arguments.map(a => this.composeArgument(a, cell, env, extra)).join(',');
+        env.scene = outer;
         if (!value) return;
         if (fname === 'doodle' || fname.startsWith('doodle.')) {
             let size = node.size, tile = Func.doodle[fname.slice(7)];

@@ -239,6 +239,62 @@ test('repeat reads only its own cell when the shape is the same in each and mirr
     assert.match(scene('sphere { r: .1; fill: mix(red, white, random()); repeat: .5 0 .5 }').body, /< 4;/);
 });
 
+test('repeat gives each copy its place, skip leaves a cell empty, and variables differ from cell to cell', () => {
+    let { dist, warnings } = scene('box { size: .3; move: 0, place.x * .1, 0; skip: place.x > 0.; repeat: 1 0 1 }');
+    assert.deepEqual(warnings, []);
+    assert.match(dist, /vec3 (g_\d+) = vec3\(1\.0, 0\.0, 1\.0\) \* (g_\d+);\nif \(!\(\(\1\.x > 0\.\)\)\) \{\nvec3 g_\d+ = g_\d+ - vec3\(0\.0, \(\1\.x \* \.1\), 0\.0\);[\s\S]*?g_\d+ = min\(g_\d+, g_\d+\);\n\}\n\}/);
+    assert.match(dist, /< 4;/);
+    // a number skips the cell above .5
+    assert.match(scene('sphere { r: .1; skip: step(.5, random()); repeat: 1 0 1 }').dist, /if \(!\(step\(\.5, rand\(.*\)\) > 0\.5\)\) \{/);
+    assert.match(scene('sphere { r: .1; skip: place.x > 0. and random() > .5; repeat: 1 0 1 }').dist, /if \(!\(\(\(g_\d+\.x > 0\.\) && \(rand\(/);
+    // a variable is worked out in each cell, with the cell's own random()
+    let own = scene('box { h: .2 + .1 * random(); size: .3 h .3; repeat: 1 0 1 }').dist;
+    assert.match(own, /for \(int g_\d+ = 0; g_\d+ < 4;[\s\S]*float g_\d+ = \(\.2 \+ \(\.1 \* rand\(vec2\(\(0\.0 \+ dot\(g_\d+, vec3\(1\.0, 57\.0, 113\.0\)\)\)/);
+    // an unread place leaves the code as it was
+    assert.doesNotMatch(scene('sphere { r: .1; repeat: 1 0 1 }').dist, /vec3 g_\d+ = vec3\(1\.0, 0\.0, 1\.0\) \* g_\d+;/);
+    assert.deepEqual(scene('sphere { r: .1 + place.x }').warnings, ['unknown place']);
+});
+
+test('a group moved after its first scope reads each variable as it stood at that row', () => {
+    let { dist } = scene('union { a: 1.; a: a + p.x; move: 1 0 0; sphere { r: .1 * a } }');
+    let [, one] = dist.match(/float (g_\d+) = 1\.;/);
+    // the second a, worked out again at the moved point, reads the first a, not itself
+    assert.match(dist, new RegExp(`float g_\\d+ = \\(${one} \\+ g_\\d+\\.x\\);`));
+    assert.equal(dist.match(/= \(g_\d+ \+ g_\d+\.x\)/g).length, 1);
+});
+
+test('skip is a variable on a node that neither repeats nor places', () => {
+    let { body, warnings } = scene('skip: .5; cover: .2 * skip; fill: vec3(cover); sphere { r: .5 }');
+    assert.deepEqual(warnings, []);
+    assert.match(body, /float (g_\d+) = \.5;[\s\S]*\(\.2 \* \1\)/);
+    assert.deepEqual(scene('sphere { r: .1; skip: 1. }').warnings, ['unused skip']);
+    assert.deepEqual(scene('sphere*3 { r: .1; skip: n > 1. }').warnings, ['unused skip']);
+    // keep is an ordinary name, even beside place
+    assert.deepEqual(scene('sphere { r: .1; keep: 1.; place: 0 0, 1 1, 2 0 }').warnings, ['unused keep']);
+});
+
+test('place puts a copy at each point on the ground, found through bins', () => {
+    let { dist, fragment, warnings } = scene('box { size: .1; move: 0, place.x, 0; place: 0 0, 1 0, 0 1 }');
+    assert.deepEqual(warnings, []);
+    assert.match(fragment, /const vec2 g_c\d+\[\] = vec2\[3\]\(/);
+    assert.match(dist, /vec3 (g_\d+) = vec3\(g_c\d+\[g_\d+\]\.x, 0\.0, g_c\d+\[g_\d+\]\.y\);[\s\S]*vec3\(0\.0, \1\.x, 0\.0\)/);
+    // one or two points are points, not a spacing
+    for (let points of ['1 2', '1 2, 3 4']) {
+        let { fragment, warnings } = scene(`sphere { r: .1; place: ${points} }`);
+        assert.deepEqual(warnings, [], points);
+        assert.match(fragment, new RegExp(`vec2\\[${points.split(',').length}\\]\\(`), points);
+    }
+    // skip wraps each point's shapes, and random() differs from point to point
+    let { dist: kept, vertex } = scene('sphere { r: .1 + .1 * random(); skip: random() > .5; place: 0 0, 1 0, 0 1 }');
+    assert.match(kept, /if \(!\(\(rand\(vec2\(\(0\.0 \+ float\(g_\d+\) \* 7\.31\)/);
+    // the view is fit to every point's own copy, not one random() for all
+    let fit = vertex.slice(vertex.indexOf('float g_fit'), vertex.indexOf('float g_reach'));
+    assert.match(fit, /for \(int (g_\d+) = 0; \1 < 3; \1\+\+\) \{[\s\S]*if \(!\(\(rand\(vec2\(\(0\.0 \+ float\(\1\) \* 7\.31\)/);
+    // two placed groups side by side keep their own names
+    assert.deepEqual(scene('sphere { r: .1; place: 0 0, 1 0, 0 1 } box { size: .1; place: 2 2, 3 3, 4 2 }').warnings, []);
+    for (let bad of ['1 2 3', '1 2, 3', '1, 2']) assert.deepEqual(scene(`sphere { r: .1; place: ${bad} }`).warnings, ['invalid place'], bad);
+});
+
 test('polygon takes points and a depth', () => {
     let { body, fragment, warnings } = scene('polygon { points: 0 0, 0 .4, .2 0; depth: .1 }');
     assert.deepEqual(warnings, []);

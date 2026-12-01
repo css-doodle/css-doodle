@@ -1094,9 +1094,11 @@ test('an arm test that ends like a count is a test, not copies, in @scene and @s
 test('outside its copies a @scene picks, plots and samples noise per cell, like CSS', () => {
     let scenes = body => Object.values(compile(`background: @scene(${body});`, '1x4').patterns).map(p => p.source);
     let cssCells = value => [...css(`--v: ${value};`, '1x4').matchAll(/--v:([^;]+);/g)].map(m => `sphere { r: ${m[1]} }`);
-    for (let value of ['@pn(.1, .2, .3)', '@pnr(.1, .2, .3)', '@pd(.1, .2, .3, .4)', '@R(1)', '@plot(r: .5)']) {
+    for (let value of ['@pn(.1, .2, .3)', '@pnr(.1, .2, .3)', '@pd(.1, .2, .3, .4)', '@R(1)', '@plot(r: .5; unit: none)']) {
         assert.deepEqual(scenes(`sphere { r: ${value} }`), cssCells(value), value);
     }
+    // a scene has no % units, so @plot there defaults to unit: none
+    assert.deepEqual(scenes('sphere { r: @plot(r: .5) }'), cssCells('@plot(r: .5; unit: none)'));
     // copies still pick per copy
     assert.equal(scenes('sphere*2 { r: @pn(.1, .2, .3) }')[1], 'sphere*2 {{ r: .1 } { r: .2 }}');
 });
