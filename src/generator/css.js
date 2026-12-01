@@ -272,13 +272,8 @@ function compileArgument(argument, parent) {
                     frame.env.extra.push(extra);
                     let value = segments[0];
                     for (let i = 0; i < holes.length; i++) {
-                        let v = holes[i](frame, extra), next = segments[i + 1];
-                        if (v != null) {
-                            let unit = units[i + 1];
-                            value += unit ? withUnit(v, unit) : operand(v, next);
-                            next = next.slice(unit.length);
-                        }
-                        value += next;
+                        let v = holes[i](frame, extra), next = segments[i + 1], unit = units[i + 1];
+                        value += v == null ? next : (unit ? withUnit(v, unit) : operand(v, next)) + next.slice(unit.length);
                     }
                     frame.env.extra.pop();
                     return value;

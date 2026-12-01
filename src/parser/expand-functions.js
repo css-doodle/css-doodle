@@ -362,7 +362,7 @@ function kindOf(def, defs) {
     if (def.kind) return def.kind;
     def.kind = INCLUDE;
     let tokens = def.tokens ??= tokensOf(def.body, true);
-    let statements = 0, depth = 0, parens = 0, groups = 0, quote = false, start = true, declares = false;
+    let statements = 0, depth = 0, parens = 0, quote = false, start = true, declares = false;
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i];
         if (t.status) quote = t.status === 'open';
@@ -370,8 +370,7 @@ function kindOf(def, defs) {
         if (start && !parens && t.value === 'result' && solidAt(tokens, i + 1)?.isSymbol(':')) {
             return def.kind = VALUE;
         }
-        if (!parens && (t.isSymbol('(') ? start : t.isSymbol(')') && groups)) {
-            groups += t.isSymbol('(') ? 1 : -1;
+        if (t.isSymbol('(') ? start : t.isSymbol(')') && !parens) {
             start = true;
             continue;
         }
