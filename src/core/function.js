@@ -144,7 +144,7 @@ function seq(token, make) {
 }
 
 function createPlot(unit, kind, pieces) {
-    let plot = memo((commands, max, seed, aspect, svg, scene) => {
+    let plot = memo((commands, max, seed, aspect, svg, plain) => {
         let make = count => generateShape(commands, {min: 1, max: MAX_SEQUENCE, preset: pieces && 'square', seed}, (rules, preset) => {
             delete rules['frame'];
             if (kind) {
@@ -173,7 +173,7 @@ function createPlot(unit, kind, pieces) {
             }
             if (svg) {
                 rules.unit = 'none';
-            } else if (unit || scene) {
+            } else if (unit || plain) {
                 rules.unit ||= 'none';
             }
             return rules;
@@ -197,7 +197,7 @@ function createPlot(unit, kind, pieces) {
             let input = args.join(',');
             shapeWarnings(input).forEach(m => rules?.warn(m));
             let aspect = pieces && !svg && rules?.aspect || '';
-            let { points, rules: { hasPoints } } = plot(input, max, String(seed ?? ''), aspect, pieces && !!svg, !svg && !!scene);
+            let { points, rules: { hasPoints } } = plot(input, max, String(seed ?? ''), aspect, pieces && !!svg, !!(svg || scene));
             if (hasPoints) return points;
             if (!pieces) return points[idx - 1] ?? '';
             let point = points[idx - 1] ?? NO_TILE;
