@@ -590,6 +590,8 @@ test('rand/noise/hsl built-ins are declared in the prelude', () => {
         'float rand(vec2 p)',
         'float rand(float n)',
         'float rand(vec2 p, float k)',
+        'float rand(vec3 p, float k)',
+        'float rand(vec3 p)',
         'float noise(vec2 p)',
         'float noise(float n)',
         'vec3 hsl(float h, float s, float l)',

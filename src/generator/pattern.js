@@ -164,6 +164,12 @@ export const HELPERS = glsl`
     float rand(vec2 p, float k) {
         return rand(p + k * vec2(0.7548, 0.5698));
     }
+    float rand(vec3 p, float k) {
+        return rand(p.xy + p.z * vec2(0.4142, 0.2361), k);
+    }
+    float rand(vec3 p) {
+        return rand(p, 0.0);
+    }
     float g_grad(vec2 ip, vec2 f) {
         float a = 6.2831853 * g_hash(ip);
         return dot(vec2(cos(a), sin(a)), f);

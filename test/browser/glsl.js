@@ -83,6 +83,17 @@ test('noise and fbm stay in 0..1', async () => {
     `));
 });
 
+test('random takes a 3D point, and z 0 gives the 2D point', async () => {
+    assert.ok(await passes(`
+        for (int i = 0; i < 64; i++) {
+            vec3 c = vec3(i % 4, i / 4 % 4, i / 16);
+            if (rand(c, 1.0) == rand(c + vec3(0.0, 0.0, 1.0), 1.0)) return false;
+            if (rand(vec3(c.xy, 0.0)) != rand(c.xy)) return false;
+        }
+        return true;
+    `));
+});
+
 test('voronoi is a distance', async () => {
     assert.ok(await passes(`
         for (int i = 0; i < 16384; i++) {

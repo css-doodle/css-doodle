@@ -513,7 +513,7 @@ was last. A `@paint` that reads it draws again as the pointer moves.
   has no `stroke()`.
 - `random()` is a number from 0 to 1 that holds for the cell and the
   `repeat` step and differs at each place it is written. `random(p, k)`
-  is another number for the point `p` at each `k`, and
+  is another number for the point `p`, 2D or 3D, at each `k`, and
   `random(vec2(x, y) + 1)` is the `random(vec2(x, y))` of the cell one
   step along both axes.
 - `noise(p)` is smooth gradient noise from 0 to 1, and `fbm(p)` six
