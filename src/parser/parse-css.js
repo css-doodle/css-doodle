@@ -467,7 +467,7 @@ function parseDoodleBody(cur, start, name) {
     let quote = false;
     let end = cur.source.length;
     let head = cur.peek();
-    let values = [], blocks = [], from = start, mark = start;
+    let values = [], blocks = [], from = start, mark = cur.i;
     const cut = to => {
         values.push(Node.text(substitutePi(cur.source, from, to)));
         from = to;
@@ -483,7 +483,7 @@ function parseDoodleBody(cur, start, name) {
             }
             if (tok.isSymbol('{')) {
                 cut(tok.index + 1);
-                let text = cur.source.slice(mark, tok.index);
+                let text = textOf(cur.tokens.slice(mark, cur.i));
                 let count = !blocks.at(-1)?.[2] && COPIES.exec(text);
                 blocks.push([values, count?.[1], ARMS.test(text)]);
                 values = [];
@@ -495,7 +495,7 @@ function parseDoodleBody(cur, start, name) {
                 }
                 values = outer.concat(values);
             }
-            if (tok.isSymbol('{', '}', ';')) mark = tok.index + 1;
+            if (tok.isSymbol('{', '}', ';')) mark = cur.i + 1;
         }
         if (tok.status) {
             quote = tok.status === 'open';

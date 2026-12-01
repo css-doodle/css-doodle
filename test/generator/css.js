@@ -1086,6 +1086,7 @@ test('@scene copies holding @ functions repeat their body per copy, like @svg', 
     assert.equal(Object.values(patterns)[0].source,
         'box { size: 1 1 1 } sphere*2x2 {{ r: 1 1; move: n 0 0 } { r: 2 1; move: n 0 0 } ' +
         '{ r: 1 2; move: n 0 0 } { r: 2 2; move: n 0 0 }} cone*2 { r: .1 }');
+    assert.equal(Object.values(compile('background: @scene(cone*2 /* c */ { r: @n });').patterns)[0].source, 'cone*2 /* c */ {{ r: 1 } { r: 2 }}');
 });
 
 test('an arm test that ends like a count is a test, not copies, in @scene and @shape', () => {
