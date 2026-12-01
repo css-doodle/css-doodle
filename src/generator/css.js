@@ -267,13 +267,18 @@ function compileArgument(argument, parent) {
                     return value;
                 };
             } else {
+                let units = segments.map(s => RE_UNIT_HEAD.exec(s)?.[0] ?? '');
                 compiled = (frame, extra) => {
                     frame.env.extra.push(extra);
                     let value = segments[0];
                     for (let i = 0; i < holes.length; i++) {
-                        let v = holes[i](frame, extra);
-                        if (v != null) value += operand(v, segments[i + 1]);
-                        value += segments[i + 1];
+                        let v = holes[i](frame, extra), next = segments[i + 1];
+                        if (v != null) {
+                            let unit = units[i + 1];
+                            value += unit ? withUnit(v, unit) : operand(v, next);
+                            next = next.slice(unit.length);
+                        }
+                        value += next;
                     }
                     frame.env.extra.pop();
                     return value;

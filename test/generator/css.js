@@ -618,6 +618,7 @@ test('math around time and pointer uniforms lowers to CSS', () => {
     assertContains('rotate: @calc(@t / 10)deg;', 'rotate:calc((var(--cssd-utime) / 10) * 1deg);');
     assertContains('width: @t(/1000)s;', 'width:calc((var(--cssd-utime) / 1000) * 1s);');
     assertContains('width: $(@t)px solid;', 'width:calc((var(--cssd-utime)) * 1px) solid;');
+    assertContains('--a: @m2(f($(@t)%));', '--a:f(calc((var(--cssd-utime)) * 1%)),f(calc((var(--cssd-utime)) * 1%));');
     // numbers still fold around it, and plain units stay glued
     assertContains('--k: @calc(@t * @i);', '--k:calc(var(--cssd-utime) * 1);');
     assertContains('--y: $(@i * 2 + 1)px; --x: @sin(1);', '--y:3px;', '--x:0.841470984808;');
