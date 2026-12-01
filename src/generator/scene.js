@@ -175,9 +175,12 @@ export default function drawScene(code, extra, report = () => {}) {
             names: { __proto__: names, p },
             rand: () => glsl`rand(vec2(${key}, ${float(++sites)}) * vec2(0.7548, 0.5698))`,
         });
-        let numbers = (tokens, p, angle) => {
-            let text = textOf(tokens);
-            return partsOf(angle ? degrees(text) : text).map(v => compile(v, p).code());
+        let numbers = (tokens, p, angle, whole) => {
+            let text = textOf(tokens), parts = partsOf(angle ? degrees(text) : text);
+            return parts.flatMap(v => {
+                let { type, code } = compile(v, p);
+                return parts.length > 1 && !whole && /^vec/.test(type) ? [...'xyzw'.slice(0, type[3])].map(k => `${code()}.${k}`) : code();
+            });
         };
         let vec3 = (items, pad = '0.0') => `vec3(${items.length > 1 ? [0, 1, 2].map(i => items[i] || pad).join(', ') : items[0] || pad})`;
         let value = (text, p) => compileValue(text = text.trim(), names[text], v => compile(v, p), extra, warn) || {};
@@ -581,7 +584,7 @@ export default function drawScene(code, extra, report = () => {}) {
             let level = 0, at = 0;
             g.forEach((t, i) => (level += t.isSymbol('(') - t.isSymbol(')')) || !t.isSpace() || (at = i));
             let tail = textOf(g.slice(at)).trim(), rgba = cssColor(extra, tail);
-            return [numbers(rgba ? g.slice(0, at) : g, 'p'), rgba && `vec3(${rgba.slice(0, 3).map(float)})`];
+            return [numbers(rgba ? g.slice(0, at) : g, 'p', false, true), rgba && `vec3(${rgba.slice(0, 3).map(float)})`];
         };
         lights = off(camera.light) ? [] : itemsOf(camera.light || []).map(g => {
             let [v, c] = paint(g);
