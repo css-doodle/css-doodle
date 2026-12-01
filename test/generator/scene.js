@@ -296,6 +296,8 @@ test('place puts a copy at each point on the ground, found through bins', () => 
     assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);/);
     // inside a scale the world box is divided by it, as the distance is multiplied after
     assert.match(scene('union { sphere { r: .1; place: 0 0, 1 0, 0 1 } scale: 2 }').dist, /g_whi\), 0\.0\)\) \/ min\(abs\(g_\d+\.x\)/);
+    assert.match(scene('sphere { r: .1; move: 2 0 1; place: 0 0, 1 0, 0 1 }').dist, /vec2 g_\d+ = \(\(p\.xz - vec2\(2\.0, 1\.0\)\) - vec2\(/);
+    assert.match(scene('sphere { r: .1; move: random() 0 0; place: 0 0, 1 0, 0 1 }').dist, /for \(int (g_\d+) = 0; \1 < 3; \1\+\+\) \{\nvec3 g_\d+ = vec3\(g_c/);
     // two placed groups side by side keep their own names
     assert.deepEqual(scene('sphere { r: .1; place: 0 0, 1 0, 0 1 } box { size: .1; place: 2 2, 3 3, 4 2 }').warnings, []);
     for (let bad of ['1 2 3', '1 2, 3', '1, 2']) assert.deepEqual(scene(`sphere { r: .1; place: ${bad} }`).warnings, ['invalid place'], bad);

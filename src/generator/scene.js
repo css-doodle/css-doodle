@@ -387,8 +387,12 @@ export default function drawScene(code, extra, report = () => {}) {
                 let sorted = bins.flat();
                 let pa = constant(`vec2[${N}](${sorted.map(i => `vec2(${f(P[i][0])}, ${f(P[i][1])})`).join(', ')})`);
                 key = glsl`(${outerKey} + float(${i}) * 7.31)`;
-                let close = '}\n';
-                if (drop) out += `for (int ${i} = 0; ${i} < ${N}; ${i}++) {\n`;
+                let head = out;
+                out = `vec3 ${cv} = vec3(${pa}[${i}].x, 0.0, ${pa}[${i}].y);\nvec3 ${q} = ${p} - ${cv};\n`;
+                each(node, inner, q, r, cv);
+                let body = out, close = '}\n', at = ball[0] || ball[2] ? `(${p}.xz - vec2(${f(ball[0])}, ${f(ball[2])}))` : `${p}.xz`;
+                out = head;
+                if (drop || !isFinite(ball[0] + ball[2])) out += `for (int ${i} = 0; ${i} < ${N}; ${i}++) {\n`;
                 else {
                     let starts = [0];
                     bins.forEach(b => starts.push(starts.at(-1) + b.length));
@@ -401,12 +405,12 @@ export default function drawScene(code, extra, report = () => {}) {
                     let mid = `vec2(${f((x0 + x1) / 2)}, ${f((z0 + z1) / 2)})`, half = `vec2(${f((x1 - x0) / 2)}, ${f((z1 - z0) / 2)})`;
                     close = `}\n}\n${r}${W} = min(${r}${W}, ${e}.y);\n`;
                     out += glsl`
-                        vec2 ${u} = (${p}.xz - vec2(${f(x0)}, ${f(z0)})) / ${f(h)};
+                        vec2 ${u} = (${at} - vec2(${f(x0)}, ${f(z0)})) / ${f(h)};
                         ivec2 ${b} = ivec2(floor(${u}));
                         vec2 ${e} = ${u} - vec2(${b});
                         ivec2 ${dir} = ivec2(step(0.5, ${e})) * 2 - 1;
                         ivec2 ${c} = clamp(${b} + max(${dir}, 0), ivec2(0), ivec2(${cols}, ${rows}));
-                        float ${far} = max(length(max(abs(${p}.xz - ${mid}) - ${half}, 0.0)), ${ca}[${c}.x + ${c}.y * ${cols + 1}] - length(${u} - vec2(${c})) * ${f(h)});
+                        float ${far} = max(length(max(abs(${at} - ${mid}) - ${half}, 0.0)), ${ca}[${c}.x + ${c}.y * ${cols + 1}] - length(${u} - vec2(${c})) * ${f(h)});
                         ${e} = max(${e}, 1.0 - ${e});
                         ${e} = max(vec2(min(${e}.x, ${e}.y), 2.0 - max(${e}.x, ${e}.y)) * ${f(h)}, max(${far}, length(max(max(g_wlo - p, p - g_whi), 0.0))${scaled}));
                         for (int ${j} = 0; ${j} < 9; ${j}++) {
@@ -417,9 +421,7 @@ export default function drawScene(code, extra, report = () => {}) {
                             for (int ${i} = ${from}; ${i} < ${to}; ${i}++) {
                     ` + '\n';
                 }
-                out += `vec3 ${cv} = vec3(${pa}[${i}].x, 0.0, ${pa}[${i}].y);\nvec3 ${q} = ${p} - ${cv};\n`;
-                each(node, inner, q, r, cv);
-                out += close;
+                out += body + close;
                 key = outerKey;
                 ball = enclose(P.map(([x, z]) => [x + ball[0], ball[1], z + ball[2], ball[3]]));
                 sym = 0;
