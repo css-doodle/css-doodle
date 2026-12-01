@@ -689,8 +689,10 @@ export default function drawScene(code, extra, report = () => {}) {
     let full = build(false, warn), bare = build(true, () => {}), fit = build(true, () => {}, true);
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
     let drawn = [full.out, full.result, ambient, ...lights.flat()].join('\n');
-    let usesTime = /(?<![\w.])t\b/.test([drawn, fit.out, turn, tilt, depth, zoom, shadow, wide, eye, look].join('\n'));
+    let timed = code => /(?<![\w.])t\b/.test(code.join('\n'));
+    let usesTime = timed([drawn, fit.out, turn, tilt, depth, zoom, shadow, wide, eye, look]);
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
+    let world = ranged && (drags || turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
     let emitted = [drawn, fit.out, fit.result, bare.out, bare.result].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
     let common = glsl`
@@ -786,7 +788,8 @@ export default function drawScene(code, extra, report = () => {}) {
         g_vlo = vec3(1e9);
         ${turned ? glsl`g_rhi = vec3(-1e9);\ng_rlo = vec3(1e9);` : ''}
         ${drags ? glsl`float g_dhi[8];\nfor (int k = 0; k < 8; k++) g_dhi[k] = -1e9;` : ''}
-        ${ranged ? glsl`g_whi = vec3(1e9);\ng_wlo = -g_whi;\nvec3 g_bhi = g_wlo, g_blo = g_whi;` : ''}
+        ${ranged ? glsl`g_whi = vec3(1e9);\ng_wlo = -g_whi;` : ''}
+        ${world == 'g_b' ? 'vec3 g_bhi = g_wlo, g_blo = g_whi;' : ''}
         for (int i = 0; i <= ${usesTime ? 32 : 0}; i++) {
             if (i > 0) t = float(i - 1) * PI / 16.0;
             ${drags ? view('0.0', '0.0') : view(turn, tilt)}
@@ -796,9 +799,9 @@ export default function drawScene(code, extra, report = () => {}) {
                 g_reach6(mat3(g_x, g_y, g_z), g_rhi, g_rlo);
             }` : ''}
             ${drags ? glsl`for (int k = 0; k < 8; k++) g_dhi[k] = max(g_dhi[k], g_reach(normalize(g_corner(k) * 2.0 - 1.0)));` : ''}
-            ${ranged ? 'g_reach6(mat3(1.0), g_bhi, g_blo);' : ''}
+            ${world == 'g_b' ? `${usesTime && !timed([fit.out, walk.out]) ? 'if (i == 0) ' : ''}g_reach6(mat3(1.0), g_bhi, g_blo);` : ''}
         }
-        ${ranged ? glsl`g_whi = g_bhi;\ng_wlo = g_blo;` : ''}
+        ${world ? glsl`g_whi = ${world}hi;\ng_wlo = ${world}lo;` : ''}
         g_vc = vec3(0.0);
         ${drags ? glsl`
             ${turned ? '' : glsl`g_rhi = g_vhi;\ng_rlo = g_vlo;`}

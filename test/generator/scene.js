@@ -295,7 +295,11 @@ test('place puts a copy at each point on the ground, found through bins', () => 
     // the distance never passes the points it did not look at: the 3x3 bins around, the corner table, the world box
     assert.match(kept, /if \((g_\d+) == 4 && (g_\d+) <= (g_\d+)\.x\) break;[\s\S]*\2 = min\(\2, \3\.y\);/);
     assert.match(kept, /length\(max\(max\(g_wlo - p, p - g_whi\), 0\.0\)\)/);
-    assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);/);
+    assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_whi = g_vhi;/);
+    // a turned view finds the world box on its own, once when the shapes do not move
+    assert.match(scene('view: 30 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /\n *g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);[\s\S]*g_whi = g_bhi;/);
+    assert.match(scene('view: t 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /if \(i == 0\) g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);/);
+    assert.match(scene('view: t 20; sphere { r: .1 + .1 * sin(t); place: 0 0, 1 0, 0 1 }').vertex, /\n *g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);/);
     // inside a scale the world box is divided by it, as the distance is multiplied after
     assert.match(scene('union { sphere { r: .1; place: 0 0, 1 0, 0 1 } scale: 2 }').dist, /g_whi\), 0\.0\)\) \/ min\(abs\(g_\d+\.x\)/);
     assert.match(scene('sphere { r: .1; move: 2 0 1; place: 0 0, 1 0, 0 1 }').dist, /vec2 g_\d+ = \(\(p\.xz - vec2\(2\.0, 1\.0\)\) - vec2\(/);
