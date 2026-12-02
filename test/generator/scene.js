@@ -124,6 +124,12 @@ test('PI is a known name, other unknown names are reported', () => {
     assert.deepEqual(scene('sphere { r: .2 + nope }').warnings, ['unknown nope']);
 });
 
+test('a row name that is not a name is reported, whatever its characters', () => {
+    for (let name of ['r+', 'r*', 'a)', '[x', '.2']) {
+        assert.deepEqual(scene(`${name}: .1; sphere { r: .4 }`).warnings, [`invalid "${name}"`], name);
+    }
+});
+
 test('fill colors a group and the shapes in it without their own', () => {
     let { body } = scene('union { fill: red; sphere { r: .1 } box { size: .1; fill: #fff } }');
     let fills = [...body.matchAll(/vec4\(g_(\d+), (length|g_box)/g)].map(m => m[1]);
