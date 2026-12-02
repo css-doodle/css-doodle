@@ -744,6 +744,16 @@ test('@tile.cube and @tile.penrose: rhombs reaching into the shape, as many as t
     assert.ok(gapped.every((t, i) => area(verts(t)) < area(verts(pen[i])) && t.origin == pen[i].origin));
 });
 
+test('lattice tiles are never none, even where one tile a size up would hold the whole shape', () => {
+    let env = { context: {}, extra: [], seed: 'a' };
+    let tiles = (fn, shape, n) => Array.from({ length: n }, (_, i) => fn(cell(n, i + 1), env)(shape)).filter(t => String(t) != 'polygon(0 0)');
+    for (let n = 1; n <= 8; ++n) {
+        assert.ok(tiles(Function.tile.cube, 'points: 0 0, 1 0, 1 1', n).length, n);
+        assert.ok(tiles(Function.tile.hex, 'circle; scale: .2; move: .8 .8', n).length, n);
+        assert.ok(tiles(Function.tile.penrose, 'heart; scale: .3; move: .5 .5', n).length, n);
+    }
+});
+
 test('@tile.grid with shift: every other row, or column, moved by part of a cell', () => {
     let tiles = shape => Array.from({ length: 64 }, (_, i) => Function.tile.grid(cell(64, i + 1), { context: {}, extra: [], seed: 'a' })(exact(shape))).filter(t => String(t) != 'polygon(0 0)');
     let near = (a, b, e = 3e-3) => Math.abs(a - b) < e;
