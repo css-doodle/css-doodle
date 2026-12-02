@@ -599,7 +599,7 @@ class Rules {
             let group = this.scopedVars(cell.uid);
             let missing = null;
             source = source.replace(RE_PAINT_VAR, (m, full, at) => {
-                if (!full) return m;
+                if (!full || group['--' + full] === undefined && new RegExp(`--${full}\\s*:`).test(source)) return m;
                 let name = full, rest = '';
                 for (let cut; group['--' + name] === undefined && (cut = name.lastIndexOf('-')) >= 0;) {
                     rest = name.slice(cut) + rest;
@@ -607,7 +607,6 @@ class Rules {
                 }
                 let key = '--' + name;
                 if (group[key] === undefined) {
-                    if (new RegExp(`--${full}\\s*:`).test(source)) return m;
                     missing ??= full;
                     return '';
                 }

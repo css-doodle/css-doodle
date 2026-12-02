@@ -1717,6 +1717,8 @@ test('a texture reads its own variables with $name', () => {
     let { patterns, warnings } = compile('@content: @pattern(texture_0 { --a: red; background: $a; } fill: texture(texture_0, uv));');
     assert.deepEqual(warnings, []);
     assert.match(Object.values(patterns)[0].source, /--a: red; background: \$a;/);
+    let shadowed = compile('--color: red; @content: @paint(texture_0 { --color-bg: blue; background: $color-bg; } fill: texture(texture_0, uv));');
+    assert.match(Object.values(shadowed.patterns)[0].source, /--color-bg: blue; background: \$color-bg;/);
 });
 
 test('an unknown $name skips the pattern with a warning instead of reaching GLSL', () => {
