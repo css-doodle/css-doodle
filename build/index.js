@@ -74,6 +74,9 @@ const INTERNAL_PROPS = [
     'evenodd', 'positive', 'cuts', 'preset', 'hasPoints', 'growth', 'rim', 'formula',
     'atlas', 'drawing', 'counts', 'sites', 'scales', 'filled', 'lined',
     'shaped', 'loose', 'vertex', 'fragment', 'textures', 'marks', 'record', 'slots',
+    'symbol', 'angle', 'kind', 'maxGrid', 'types', 'unknown', 'isSpecialSelector',
+    'group', 'names', 'since', 'inner', 'valid', 'rand', 'live', 'glue', 'items',
+    'weight', 'center', 'instance', 'template',
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
 
