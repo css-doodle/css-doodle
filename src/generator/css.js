@@ -316,7 +316,7 @@ function cellContext(cell, extra) {
     return context;
 }
 
-function evalTemplateHoles({ holes, names, signSensitive }, frame, extra, target) {
+function evalTemplateHoles({ holes, names, signSensitive }, frame, extra, context) {
     let n = holes.length;
     let values = new Array(n), raw = new Array(n);
     frame.env.extra.push(extra);
@@ -326,7 +326,6 @@ function evalTemplateHoles({ holes, names, signSensitive }, frame, extra, target
         raw[i] = holes[i].number ? values[i] : v;
     }
     frame.env.extra.pop();
-    let context = target || cellContext(frame.cell, frame.env.extra);
     for (let i = 0; i < n; i++) {
         let num = toPlainNumber(values[i]);
         if (num === null) {
