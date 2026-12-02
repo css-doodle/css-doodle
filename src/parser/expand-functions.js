@@ -122,7 +122,7 @@ export default function expandFunctions(source, ctx, svg, chain = []) {
                     : source.slice(tokens[open].index, last.isSymbol(';') ? last.index : tokenEnd(last));
                 defs[name] = { params, defaults, body: body.trim() };
                 if (!braced) {
-                    let after = source.slice(tokenEnd(last), tokenEnd(tokens[statementEnd(tokens, end + 1)])).replace(/\/\*[\s\S]*?\*\//g, '');
+                    let after = textOf(tokens.slice(end + 1, statementEnd(tokens, end + 1) + 1));
                     let unset = params.filter(p => !source.includes(`--${p}:`));
                     if (!/^\s*--[\w-]+\(/.test(after) && !after.includes(`$${name}(`) && bindParams(after, unset, unset.map(() => '\0'), defs).includes('\0')) {
                         warn(ctx, 'missing {}', t.pos);
