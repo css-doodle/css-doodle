@@ -872,7 +872,7 @@ if (typeof HTMLElement !== 'undefined') {
         cleanup() {
             this._generation++;
             for (let am of this.animations) {
-                am.cancel();
+                am.pause();
             }
             this.animations = [];
             this.observers.forEach(observer => observer.disconnect());

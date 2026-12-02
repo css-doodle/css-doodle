@@ -21,7 +21,6 @@ function run(now) {
 
 export default function createAnimationFrame(fn, time) {
     let last = 0;
-    let cancelled = false;
 
     const step = now => {
         let after = last ? fn(time += now - last) : null;
@@ -41,14 +40,10 @@ export default function createAnimationFrame(fn, time) {
             if (steps.delete(step)) last = 0;
         },
         resume() {
-            if (!cancelled && !steps.has(step)) start();
+            if (!steps.has(step)) start();
         },
         seek(t) {
             fn(time = t)?.();
-        },
-        cancel() {
-            cancelled = true;
-            steps.delete(step);
         }
     };
 }
