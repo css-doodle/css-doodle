@@ -375,6 +375,10 @@ test('union, subtract, intersect and exclude join whole shapes, first to last', 
     assert.equal(generateShape('subtract { circle; circle { scale: .9; move: .45 .135 } } points: 40').points.length, 40);
     // a list gives each outline its own count, so a shape with a hole morphs too
     assert.deepEqual(generateShape('subtract { circle; circle { scale: .3; move: .15 0 } } points: 50, 10').points.rings.map(r => r.length), [50, 10]);
+    assert.deepEqual(generateShape('subtract { circle; circle { scale: .3; move: .15 0 } } points: 50, 0').points.rings.map(r => r.length), [50]);
+    let holes = 'subtract { circle; circle { scale: .2; move: -.4 0 } circle { scale: .2; move: .4 0 } }';
+    assert.deepEqual(generateShape(`${holes} points: 50, 0, 10`).points.rings.map(r => r.length), [50, 10]);
+    assert.deepEqual(generateShape(`${holes} points: 50, 10, 0`).points.rings.map(r => r.length), [50, 10]);
     assert.equal(generateShape('subtract { circle; circle { scale: 1.2 } }').clip, 'polygon(50% 50%)');
 });
 

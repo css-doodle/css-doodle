@@ -194,7 +194,7 @@ function createShapePoints(props, lo, hi, raw) {
     let pairs = pairsOf(props.points);
     let vertices = pairs && pairs.map(p => p.map(v => evaluate(v, props) || 0));
     if (vertices) props = { ...props, points: String(vertices.length) };
-    let lists = {}, count = 1, contours = [], index = [];
+    let lists = {}, count = 1, contours = [], index = [], counts = [];
     for (let k of ['points', 't', 'r', 'x', 'y', 'rotate', 'grow']) {
         let v = props.steps?.find(([s, t]) => s == k && t.includes(','))?.[1] ?? props[k];
         if (String(v).includes(',')) {
@@ -210,13 +210,14 @@ function createShapePoints(props, lo, hi, raw) {
         }
         let f = createPointFunction(p, 3), n = !isEmpty(p.points || p.split) ? Math.trunc(calc(p.points ? 'points' : 'split', p))
             : [p.r, p.x, p.y].some(v => !isEmpty(v) && (f.reads(v) || (v = f.formula(v), v(1) != v(2)))) ? 180 : NaN;
-        if (c && n === 0) continue;
+        counts.push(c && n === 0 ? 0 : clamp(n, lo, hi));
+        if (!counts[c]) continue;
         let { unit, value } = parseCompoundValue(isEmpty(p.r) ? '' : p.r);
         if (unit && !p[unit] && !/^[tθi]$/.test(unit) && !(unit in defaultContext)) {
             if (isEmpty(props.unit)) props.unit = unit;
             p.r = value;
         }
-        p.split = clamp(n, lo, hi);
+        p.split = counts[c];
         contours.push(p);
         index.push(c);
     }
@@ -249,7 +250,7 @@ function createShapePoints(props, lo, hi, raw) {
         return Array.from({ length: split }, (_, i) => fns[c](step * i, i));
     };
     let rings = props.blocks ? combine(props, lo, hi) : props.text ? glyphs(removeQuotes(props.text), props.font || '') : props.path ? pathRings(removeQuotes(props.path)) : vertices ? [vertices] : contours.map(trace);
-    if (props.blocks && !isEmpty(props.points)) rings = resample(rings, contours.map(p => p.split));
+    if (props.blocks && !isEmpty(props.points)) rings = resample(rings, counts);
     if (!rings.length) rings = [[[0, 0]]];
     let run = (rings, rounding = radius) => {
         let paths = rings.map(ring => rounding && corners(ring, null, rounding));
