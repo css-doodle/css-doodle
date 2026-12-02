@@ -229,7 +229,7 @@ test('repeat takes a spacing only', () => {
     assert.deepEqual(scene('sphere { r: .05; repeat: .2 0 .2, 5 1 5 }').warnings, ['no count']);
 });
 
-test('repeat reads only its own cell when the shape is the same in each and mirrored on each repeated axis', () => {
+test('repeat reads only its own cell when the shape is the same in each, mirrored on each repeated axis and solid', () => {
     let cells = code => +scene(code).dist.match(/< (\d);/)[1];
     for (let [code, n] of [
         ['sphere { r: .1; repeat: .5 0 .5 }', 1],
@@ -238,7 +238,7 @@ test('repeat reads only its own cell when the shape is the same in each and mirr
         ['cone { repeat: .5 0 .5 }', 1],
         ['sphere { r: .1; repeat: (.4 + t) 0 0 }', 1],
         ['union { box { size: 1 .1 .1 } box { size: .1 1 .1 } fill: mix(red, white, random()); repeat: 1 1 1 }', 1],
-        ['polygon { points: 0 0, .2 0, 0 .2; depth: .1; mirror: x y; repeat: .5 .5 0 }', 1],
+        ['torus { r: .3 .05; repeat: 0 .5 0 }', 1],
         // else the cells one step toward p on each repeated axis
         ['sphere { r: .1 + random() * .1; repeat: .5 0 .5 }', 4],
         ['sphere { r: .1; move: .1 0 0; repeat: .5 0 .5 }', 4],
@@ -249,6 +249,12 @@ test('repeat reads only its own cell when the shape is the same in each and mirr
         ['subtract { box { size: .4 } sphere { r: .1 + p.x * .1 } repeat: .5 0 0 }', 2],
         ['sphere { r: .1; move: 0 .3 0; repeat: 0 (.4 + t) 0 }', 2],
         ['capsule { from: 0 0 0; to: .2 .1 .1; repeat: .5 }', 8],
+        ['polygon { points: 0 0, .2 0, 0 .2; depth: .1; mirror: x y; repeat: .5 .5 0 }', 4],
+        ['sphere { r: .1; move: .2 0 0; mirror: x; repeat: .3 0 0 }', 2],
+        ['torus { r: .3 .05; repeat: .5 0 0 }', 2],
+        ['box { size: .4; frame: .02; repeat: .3 0 0 }', 2],
+        ['subtract { box { size: .4 } sphere { r: .25 } repeat: .3 0 0 }', 2],
+        ['lathe { points: .2 0, .3 .2, .2 .4; repeat: .5 0 0 }', 2],
     ]) assert.equal(cells(code), n, code);
     // the colors of a random fill still come from the nearest cell
     assert.match(scene('sphere { r: .1; fill: mix(red, white, random()); repeat: .5 0 .5 }').body, /< 4;/);

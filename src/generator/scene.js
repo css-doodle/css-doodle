@@ -23,7 +23,7 @@ const SHAPES = {
 };
 
 const GROUPS = { __proto__: null, union: '1.0, 1.0', subtract: '-1.0, 1.0', intersect: '-1.0, -1.0' };
-const MIRRORED = { __proto__: null, sphere: 7, ellipsoid: 7, box: 7, torus: 7, cylinder: 7, cone: 5, lathe: 5, polygon: 4 };
+const MIRRORED = { __proto__: null, sphere: 7, ellipsoid: 7, box: 7, torus: 2, cylinder: 7, cone: 5, polygon: 4 };
 const COMMANDS = new Set(['move', 'rotate', 'scale', 'mirror', 'repeat', 'place', 'twist', 'grow', 'frame']);
 const AXES = { __proto__: null, x: glsl`1.0, 0.0, 0.0`, y: glsl`0.0, 1.0, 0.0`, z: glsl`0.0, 0.0, 1.0` };
 
@@ -359,7 +359,6 @@ export default function drawScene(code, extra, report = () => {}) {
                 }
                 sites = end;
                 ball = enclose([ball, ...axes.map(a => ball.map((v, i) => 'xyz'[i] == a ? -v : v))]);
-                axes.forEach(a => sym |= 1 << 'xyz'.indexOf(a));
                 return r;
             } else if (m.name === 'twist') {
                 let a = first(m.value, p, true);
@@ -465,7 +464,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     out += `${r}${W} -= ${v};\n`;
                     ball[3] += +v;
                 } else out += `${r}${W} = max(${r}${W}, -${r}${W} - ${v});\n`;
-                if (!isFinite(+v)) sym = 0;
+                if (m.name == 'frame' || !isFinite(+v)) sym = 0;
                 return r;
             }
             r = chain(node, inner, q);
@@ -496,7 +495,7 @@ export default function drawScene(code, extra, report = () => {}) {
             let r = next();
             ball = [0, 0, 0, Infinity];
             if (GROUPS[node.name]) {
-                let k = first(row(node, 'smooth'), p), a, outerCut = cut, outerHeld = held, name = node.name, balls = [], all = isFinite(+k) && 7;
+                let k = first(row(node, 'smooth'), p), a, outerCut = cut, outerHeld = held, name = node.name, balls = [], all = isFinite(+k) && name != 'subtract' && 7;
                 cut ||= name === 'intersect';
                 loose ||= cut;
                 for (let child of node.children) {
