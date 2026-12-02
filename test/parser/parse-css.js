@@ -636,6 +636,8 @@ test('π inside a quoted string stays as written', () => {
     assert.deepEqual(ast(`content: "π"; --a: π;`), [rule('content', text('"π"')), rule('--a', text(String(Math.PI)))]);
     let [p] = parseCss(`content: @p("π", π);`);
     assert.deepEqual(p.value[0][0].arguments.map(a => a.values[0].value), ['π', String(Math.PI)]);
+    let [scene] = parseCss(`background: @scene(polygon { text: "π"; depth: π / 10 });`);
+    assert.equal(scene.value[0][0].arguments[0].values[0].value, `polygon { text: "π"; depth: ${Math.PI} / 10 }`);
 });
 
 test('π touching a digit or after a name stays for the expression to multiply', () => {

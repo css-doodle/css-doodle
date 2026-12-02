@@ -43,8 +43,8 @@ function readsShape(name) {
     return /^@(shape|plot|tile|svg-polygon)\b/i.test(name);
 }
 
-function substitutePi(source, from, to = from + 1) {
-    return source.slice(from, to).replace(/π/g, (c, i) => /\w/.test(source[from + i - 1]) || /\d/.test(source[from + i + 1]) ? c : PI);
+function substitutePi(source, from, to = from + 1, quoted) {
+    return source.slice(from, to).replace(/π/g, (c, i) => quoted?.has(from + i) || /\w/.test(source[from + i - 1]) || /\d/.test(source[from + i + 1]) ? c : PI);
 }
 
 function separateFuncName(name, whole) {
@@ -467,9 +467,9 @@ function parseDoodleBody(cur, start, name) {
     let quote = false;
     let end = cur.source.length;
     let head = cur.peek();
-    let values = [], blocks = [], from = start, mark = cur.i;
+    let values = [], blocks = [], from = start, mark = cur.i, quoted = new Set();
     const cut = to => {
-        values.push(Node.text(substitutePi(cur.source, from, to)));
+        values.push(Node.text(substitutePi(cur.source, from, to, quoted)));
         from = to;
     };
     while (!cur.end()) {
@@ -499,9 +499,11 @@ function parseDoodleBody(cur, start, name) {
         }
         if (tok.status) {
             quote = tok.status === 'open';
-        } else if (!quote && tok.isSymbol('(')) {
+        } else if (quote) {
+            if (tok.isSymbol('π')) quoted.add(tok.index);
+        } else if (tok.isSymbol('(')) {
             paren++;
-        } else if (!quote && tok.isSymbol(')')) {
+        } else if (tok.isSymbol(')')) {
             if (!paren) {
                 end = tok.index;
                 cur.next();
@@ -520,7 +522,7 @@ function parseDoodleBody(cur, start, name) {
         if (values.some(v => v.type === 'func')) return [Node.argument(values)];
     }
     let body = cur.source.slice(start, end);
-    if (!name.startsWith('@doodle')) body = substitutePi(cur.source, start, end);
+    if (!name.startsWith('@doodle')) body = substitutePi(cur.source, start, end, quoted);
     return [normalizeArgument([Node.text(body.trim() || body)])];
 }
 
