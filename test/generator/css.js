@@ -541,6 +541,7 @@ test('$ inside a sequence tracks the iteration variables', () => {
     // a tiny count is one item, not a range read from its exponent
     assertContains('@grid: 1; --l: @m(0.1 + 0.2 - 0.3, @n);', '--l:1;');
     assertContains('@grid: 1; --l: @m(sin(π), @n);', '--l:1;');
+    assertContains('@grid: 1; --l: @m(100 * .07, @n);', '--l:1,2,3,4,5,6,7;');
 });
 
 test('nested sequences share the 65536 item limit', () => {
