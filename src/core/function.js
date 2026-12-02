@@ -802,12 +802,7 @@ Function['svg-polygon'] = shaped(composeSvgPolygonUrl, true);
 
 Function.paint = Function.scene = () => {};
 
-const wrapped = (code, extra) => `@doodle(${code};:doodle{position:absolute;inset:25%;width:auto;height:auto;contain:none${extra}})`;
-
 Function.doodle = () => {};
-
-Function.doodle.wrap = code => `@grid:1/100%;--b:${wrapped(code, ';background:none')};--f:${wrapped(code, ';inset:calc(25% - 1px)}:container{visibility:hidden')};background:`
-    + ['50% 50%', '-50% 50%', '50% -50%', '-50% -50%'].map(p => `var(--b) ${p}/200% 200%,`).join('') + 'var(--f) 50% 50%/200% 200%';
 
 Function.once = lazy((cell, { context, extra }, position, ...args) => {
     let counter = 'once-counter' + position;

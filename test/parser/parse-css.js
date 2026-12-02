@@ -524,11 +524,11 @@ test('a glued value is the size of a composable and an argument otherwise', () =
 
 test('a variant of @doodle reads its body as doodle code and keeps its own digits', () => {
     const funcOf = input => parseCss(input)[0].value[0][0];
-    let doodle = funcOf(`a: @doodle200.wrap(@grid: 2; background: @p(red, blue));`);
+    let doodle = funcOf(`a: @doodle200.p4m(@grid: 2; background: @p(red, blue));`);
     assert.equal(doodle.name, '@doodle');
     assert.equal(doodle.size, '200');
     let inner = doodle.arguments[0].values[0];
-    assert.equal(inner.name, '@wrap');
+    assert.equal(inner.name, '@p4m');
     assert.deepEqual(inner.arguments, [argument([text('@grid: 2; background: @p(red, blue)')])]);
     // a name that ends in digits stays whole instead of giving them as an argument
     assert.equal(funcOf(`a: @doodle.p3m1(x);`).arguments[0].values[0].name, '@p3m1');

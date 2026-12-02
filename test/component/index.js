@@ -742,11 +742,10 @@ test('use() adds a doodle addon as a variant of @doodle: the body as written, ba
     });
     CSSDoodle.use('doodle.addon-text', { doodle: code => code + 'color: red;' });
     CSSDoodle.use('doodle.addon-throws', { doodle: () => { throw new Error('bad tile'); } });
-    CSSDoodle.use('doodle.wrap', { doodle: code => code });
     CSSDoodle.use('addon-alone', { doodle: code => code });
     CSSDoodle.use('doodle.addon-value', { value: () => 'x' });
     assert.deepEqual(warn.mock.calls.map(call => call.arguments[0]), [
-        '@doodle.wrap exists', 'invalid @addon-alone', 'invalid @doodle.addon-value',
+        'invalid @addon-alone', 'invalid @doodle.addon-value',
     ]);
     let compose = code => generateCss(parseCss(code), parseGrid('1'), 42, 64);
     let { styles, doodles } = compose('background: @doodle30.addon-tile(@p(a, b)), @doodle.addon-text(x: y;);');

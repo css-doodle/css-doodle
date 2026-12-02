@@ -333,8 +333,8 @@ argument, so `@p(a b, c)` has two.
   every property reads alike.
 
 `@doodle`, `@paint` and `@scene` take a raw body up to
-the matching `)`, respecting quotes, as do `@doodle` variants such as
-`@doodle.wrap(…)`, a tile that repeats without seams. `@svg` reads an
+the matching `)`, respecting quotes, as do the `@doodle` variants that
+addons add. `@svg` reads an
 SVG body (§9.1), where `element*count` expands before the body is split
 into arguments. `@raw` keeps its text as written, with its functions
 run.
