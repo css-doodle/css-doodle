@@ -468,6 +468,10 @@ test('shadow dims the light that shapes block, and where they crowd', () => {
     assert.match(fragment, /g_sh = \.5;/);
     assert.match(fragment, /\* mix\(1\.0, g_open\(g_h, n, g_s\), g_sh\)\);/);
     assert.doesNotMatch(scene('shadow: none; sphere').fragment, /g_shadow/);
+    // over a plane the ray reaches at least out of the shapes' box, so a low sun's shadow is not cut short
+    let plane = scene('shadow: 1; plane {} sphere { move: 0 1 0 }').fragment;
+    assert.match(plane, /if \(max\(max\(g_lin\.x, g_lin\.y\), g_lin\.z\) < g_lx\) g_lf = max\(g_lf, g_lx\);/);
+    assert.match(plane, /g_shadow\(g_h \+ n \* g_e, g_l, g_lf, g_e\)/);
 });
 
 test('a second shadow value is how wide the light is, in degrees', () => {

@@ -816,7 +816,7 @@ export default function drawScene(code, extra, report = () => {}) {
     }
     `;
     let box = fit.open ? 'false' : 'g_b';
-    let blocked = shadow ? ' * mix(1.0, g_shadow(g_h + n * g_e, g_l, 2.0 * g_s, g_e), g_sh)' : '';
+    let blocked = shadow ? ` * mix(1.0, g_shadow(g_h + n * g_e, g_l, ${fit.open ? 'g_lf' : '2.0 * g_s'}, g_e), g_sh)` : '';
     let fragment = glsl`
     precision highp int;
     uniform vec2 u_drag;
@@ -925,6 +925,16 @@ export default function drawScene(code, extra, report = () => {}) {
             for (int i = 0; i < ${lights.length}; i++) {
                 vec3 g_l = g_v * normalize(g_ld[i]);
                 float g_c = max(dot(n, g_l), 0.0);
+                ${shadow && fit.open ? glsl`
+                    float g_lf = 2.0 * g_s;
+                    if (g_b) {
+                        vec3 g_lv = normalize(g_ld[i]) + 1e-9, g_hv = (g_h - g_vc) * g_v;
+                        vec3 g_la = (g_lo - 0.02 * g_k - g_hv) / g_lv, g_lb = (g_hi + 0.02 * g_k - g_hv) / g_lv;
+                        vec3 g_lin = min(g_la, g_lb), g_lout = max(g_la, g_lb);
+                        float g_lx = min(min(g_lout.x, g_lout.y), g_lout.z);
+                        if (max(max(g_lin.x, g_lin.y), g_lin.z) < g_lx) g_lf = max(g_lf, g_lx);
+                    }
+                ` : ''}
                 ${shiny ? glsl`
                     g_hc[i] = g_c > 0.0 ? g_lc[i]${blocked} : vec3(0.0);
                     g_hd[i] = max(dot(n, normalize(g_l - g_rd)), 0.0);
