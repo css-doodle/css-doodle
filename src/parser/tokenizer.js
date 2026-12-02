@@ -197,7 +197,7 @@ function scan(source, options = {}) {
             i = end;
         }
         else if (quote && curr === 92) {
-            let start = i + 1;
+            let start = i + 1 + input.startsWith('\r\n', i + 1);
             let end = readWord(input, start, len);
             if (input.charCodeAt(start) === 10) {
                 row++;

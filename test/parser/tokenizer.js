@@ -157,6 +157,7 @@ test('a backslash escapes the next character and stays in the word', () => {
         ['Word', 'b'],
         ['Symbol', '"', 'close'],
     ]);
+    assert.deepEqual(tokens('"a\\\r\nb"'), tokens('"a\\\nb"'));
 });
 
 test('numbers: decimals, exponents, hex', () => {
