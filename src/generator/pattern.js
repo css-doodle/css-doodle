@@ -462,7 +462,7 @@ function generateRepeat(token, scope, ctx, opts) {
 }
 
 function generateMatch(arms, scope, ctx, opts) {
-    let out = '';
+    let out = '', scales = { ...ctx.scales };
     for (let { test, value } of armsOf(arms, ctx.warn)) {
         let isElse = test === 'else';
         if (isElse || (test = expr(test, scope, ctx).code('bool'))) {
@@ -470,6 +470,7 @@ function generateMatch(arms, scope, ctx, opts) {
             out += (out ? ' else ' : '') + (isElse ? '' : `if (${test}) `) + `{\n${body}}`;
         }
     }
+    for (let id in ctx.scales) if (ctx.scales[id] !== scales[id] && scales[id] !== '0') ctx.scales[id] = null;
     checkDerivatives(out, ctx, opts);
     return out && out + '\n';
 }

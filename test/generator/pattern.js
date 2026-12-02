@@ -1170,6 +1170,12 @@ test('stroke() takes the slope of segment(), arc() and abs() from how their poin
     assert.ok(shader('fill: red, stroke(arc(pos, .3, 0, 5))').includes('float g_stroke(float d, float w, float s)'));
 });
 
+test('a name a match arm sets to another slope keeps no slope after the match', () => {
+    let floor = code => shader(`${code} fill: red, stroke(d, .01)`).match(/g_stroke\((.*)\)\);/)[1];
+    assert.equal(floor('d: length(pos) - .3; match(pos.x > 0) { d: length(pos * 4) - .3 }'), 'g_1, .01');
+    assert.equal(floor('d: length(pos * 4) - .3; match(pos.x > 0) { d: length(pos * 4) - .4 }'), 'g_1, .01, 1.0 / g_res * 4.0');
+});
+
 test('smin() is a smooth union', () => {
     assert.equal(color('fill: smin(x, y, .1)'), color('fill: union(x, y, .1)'));
 });
