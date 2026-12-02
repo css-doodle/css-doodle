@@ -612,8 +612,15 @@ class Rules {
                 }
                 let value = this.readVar(key, cell.uid);
                 let id = placeholderId(value);
-                if (!rest) value = operand(value, source.slice(at + m.length));
-                return ((id && this.doodles[id]) ? this.doodles[id].doodle : value) + rest;
+                if (id && this.doodles[id]) return this.doodles[id].doodle + rest;
+                let bare = value, before = source.slice(0, at);
+                while (bare !== (bare = bare.replace(/\([^()]*\)/g, '')));
+                let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());
+                if (/[\d.]$/.test(before) && /^[\d.]/.test(value)
+                    || math && (/[-+*/^<>=!&|]\s*$/.test(before) || /^\s*[-+*/^<>=!&|.]/.test(rest + source.slice(at + m.length)))) {
+                    value = `(${value})`;
+                }
+                return value + rest;
             });
             if (missing !== null) {
                 this.warn(`unknown $${missing}`, node);

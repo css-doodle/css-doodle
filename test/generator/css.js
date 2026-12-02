@@ -532,7 +532,15 @@ test('a negative function result or variable before a power is one operand', () 
     assertContains('@grid: 1; --k: 2; --v: @m2($(1 + @nd ** 2 * k));', '--v:1.5,1.5;');
     assertContains('@grid: 1; --k: -2; --a: $($k^2); --b: $(k^2); --c: $(-k^2);', '--a:4;', '--b:4;', '--c:-4;');
     let pattern = compile('--k: -2; background: @pattern(fill: $k ** 2 + $k);').patterns;
-    assert.deepEqual(Object.values(pattern).map(p => p.source), ['fill: (-2) ** 2 + -2']);
+    assert.deepEqual(Object.values(pattern).map(p => p.source), ['fill: (-2) ** 2 + (-2)']);
+});
+
+test('a variable read in @paint or @scene math is one operand', () => {
+    let source = code => Object.values(compile(code).patterns)[0].source;
+    assert.equal(source('--k: (.5 - .25); background: @paint(fill: vec3(2. * $k));'), 'fill: vec3(2. * (.5 - .25))');
+    assert.equal(source('--k: .5 - .25; background: @scene(sphere { r: $k / 2; move: 0 -$k 0 });'), 'sphere { r: (.5 - .25) / 2; move: 0 -(.5 - .25) 0 }');
+    assert.equal(source('--k: 12; background: @paint(fill: 2$k);'), 'fill: 2(12)');
+    assert.equal(source('--k: (1, 2, 3); --h: (box{size:1}); background: @scene(sphere { $h; fill: vec3($k) * 2 });'), 'sphere { box{size:1}; fill: vec3(1,2,3) * 2 }');
 });
 
 test('$ inside a sequence tracks the iteration variables', () => {
