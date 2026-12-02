@@ -898,6 +898,7 @@ test('@arc continues a path: a ring segment in @svg, a moveto at the start of d 
         `clip-path:path('M 10 0 A 10 10 0 0 1 0 10 M 30 20 A 10 10 0 0 1 20 30');`);
     assertContains(`clip-path: path('from L');`, `clip-path:path('from L');`);
     assertContains(`clip-path: path('L 1 0 ZML 2 1');`, `clip-path:path('M 1 0 ZM 2 1');`);
+    assertContains(`clip-path: path(evenodd, 'L 1 0 L 2 1');`, `clip-path:path(evenodd,'M 1 0 L 2 1');`);
 });
 
 test('@match(test) in @svg reads the cell variables and the @n around it', () => {

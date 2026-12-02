@@ -703,7 +703,7 @@ class Rules {
         }
 
         if (value.includes('path(')) {
-            value = value.replace(/(path\(\s*['"]?)([^)]*)/g, (_, head, d) => head + startPath(d));
+            value = value.replace(/(path\(\s*(?:[a-z]+\s*,\s*)?['"]?)([^)]*)/g, (_, head, d) => head + startPath(d));
         }
 
         if (flags.animation) {
