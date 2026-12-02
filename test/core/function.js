@@ -786,6 +786,13 @@ test('with no gap, pieces overlap a hair, so the background never shows where th
     assert.deepEqual(tiles(Function.tile.circle, 'square').map(String), tiles(Function.tile.circle, 'square; gap: 0').map(String));
 });
 
+test('gap is worked out like the other numbers of a tiling', () => {
+    let env = { context: {}, extra: [], seed: 'a' };
+    let tiles = shape => Array.from({ length: 7 }, (_, i) => String(Function.tile.hex(cell(7, i + 1), env)(shape)));
+    let three = tiles('gap: 3');
+    for (let gap of ['1.5 * 2', '6 / 2', '1 + 2', '6/2', 'max(1, 3)', '3px']) assert.deepEqual(tiles(`gap: ${gap}`), three, gap);
+});
+
 test('jitter: lattice corners move by a seeded offset, the same in every piece sharing one', () => {
     let tiles = (fn, shape, seed = 'a') => Array.from({ length: 64 }, (_, i) => fn(cell(64, i + 1), { context: {}, extra: [], seed })(exact(shape))).filter(t => String(t) != 'polygon(0 0)');
     for (let fn of [Function.tile.grid, Function.tile.hex, Function.tile.triangle, Function.tile.cube, Function.tile.penrose]) {

@@ -369,7 +369,7 @@ function createShapePoints(props, lo, hi, raw) {
     return points;
 
     function tilePoints() {
-        let wide = box[2] - box[0], [gap = props.tile == 'circle' ? 0 : -.3] = isEmpty(props.gap) ? [] : parseValueGroup(String(props.gap)).map(v => Number(v) || 0);
+        let wide = box[2] - box[0], gap = isEmpty(props.gap) ? props.tile == 'circle' ? 0 : -.3 : evaluate(props.gap, props) || 0;
         if (!percent) gap /= 50;
         let tile = ([poly, [x, y], kind = 1, extra]) => {
             let rings = Array.isArray(poly[0]) ? poly : [toPairs(poly)], rule = rings.length > 1 ? 'evenodd' : '';
