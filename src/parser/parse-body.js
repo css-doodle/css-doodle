@@ -63,12 +63,12 @@ function readRaw(iter) {
     for (let curr; (curr = iter.next());) {
         if (curr.status) {
             quote = curr.status === 'open';
-        } else if (quote) {
-        } else if (curr.isSymbol('{')) {
-            depth++;
-        } else if (curr.isSymbol('}')) {
-            if (!depth) break;
-            depth--;
+        } else if (!quote) {
+            if (curr.isSymbol('{')) depth++;
+            else if (curr.isSymbol('}')) {
+                if (!depth) break;
+                depth--;
+            }
         }
         tokens.push(curr);
     }
