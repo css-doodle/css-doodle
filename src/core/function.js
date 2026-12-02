@@ -55,7 +55,7 @@ const parseOperation = memo(input => {
     let prefix = RE_OP_PREFIX.test(v);
     let op = prefix ? v[0] : RE_OP_SUFFIX.test(v) ? v.slice(-1) : '';
     let rest = op ? (prefix ? v.slice(1) : v.slice(0, -1)).trim() : v;
-    let { unit = '', value } = parseCompoundValue(rest || 0);
+    let { unit = '', value = rest } = parseCompoundValue(rest || 0);
     return op
         ? { op, prefix, value, unit }
         : { op: '+', prefix: true, value: Number(value) || 0, unit };
@@ -67,7 +67,7 @@ function calcWith(base) {
         for (let v of args) {
             let { op, prefix, value, unit: u } = parseOperation(v);
             let [a, b] = prefix ? [base, value] : [value, base];
-            base = typeof base === 'string' && RE_LIVE.test(base)
+            base = typeof base === 'string' && RE_LIVE.test(base) || typeof value === 'string'
                 ? `calc(${op === '%' ? `mod(${a}, ${b})` : `${a} ${op} ${b}`})`
                 : binary[op](Number(a), Number(b));
             unit ||= u;

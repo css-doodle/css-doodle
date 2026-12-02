@@ -608,6 +608,9 @@ test('function results that are not plain strings reach calc functions safely', 
     // a bare value adds on a live base too
     assertContains('width: @t(+2);', 'width:calc(var(--cssd-utime) + 2);');
     assertContains('width: @ux(5);', 'width:calc(var(--cssd-umousex) + 5);');
+    assertContains('width: @i(* var(--k));', 'width:calc(1 * var(--k));');
+    assertContains('width: @i(* @t);', 'width:calc(1 * var(--cssd-utime));');
+    assertContains('width: @i(*2, - var(--k));', 'width:calc(2 - var(--k));');
 });
 
 test('math around time and pointer uniforms lowers to CSS', () => {
