@@ -553,18 +553,18 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i], prev = tokens[i - 1];
         if (t.status) quote = t.status === 'open';
-        if (t.isSymbol('(')) {
+        if (t.isSymbol('(') && (!paint || parens.length || body.slice(head, t.index).trim())) {
             let up = parens.at(-1), m = mathOpen(tokens, i, defs);
             parens.push(m === MATH || up === MATH ? MATH : m === PAINT || up === PAINT ? PAINT : m === ARGS || up === ARGS && prev?.value !== 'url' ? ARGS : PLAIN);
             continue;
         }
-        if (t.isSymbol(')')) {
+        if (t.isSymbol(')') && parens.length) {
             parens.pop();
             continue;
         }
-        if (paint && !parens.length && t.isSymbol(';', '{', '}')) {
-            if (t.isSymbol('}')) blocks.pop();
-            else if (t.isSymbol('{')) blocks.push(RE_TEXTURE_HEAD.test(body.slice(head, t.index).trim()));
+        if (paint && !parens.length && (t.isSymbol(';', '{', '}') || t.isSymbol('(', ')'))) {
+            if (t.isSymbol('}', ')')) blocks.pop();
+            else if (t.isSymbol('{', '(')) blocks.push(RE_TEXTURE_HEAD.test(body.slice(head, t.index).trim()));
             head = tokenEnd(t);
             continue;
         }

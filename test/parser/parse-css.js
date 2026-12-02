@@ -1077,6 +1077,11 @@ test('in @scene a value call inside a group in parentheses is worked out in its 
         'w: 1; (sphere { k: 1;h_1_result: k * 2; fill: h_1_result } move: 1 0 0)');
 });
 
+test('a parameter named as a row keeps the row name in a body in parentheses', () => {
+    assert.equal(paintOf(`--f(r): (sphere { r: $r } cylinder { r: $r * 2 }); @content: @scene($f(.2));`),
+        'sphere { r: .2 } cylinder { r: .2 * 2 }');
+});
+
 test('a value function gives several results to as many names', () => {
     let code = `--f(p, h): { c: p * 2; result: c, h + 1; }; @content: @pattern(col, dab: $f(uv.x, 1); fill: col * $f(.5, 2), dab, 0;);`;
     // one name, or a call inside a larger value, takes the first
