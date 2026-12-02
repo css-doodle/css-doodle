@@ -16,6 +16,7 @@ import { tidyNumber } from '../lib/math.js';
 import { isNil, getValue, removeQuotes, removeParens, hasEntries } from '../lib/type.js';
 import { join, removeEmptyValues } from '../lib/list.js';
 import { nextId } from '../lib/fn.js';
+import { startPath } from '../lib/svg.js';
 import {
     isHostSelector, isParentSelector, isSpecialSelector, isPseudoSelector, isGroupAtRule
 } from '../lib/selector.js';
@@ -702,8 +703,7 @@ class Rules {
         }
 
         if (value.includes('path(')) {
-            value = value.replace(/(path\(\s*['"]?\s*)[lL](?![a-zA-Z])/g, '$1M')
-                .replace(/path\([^)]*\)/g, path => path.replace(/(?<![a-yA-Y])[mM]\s*L(?![a-zA-Z])/g, 'M'));
+            value = value.replace(/(path\(\s*['"]?)([^)]*)/g, (_, head, d) => head + startPath(d));
         }
 
         if (flags.animation) {

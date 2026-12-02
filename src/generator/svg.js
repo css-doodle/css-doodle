@@ -1,6 +1,6 @@
 import { nextId } from '../lib/fn.js';
 import { isNil, removeQuotes } from '../lib/type.js';
-import { NS, NSXLink } from '../lib/svg.js';
+import { NS, NSXLink, startPath } from '../lib/svg.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { fillStops, ceil, abs, min, max, hypot, PI } from '../lib/math.js';
 import { getEasingPoints } from '../core/easing.js';
@@ -9,8 +9,6 @@ import { traceRings } from './trace.js';
 import { overlay, corners, bounds, offset, flatten, thin, bridge, angle } from './polygon.js';
 
 const nextInlineId = nextId();
-
-const startPath = value => String(value).replace(/^\s*[lL]/, 'M').replace(/(?<![a-yA-Y])[mM]\s*L(?![a-zA-Z])/g, 'M');
 
 const RE_LINES = /^\s*M[\d\s.,eE+-]*(?:[MLZ][\d\s.,eE+-]*)*$/;
 const linesToPoints = value => (bridge(String(value).split('M').slice(1).map(ring =>

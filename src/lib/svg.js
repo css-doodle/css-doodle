@@ -2,6 +2,8 @@ export const NS = `xmlns="http://www.w3.org/2000/svg"`;
 export const NSXHtml = `xmlns="http://www.w3.org/1999/xhtml"`;
 export const NSXLink = `xmlns:xlink="http://www.w3.org/1999/xlink"`;
 
+export const startPath = value => String(value).replace(/^\s*[lL]/, 'M').replace(/(?<![a-yA-Y])[mM]\s*L(?![a-zA-Z])/g, 'M');
+
 export function cdata(text) {
     return '<![CDATA[' + text.replaceAll(']]>', ']]]]><![CDATA[>') + ']]>';
 }
