@@ -16,6 +16,13 @@ function scene(code) {
     return { body, dist, fragment, vertex, warnings };
 }
 
+test('a quoted ( or ) inside a body in parentheses does not end it', () => {
+    let { body, warnings } = scene('(polygon { text: ")"; depth: .2 } move: .1 0 0) (sphere { r: .1 })');
+    assert.deepEqual(warnings, ['missing points']);
+    assert.match(body, /p - vec3\(\.1, 0\.0, 0\.0\)/);
+    assert.match(body, /length\(p\) - \.1/);
+});
+
 test('elements at the top level are joined', () => {
     let { body, warnings } = scene('sphere { r: .2 } box { size: .3; move: .2 0 0 }');
     assert.deepEqual(warnings, []);

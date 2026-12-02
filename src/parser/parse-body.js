@@ -4,7 +4,7 @@ import { scan, textOf, itemsOf } from './tokenizer.js';
 function parseBody(iter, parent, { readBlocks, readStatement, readTail }) {
     let rules = [];
     let head = [];
-    let depth = 0;
+    let depth = 0, quote = false;
 
     const appendTail = () => {
         if (textOf(head).trim()) rules.push(...readTail(head, rules.at(-1)));
@@ -13,25 +13,28 @@ function parseBody(iter, parent, { readBlocks, readStatement, readTail }) {
 
     for (let curr; (curr = iter.next());) {
         let next = iter.curr(1);
-        if (curr.isSymbol('(')) {
+        if (curr.status) {
+            quote = curr.status === 'open';
+        } else if (!quote && curr.isSymbol('(')) {
             depth++;
-        } else if (curr.isSymbol(')') && depth) {
+        } else if (!quote && curr.isSymbol(')') && depth) {
             depth--;
         }
-        if (parent && (!next || curr.isSymbol('}') && !depth)) {
+        let top = !depth && !quote;
+        if (parent && (!next || curr.isSymbol('}') && top)) {
             if (!curr.isSymbol('}', ';')) {
                 head.push(curr);
             }
             break;
         }
-        else if (curr.isSymbol('{') && !depth) {
+        else if (curr.isSymbol('{') && top) {
             let blocks = readBlocks(iter, head);
             if (blocks) {
                 rules.push(...blocks);
                 head = [];
             }
         }
-        else if (curr.isSymbol(':') && !depth && head.length) {
+        else if (curr.isSymbol(':') && top && head.length) {
             let statements = readStatement(iter, head);
             if (statements) {
                 rules.push(...statements);
@@ -40,7 +43,7 @@ function parseBody(iter, parent, { readBlocks, readStatement, readTail }) {
                 head.push(curr);
             }
         }
-        else if (curr.isSymbol(';') && !depth) {
+        else if (curr.isSymbol(';') && top) {
             appendTail();
         }
         else {

@@ -60,14 +60,14 @@ function degrees(text) {
 
 let split = head => textOf(head).trim().split(/ (?=#)(?![^(]*\))/);
 
-function groupsOf(text) {
-    let groups = [], depth = 0, from = 0;
-    for (let i = 0; i < text.length; i++) {
-        let c = text[i];
-        if (!depth && /\s/.test(c)) continue;
-        if (!depth && c != '(') return null;
-        if (c == '(' && !depth++) from = i + 1;
-        else if (c == ')' && !--depth) groups.push(text.slice(from, i));
+function groupsOf(head) {
+    let groups = [], depth = 0, from = 0, quote = false;
+    for (let [i, t] of head.entries()) {
+        if (!depth && t.isSpace()) continue;
+        if (!depth && !t.isSymbol('(')) return null;
+        if (t.status) quote = t.status == 'open';
+        else if (!quote && t.isSymbol('(') && !depth++) from = i + 1;
+        else if (!quote && t.isSymbol(')') && !--depth) groups.push(head.slice(from, i));
     }
     return !depth && groups.length ? groups : null;
 }
@@ -129,9 +129,9 @@ function readShapes(input, warn = () => {}, options) {
             });
         },
         readTail(head) {
-            let groups = options?.parens && groupsOf(textOf(head));
+            let groups = options?.parens && groupsOf(head);
             if (groups) {
-                let nodes = groups.map(g => shapeOf('union', parseBody(iterator(scan(g, options)), null, reader), lower));
+                let nodes = groups.map(g => shapeOf('union', parseBody(iterator(g), null, reader), lower));
                 last = null;
                 return nodes;
             }
