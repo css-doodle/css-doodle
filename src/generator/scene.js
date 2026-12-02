@@ -688,7 +688,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
     let world = ranged && (drags || turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
     let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
-    let emitted = [drawn, fit.out, fit.result, bare.out, bare.result].join('\n');
+    let emitted = [drawn, fit.out, fit.result, bare.out, bare.result, turn, tilt, depth, zoom, shadow, wide, eye, look].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
     let common = glsl`
     const float PI = 3.1415926535897932;

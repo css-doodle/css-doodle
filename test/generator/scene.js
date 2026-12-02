@@ -391,6 +391,13 @@ test('zoom scales the fitted view', () => {
     assert.match(fragment, /float g_u = \(g_d > 0\.0 \? g_tn \* g_f : g_k\) \/ 2\.0;/);
 });
 
+test('a camera row brings the helpers it calls', () => {
+    assert.match(scene('zoom: ramp(sin(t) * .5 + .5, 1, 2); sphere { r: .3 }').fragment, /float g_seg\(/);
+    let { fragment, vertex } = scene('view: ramp(fract(t / 9), 0, 360) 20; sphere { r: .3 }');
+    assert.match(fragment, /float g_seg\(/);
+    assert.match(vertex, /float g_seg\(/);
+});
+
 test('eye places the camera, which faces look instead of fitting the model', () => {
     assert.doesNotMatch(scene('look: 1 0 0; sphere').fragment, /g_ev/);
     let { fragment, warnings } = scene('eye: 1 2 3; look: 0 .5 0; sphere');
