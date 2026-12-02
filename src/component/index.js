@@ -929,7 +929,8 @@ if (typeof HTMLElement !== 'undefined') {
                 return;
             }
             this._clock = { base: ms, since: this.hasAttribute('cssd-paused') ? 0 : performance.now() };
-            for (let animation of [...this.getAnimations(), ...this.shadowRoot.getAnimations()]) {
+            let own = [this, ...this._hosts, ...this._cells ?? []];
+            for (let animation of [...this.getRootNode().getAnimations().filter(a => own.includes(a.effect.target)), ...this.shadowRoot.getAnimations()]) {
                 if (animation.animationName) animation.currentTime = ms;
             }
             syncUTime(this);

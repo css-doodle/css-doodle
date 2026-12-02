@@ -1,7 +1,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { launch, mount, settle, decode, colorAt, hex, near, painted, within } from './chrome.js';
+import { launch, mount, settle, decode, colorAt, hex, near, painted, within, frames } from './chrome.js';
 
 let chrome;
 before(async () => chrome = await launch());
@@ -545,6 +545,17 @@ describe('component', { concurrency: 4 }, () => {
             let spread = group => Math.max(...group) - Math.min(...group);
             assert.ok(spread([times[0], times.at(-1)]) < 100 + took, `clocks at ${times}, seek took ${took} ms`);
             assert.ok(spread(times.slice(1, -1)) < 100 + took, `clocks at ${times}, seek took ${took} ms`);
+        }));
+
+        test('currentTime seeks :doodle::before and the cells of a cells doodle', () => chrome.withPage(async page => {
+            let code = ':doodle::before { content: ""; animation: k 10s infinite; } animation: k 10s infinite; @keyframes k { to { opacity: .5 } }';
+            await page.evaluate(() => document.body.innerHTML = '<p><i>a</i><i>b</i></p>');
+            let els = [await mount(page, '@grid: 1 / 40px;' + code), await mount(page, code, { seed: 1, cells: 'i' })];
+            for (let el of els) await el.evaluate(el => el.pause());
+            await frames(page);
+            for (let el of els) await el.evaluate(el => el.currentTime = 1250);
+            let times = await page.evaluate(() => document.getAnimations().map(a => Math.round(a.currentTime)));
+            assert.deepEqual(times, Array(4).fill(1250));
         }));
     });
 
