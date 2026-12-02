@@ -594,6 +594,7 @@ if (typeof HTMLElement !== 'undefined') {
                 options = styles;
                 styles = '';
             }
+            this._landed = false;
             this.render(styles || this._code || this.source());
             if (!options.auto && (this.hasAttribute('auto:update') || this._auto_update_timer)) {
                 this.autoUpdate();
@@ -605,6 +606,7 @@ if (typeof HTMLElement !== 'undefined') {
         }
 
         render(code, seed, tries = 2) {
+            if (this._landed) this._seek ??= this.clockNow();
             this.cleanup();
             this._code = code;
             let source = this.getUse() + code;

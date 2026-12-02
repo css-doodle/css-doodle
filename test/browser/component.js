@@ -530,6 +530,20 @@ describe('component', { concurrency: 4 }, () => {
             assert.ok(Math.abs(T - day) < 1000, `@T at ${T}, the day at ${day}`);
         }));
 
+        test('a paused time holds through a redraw the doodle makes itself', () => chrome.withPage(async page => {
+            await page.evaluate(() => {
+                let ready = new Promise(resolve => window.finish = resolve);
+                customElements.get('css-doodle').use('addon-hold', {
+                    value: (args, { wait }) => window.done ? '#0c0' : (wait(ready.then(() => window.done = true)), '#00f'),
+                });
+            });
+            let el = await mount(page, '@grid: 1 / 40px; background: @addon-hold(); animation: k 10s infinite; @keyframes k { to { opacity: .5 } }');
+            await el.evaluate(el => { el.pause(); el.currentTime = 1250; });
+            await page.evaluate(() => window.finish());
+            await page.waitForFunction(el => getComputedStyle(el.shadowRoot.querySelector('cell')).backgroundColor == 'rgb(0, 204, 0)', el);
+            assert.deepEqual(await el.evaluate(el => [el.currentTime, ...el.shadowRoot.getAnimations().map(a => a.currentTime)]), [1250, 1250]);
+        }));
+
         test('currentTime set while running runs on from there', () => chrome.withPage(async page => {
             let el = await mount(page, timed);
             // clocks stamped before and after the seek's shader draw drift
