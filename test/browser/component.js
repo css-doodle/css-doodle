@@ -759,6 +759,7 @@ describe('component', { concurrency: 4 }, () => {
         let el = await mount(page, `
             @grid: 3;
             :doodle { --c: #0c0; outline: 2px solid }
+            :doodle::before { content: ''; animation: k 1s infinite }
             @row(1) { background: var(--c) }
             @row(2) { background: @pattern(fill: #00f) }
             animation: k 1s infinite; @keyframes k { to { opacity: .5 } }
@@ -770,8 +771,10 @@ describe('component', { concurrency: 4 }, () => {
 
         await el.evaluate(el => el.pause());
         assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('i')).animationPlayState), 'paused');
+        assert.doesNotMatch(await page.evaluate(() => getComputedStyle(document.getElementById('p'), '::before').animationPlayState), /running/);
         await el.evaluate(el => el.resume());
         assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('i')).animationPlayState), 'running');
+        assert.doesNotMatch(await page.evaluate(() => getComputedStyle(document.getElementById('p'), '::before').animationPlayState), /paused/);
 
         await el.evaluate(el => el.addEventListener('click:cell', e => el.clicked = [e.detail.x, e.detail.y]));
         await page.click('i:nth-child(5)');

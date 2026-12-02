@@ -472,7 +472,7 @@ if (typeof HTMLElement !== 'undefined') {
 
         cellRules() {
             let m = `[cssd-${this._instance}]`, h = `[cssd-${this._instance}-host]`;
-            if (!this._vars) (this._vars = document.createElement('style')).textContent = `${h}{}:is(${m},${h}),${m}::before,${m}::after{}`;
+            if (!this._vars) (this._vars = document.createElement('style')).textContent = `${h}{}:is(${m},${h}),:is(${m},${h})::before,:is(${m},${h})::after{}`;
             if (this._vars.parentNode !== this) this.append(this._vars);
             return this._vars.sheet;
         }
