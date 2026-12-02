@@ -522,6 +522,11 @@ test('an @match block puts its body in place unless the test is 0', () => {
     assert.match(svg('rect { fill: defs { @match(1) { linearGradient {} } } }'), /<rect fill="url\(#linearGradient-\d+\)"\/>/);
 });
 
+test('two names on one inline block each take the block', () => {
+    assert.match(svg('rect { fill, stroke: linearGradient { stop { offset: 0 } } }'),
+        /<rect fill="url\(#linearGradient-(\d+)\)" stroke="url\(#linearGradient-(?!\1")\d+\)"\/>/);
+});
+
 test('union, subtract, intersect and exclude join their shapes into one path', () => {
     let squares = 'rect { width: 4; height: 4 } rect { x: 2; y: 2; width: 4; height: 4 }';
     assert.equal(svg(`union { ${squares} }`), `<svg ${NS}><path d="M4 0L4 2L6 2L6 6L2 6L2 4L0 4L0 0Z"/></svg>`);

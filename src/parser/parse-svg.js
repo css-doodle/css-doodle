@@ -157,7 +157,7 @@ function readSvgStatement(iter, head) {
     if (names.length > 1 && !dashed) {
         statement.origin = { name: names, value: statement.value };
     }
-    let rows = rowsOf(names, statement.value, parseValueGroup);
+    let rows = rowsOf(names, statement.value, v => v.type ? [] : parseValueGroup(v));
     let shared = rows.length > 1 && rows.every(r => r.value === statement.value) && typeof statement.value === 'string'
         && dashed;
     if (shared) {
