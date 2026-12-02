@@ -795,7 +795,7 @@ export default function drawScene(code, extra, report = () => {}) {
             ${drags ? glsl`for (int k = 0; k < 8; k++) g_dhi[k] = max(g_dhi[k], g_reach(normalize(g_corner(k) * 2.0 - 1.0)));` : ''}
             ${world == 'g_b' ? `${usesTime && !timed([fit.out, walk.out]) ? 'if (i == 0) ' : ''}g_reach6(mat3(1.0), g_bhi, g_blo);` : ''}
         }
-        ${world ? glsl`g_whi = ${world}hi;\ng_wlo = ${world}lo;` : ''}
+        ${world == 'g_v' ? glsl`g_whi = g_vhi;\ng_wlo = g_vlo;` : world ? glsl`g_whi = g_bhi;\ng_wlo = g_blo;` : ''}
         g_vc = vec3(0.0);
         ${drags ? glsl`
             ${turned ? '' : glsl`g_rhi = g_vhi;\ng_rlo = g_vlo;`}
