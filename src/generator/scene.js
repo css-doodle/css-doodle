@@ -322,7 +322,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 let f = glsl`min(abs(${s}.x), min(abs(${s}.y), abs(${s}.z)))`;
                 r = within(cap && `${cap} / ${f}`, () => chain(node, inner, q), scaled + ` / ${f}`);
                 out += `${r}${W} *= ${f};\n`;
-                ball = k.map((v, i) => ball[i] * v).concat(ball[3] * Math.max(...k.map(Math.abs)));
+                ball = k.map((v, i) => ball[i] && ball[i] * v).concat(ball[3] * Math.max(...k.map(Math.abs)));
                 if (!k.every(isFinite)) sym = 0;
                 return r;
             } else if (m.name === 'rotate') {
