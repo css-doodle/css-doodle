@@ -315,6 +315,13 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(!first.png.equals((await shot(page, el)).png));
     }));
 
+    test('click:cell names the cell of its own grid when the click lands in a nested doodle', () => chrome.withPage(async page => {
+        let el = await mount(page, '@grid: 2 / 200px; @nth(2) { @content: @doodle(@grid: 4 / 100px; background: #09f;); }');
+        await el.evaluate(el => el.addEventListener('click:cell', e => el.clicked = [e.detail.x, e.detail.y, e.detail.element.id]));
+        await el.click({ position: { x: 190, y: 90 } });
+        assert.deepEqual(await el.evaluate(el => el.clicked), [2, 1, 'c-2-1-1']);
+    }));
+
     test('a doodle moved in the document draws the same picture again', () => chrome.withPage(async page => {
         let code = '@grid: 2 / 120px; background: @pn(#f00, #fc0); :after { content: ""; position: absolute; inset: 20px; background: @pattern(fill: #00f); }';
         let el = await mount(page, code);

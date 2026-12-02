@@ -507,7 +507,7 @@ if (typeof HTMLElement !== 'undefined') {
 
         dispatchCellClick(event) {
             if (this._dragged) return;
-            let cell = event.composedPath().find(el => el.tagName === 'CELL');
+            let cell = event.composedPath().find(el => el.tagName === 'CELL' && el.getRootNode() === this.shadowRoot);
             if (!cell) return;
             let match = /^c-(\d+)-(\d+)-(\d+)$/.exec(cell.id || cell.className);
             if (!match) return;

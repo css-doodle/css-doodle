@@ -638,8 +638,10 @@ test('a redraw keeps the host variables of the images it draws again', () => {
 
 test('the click that ends a drag neither updates the doodle nor clicks a cell', () => {
     let updates = 0, events = [];
-    let cell = { tagName: 'CELL', id: 'c-1-2-1' };
+    let shadowRoot = {};
+    let cell = { tagName: 'CELL', id: 'c-1-2-1', getRootNode: () => shadowRoot };
     let host = {
+        shadowRoot,
         update() { updates++; },
         triggerEvent(name) { events.push(name); },
     };
