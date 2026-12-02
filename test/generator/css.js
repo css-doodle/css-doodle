@@ -124,6 +124,13 @@ test('@rep repeats with no separator, @once evaluates once per site, @lr repeats
     assert.equal(cells('--a: @p(a, b, c) @p();'), cells('--a: @p(a, b, c) @p(a, b, c);'));
 });
 
+test('@svg, @svg-filter and @once read the sequence around them', () => {
+    assert.equal(cells('--a: @m2(@once(@n));'), '#c-1-1-1 {--a:1,1;}');
+    let svg = decodeURIComponent(cells('--a: @m2(@svg(viewBox: 0 0 10 10; circle { r: @n; }));'));
+    assert.match(svg, /<circle r="1"\/>.*<circle r="2"\/>/);
+    assert.match(cells('--a: @M2(@svg-filter(frequency=@n(*.01)));'), /url\(#filter-1\) url\(#filter-2\)/);
+});
+
 test('@shape, @plot and @tile in @svg give plain numbers where the box is 2 across, y down', () => {
     // path data, the same outline as the clip-path one
     let star = svgImage('background: @svg(path { d: @shape(star) })');

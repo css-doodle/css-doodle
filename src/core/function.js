@@ -757,9 +757,9 @@ Function.reverse = () => (...args) => {
 };
 
 Function.svg = lazy((cell, env, position, ...args) => {
-    let outer = env.svg, tile = cellTiles.get(cell);
+    let outer = env.svg, tile = cellTiles.get(cell), e = env.extra.at(-1) || [];
     env.svg = true;
-    let value = args.map(input => getValue(input())).join(',');
+    let value = args.map(input => getValue(input(...e))).join(',');
     env.svg = outer;
     tile ? cellTiles.set(cell, tile) : cellTiles.delete(cell);
     let { url, warnings } = composeSvgUrl(value);
@@ -770,7 +770,7 @@ Function.svg = lazy((cell, env, position, ...args) => {
 });
 
 Function['svg-filter'] = lazy((_, env, position, ...args) => {
-    let values = args.map(input => getValue(input()));
+    let values = args.map(input => getValue(input(...(env.extra.at(-1) || []))));
     let value = values.join(',');
     let shorthand = values.every(n => !/[{}<>]/.test(n) && /^([\-\d.]|\w+=)/.test(n));
     if (shorthand) {
@@ -809,9 +809,9 @@ Function.doodle = () => {};
 Function.doodle.wrap = code => `@grid:1/100%;--b:${wrapped(code, ';background:none')};--f:${wrapped(code, ';inset:calc(25% - 1px)}:container{visibility:hidden')};background:`
     + ['50% 50%', '-50% 50%', '50% -50%', '-50% -50%'].map(p => `var(--b) ${p}/200% 200%,`).join('') + 'var(--f) 50% 50%/200% 200%';
 
-Function.once = lazy((cell, { context }, position, ...args) => {
+Function.once = lazy((cell, { context, extra }, position, ...args) => {
     let counter = 'once-counter' + position;
-    return context[counter] ??= args.map(input => getValue(input())).join(',');
+    return context[counter] ??= args.map(input => getValue(input(...(extra.at(-1) || [])))).join(',');
 });
 
 Function.raw = (cell, { rules }) => (...args) => {
