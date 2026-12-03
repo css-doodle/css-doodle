@@ -22,7 +22,11 @@ export function loopHeads(head) {
 function readMatchBlocks(iter, head) {
     let name = textOf(head);
     if (/^texture\w*$/.test(name)) {
-        return [{ type: 'texture', name, value: textOf(readRaw(iter)) }];
+        let body = readRaw(iter), start = 0, depth = 0;
+        body.forEach((t, i) => (depth += t.isSymbol('(') - t.isSymbol(')')) || !t.isSymbol(';') || (start = i + 1));
+        let tail = body.slice(start), at = tail.findIndex(t => !t.isSpace());
+        let call = tail[at]?.isSymbol('@') && callOf(tail.slice(at + 1));
+        return [{ type: 'texture', name, value: call?.name === 'doodle' && call.inner ? textOf(body.slice(0, start)) + textOf(call.inner) : textOf(body) }];
     }
     let match = readMatch(iter, head, pattern);
     if (match) return [match];
