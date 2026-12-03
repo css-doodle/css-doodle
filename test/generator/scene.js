@@ -463,6 +463,8 @@ test('shadow dims the light that shapes block, and where they crowd', () => {
     let { fragment, warnings } = scene('light: 1 1 0, 0 1 1; shadow: .5; sphere');
     assert.deepEqual(warnings, []);
     assert.match(fragment, /float g_shadow\(vec3 p, vec3 l, float far, float e\)/);
+    // 256 steps carry a ray that grazes the ground under a sun 1° above it as far as the shadow reaches
+    assert.match(fragment, /for \(int k = 0; k < 256 && t < far && s > 1e-3; k\+\+\)/);
     assert.equal(fragment.match(/g_shadow\(g_h/g).length, 1);
     assert.match(fragment, /for \(int i = 0; i < 2; i\+\+\) \{[^}]*if \(g_c > 0\.0\) g_lit \+= g_lc\[i\] \* g_c \* mix\(1\.0, g_shadow\(g_h \+ n \* g_e, g_l, 2\.0 \* g_s, g_e\), g_sh\);/);
     assert.match(fragment, /g_sh = \.5;/);
