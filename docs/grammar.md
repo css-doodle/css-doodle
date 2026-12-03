@@ -173,7 +173,9 @@ give a point: with `--at(a): $(cos(a)) $(sin(a))`,
 `points: @m(6, $at($(n * π / 3)))` is a hexagon.
 
 In `@paint` and `@scene` a call passes values instead: see
-[Paint](languages.md#3-paint).
+[Paint](languages.md#3-paint). A call outside them, as in a custom
+property that a `@scene` reads, is pasted, so a parameter written bare
+there stays a name: write `$p` in a body called both ways.
 
 ### At-statements
 
