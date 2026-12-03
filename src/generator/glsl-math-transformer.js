@@ -366,9 +366,11 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         }
         if (moving.length > 1) return null;
         if (/^[-+]$/.test(n.val) || all[0] !== '0' && /^(rotate|mod|fract|abs|length|distance|segment|arc)$/.test(n.val)) return moving[0];
-        if (n.val === '*' && n.left.type === 'Lit') return `${float(Math.abs(n.left.val))} * ${moving[0]}`;
-        if (/^[*/]$/.test(n.val) && n.right.type === 'Lit') return `${moving[0]} ${n.val} ${float(Math.abs(n.right.val))}`;
-        return null;
+        if (n.type !== 'Bin' || !/^[*/]$/.test(n.val)) return null;
+        const k = all[0] === '0' ? n.left : n.right;
+        if (isVector(infer(k)) || n.val === '/' && k === n.left) return null;
+        const f = k.type === 'Lit' ? float(Math.abs(k.val)) : `abs(${gen(k, 'float')})`;
+        return k === n.left ? `${f} * ${moving[0]}` : `${moving[0]} ${n.val} ${f}`;
     }
 
     function infer(n) {

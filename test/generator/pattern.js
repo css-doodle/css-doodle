@@ -1176,6 +1176,14 @@ test('a name a match arm sets to another slope keeps no slope after the match', 
     assert.equal(floor('d: length(pos * 4) - .3; match(pos.x > 0) { d: length(pos * 4) - .4 }'), 'g_1, .01, 1.0 / g_res * 4.0');
 });
 
+test('stroke() scales its slope by a name that is the same at every pixel', () => {
+    let floor = code => shader(`${code} fill: red, stroke(d, .01)`).match(/g_stroke\((.*)\)\);/)[1];
+    assert.equal(floor('w: 2; d: segment(pos, vec2(0), vec2(.3)) * w;'), 'g_2, .01, 1.0 / g_res * abs(g_1)');
+    assert.equal(floor('w: 2; d: segment(pos, vec2(0), vec2(.3)) / (1 + w);'), 'g_2, .01, 1.0 / g_res / abs((1.0 + g_1))');
+    assert.equal(floor('w: 2; d: segment(pos, vec2(0), vec2(.3)) * w; w: 3;'), 'g_2, .01');
+    assert.equal(floor('w: vec2(2); d: segment(pos * w, vec2(0), vec2(.3));'), 'g_2, .01');
+});
+
 test('smin() is a smooth union', () => {
     assert.equal(color('fill: smin(x, y, .1)'), color('fill: union(x, y, .1)'));
 });

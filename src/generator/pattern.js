@@ -362,7 +362,10 @@ function generateStatement(name, value, scope, ctx) {
 }
 
 function keepScale(id, v, ctx) {
-    if (ctx.scales) ctx.scales[id] = v?.scale ?? null;
+    if (!ctx.scales) return;
+    let read = new RegExp(`(?<![.\\w])${id}\\b`);
+    for (let k in ctx.scales) if (read.test(ctx.scales[k])) ctx.scales[k] = null;
+    ctx.scales[id] = v?.scale ?? null;
 }
 
 function generateFill(value, scope, ctx, opts) {
