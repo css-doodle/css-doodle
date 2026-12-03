@@ -312,7 +312,9 @@ copy.
 a group take its fill unless they have their own, and shapes joined
 with `smooth` blend their colors. `fill` also sees `normal`, the
 surface normal as the camera sees it (x right, y up, z toward the
-camera), so `1 - normal.z` is bright at the edges.
+camera), so `1 - normal.z` is bright at the edges, and `dist`, how far
+the point is from the eye, so `mix(c, #eee, smoothstep(5, 40, dist))`
+fades it into fog.
 
 **Shapes.** `round` keeps the outer size of a `box`, `cylinder` or
 `polygon`, while `grow` makes any shape bigger. `repeat: x y z`
@@ -330,6 +332,18 @@ move it in 3D, except `points: n`, which resamples the outline.
 more, around `y`: `lathe { vase }` is a vase. An outline reads the `n`
 of its own polygon's or lathe's copies:
 `lathe*3 { circle { r: .1n } }` gives three sizes.
+
+**Scattering.** `place: x z, …` draws a shape or group once at each
+point of a list, on the ground, such as
+`place: @plot.scatter(circle; points: 30; scale: 2)`, where `scale`
+sets how far they spread. Rows before `place` run for each copy and
+read `place`, the copy's point as `(x, 0, z)`; rows after it run once
+for them all. `random()` differs from copy to copy, and `skip: test`
+leaves out the copies where the test holds. Keep each copy within
+about half the spacing of its point, or parts of it go missing. With
+`repeat`, `place` is the center of the copy's cell and `skip` works
+the same way, but a ray crosses skipped cells by the distance to the
+other shapes, so it needs a ground or another shape nearby.
 
 **Camera.** At the top, `view: turn tilt` turns the camera around `y`
 and tilts it, in degrees, and `perspective: d` sets its distance, 2 by
@@ -511,7 +525,10 @@ was last. A `@paint` that reads it draws again as the pointer moves.
 - `shape(d)` is the inside of a distance field, where `d < 0`,
   antialiased over a pixel: `fill: red, shape(circle(pos, .3))`.
   `shape(d, size)` puts the edge at half of `size`, where the named
-  shapes have it.
+  shapes have it. The edge softens by how much `d` changes from one
+  pixel to the next, so where `d` jumps, as at heights stepped by
+  `floor()`, it smears down the jump; `smoothstep(px, -px, d)` stays
+  sharp there.
 - `stroke(d, w)` is a line `w` wide along `d = 0`, measured on the
   screen wherever `d` is stretched, so `stroke(sin(30noise(4pos)), 1px)`
   draws even contour lines. Without `w` it is one pixel wide. `@scene`
