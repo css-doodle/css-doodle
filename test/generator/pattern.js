@@ -442,6 +442,8 @@ test('a name nothing reads is reported, as in @scene', () => {
     assert.deepEqual(said('k: 1; b: 2; fill: pick(k + b: .2, .8), 0, 0'), []);
     assert.deepEqual(said('k: 1; b: 2; fill: match(x < k: .2, x < b: .5, else: .8), 0, 0'), []);
     assert.deepEqual(said('pos.x: abs(pos.x); fill: pos.x, 0, 0'), []);
+    assert.deepEqual(said('wob: .01; fill: 60.wob, 0, 0'), []);
+    assert.deepEqual(said('yx: 1; q: pos; fill: q.yx, 0'), ['unused yx']);
 });
 
 test('invalid and reserved names are reported', () => {
