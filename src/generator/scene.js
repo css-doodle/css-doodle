@@ -643,7 +643,7 @@ export default function drawScene(code, extra, report = () => {}) {
         }
 
         let result = generate(root, 'p');
-        if (dist) return { out, result, loose, open };
+        if (dist) return { out, result, loose, open, ball };
         let used = out, size = arrays.size;
         for (let def of tree.unused) generate(def, 'p');
         out = used;
@@ -686,6 +686,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let usesTime = timed([drawn, fit.out, turn, tilt, depth, zoom, shadow, wide, eye, look]);
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
     let world = ranged && (drags || turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
+    let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(String(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1));
     let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
     let emitted = [drawn, fit.out, fit.result, bare.out, bare.result, turn, tilt, depth, zoom, shadow, wide, eye, look].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
@@ -743,9 +744,9 @@ export default function drawScene(code, extra, report = () => {}) {
     ` : ''}
     float g_reach(vec3 e) {
         vec3 t = vec3(100.0, 400.0, 2e3), u;
-        for (int i = 0; i < 3; i++) u[i] = t[i] * (t[i] - g_fit(e * t[i]));
+        for (int i = 0; i < 3; i++) u[i] = t[i] * (t[i] - g_fit(e * t[i] * ${shrink}) / ${shrink});
         float g = (u.y - u.x) / 300.0, s = ((u.z - u.y) / 1600.0 - g) / 1900.0;
-        return s < 0.9 ? ${fit.loose ? glsl`max(g_walk(e), (g - 500.0 * s) / (1.0 - s))` : glsl`(g - 500.0 * s) / (1.0 - s)`} : 1e9;
+        return s < 0.9 ? ${fit.loose ? glsl`max(g_walk(e), ${shrink} * (g - 500.0 * s) / (1.0 - s))` : glsl`${shrink} * (g - 500.0 * s) / (1.0 - s)`} : 1e9;
     }
     void g_reach6(mat3 v, inout vec3 hi, inout vec3 lo) {
         for (int i = 0; i < 6; i++) {

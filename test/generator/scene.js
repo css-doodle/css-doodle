@@ -541,8 +541,14 @@ test('the model is measured once per vertex, not per pixel', () => {
 
 test('the fit probes three distances, so a shape off the probe line keeps its full reach', () => {
     let { vertex } = scene('sphere { r: .5; move: 3 0 0 }');
-    assert.match(vertex, /vec3 t = vec3\(100\.0, 400\.0, 2e3\), u;\s*for \(int i = 0; i < 3; i\+\+\) u\[i\] = t\[i\] \* \(t\[i\] - g_fit\(e \* t\[i\]\)\);/);
-    assert.match(vertex, /return s < 0\.9 \? \(g - 500\.0 \* s\) \/ \(1\.0 - s\) : 1e9;/);
+    assert.match(vertex, /vec3 t = vec3\(100\.0, 400\.0, 2e3\), u;\s*for \(int i = 0; i < 3; i\+\+\) u\[i\] = t\[i\] \* \(t\[i\] - g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
+    assert.match(vertex, /return s < 0\.9 \? 1\.0 \* \(g - 500\.0 \* s\) \/ \(1\.0 - s\) : 1e9;/);
+    // a model reaching past 10 units is probed shrunk by its reach squared over 100, at most 10 times, so a far shape keeps its reach too
+    assert.match(scene('sphere { r: 1 } sphere { r: 2; move: 15 0 20 }').vertex, /g_fit\(e \* t\[i\] \* 7\.508\) \/ 7\.508\);/);
+    assert.match(scene('sphere { r: 2; move: 15 0 90 }').vertex, /g_fit\(e \* t\[i\] \* 10\.0\) \/ 10\.0\);/);
+    // a model without a known size, a plane or an sdf, is probed as it is
+    assert.match(scene('plane {} sphere { r: 2; move: 15 0 90 }').vertex, /g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
+    assert.match(scene('sphere { r: 2; move: 15 0 (90. * random()) }').vertex, /g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
 });
 
 test('drag lets the pointer turn the view, which then fits a ball around the model', () => {
