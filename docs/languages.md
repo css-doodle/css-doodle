@@ -358,7 +358,11 @@ Like `fill`, shapes in a group take its shine unless they have their
 own. `shadow: s`, from 0 to 1, darkens the light that shapes block,
 with soft edges, and the places where shapes crowd each other. A
 second value is how wide the light is, in degrees, 5.7 by default:
-`shadow: 1 .5` is the sun, and `0` leaves hard edges.
+`shadow: 1 .5` is the sun, and `0` leaves hard edges. How far shadows
+and crowding reach follows the model's size, which leaves out a
+`plane`, so a ground made as a wide `box` widens them. A model without
+bounds, such as one on an `sdf` ground, takes its size from the
+distance between `eye` and `look`, which also sets how far it is drawn.
 
 `ambient: sky ground` is the light from all around: a surface facing
 up gets `sky`, one facing down `ground`, so unlike `light` it stays
