@@ -367,8 +367,9 @@ facing down. It is `.3` by default; `ambient: 0` leaves only the
 lights, and colors tint the shade: `ambient: #6b7a99 #3a2a1a`.
 
 A fill that reads `light` lights itself: `light` is how much light
-reaches the point, shadows included, from about .25 in full shade to 1
-facing a white light, and the scene leaves that fill as it is.
+reaches the point, shadows included, from the ambient alone in full
+shade, about .4 to .55 by default and 0 with `ambient: 0`, to 1 facing
+a white light, and the scene leaves that fill as it is.
 `fill: #c3a066 * light` looks the same as `fill: #c3a066`, and
 `fill: mix(#5e6472, #e9d8a6, floor(light * 4) / 4)` paints in four
 steps. With `light: none` it reads 1.
