@@ -319,7 +319,9 @@ with `smooth` blend their colors. `fill` also sees `normal`, the
 surface normal as the camera sees it (x right, y up, z toward the
 camera), so `1 - normal.z` is bright at the edges, and `dist`, how far
 the point is from the eye, so `mix(c, #eee, smoothstep(5, 40, dist))`
-fades it into fog.
+fades it into fog, and `pos`, where it is on the picture, as in
+`@paint`, so `noise(pos * 500)` is grain that stays put as the model
+turns.
 
 **Shapes.** `round` keeps the outer size of a `box`, `cylinder` or
 `polygon`, while `grow` makes any shape bigger. `repeat: x y z`

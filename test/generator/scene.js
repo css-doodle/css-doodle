@@ -187,6 +187,18 @@ test('fill reads dist, how far the point is from the eye; a name of its own hide
     assert.match(own.body, /float (g_\d+) = \.5;\nvec3 g_\d+ = \(vec3\(1\.0, 0\.0, 0\.0\) \* \1\);/);
 });
 
+test('fill reads pos, where the point is on the picture; a name of its own hides it', () => {
+    let { body, fragment, warnings } = scene('sphere { fill: mix(red, white, step(0, pos.x)) }');
+    assert.deepEqual(warnings, []);
+    assert.match(body, /step\(0\.0, pos\.x\)/);
+    assert.match(fragment, /vec2 pos = vec2\(0\.0\);/);
+    assert.match(fragment, /pos = \(gl_FragCoord\.xy - 0\.5 \* u_resolution\.xy\) \/ g_m;/);
+    assert.deepEqual(scene('sphere { r: .3 + .1 * pos.x }').warnings, ['misplaced pos']);
+    let own = scene('sphere { pos: .5; fill: red * pos }');
+    assert.deepEqual(own.warnings, []);
+    assert.match(own.body, /float (g_\d+) = \.5;\nvec3 g_\d+ = \(vec3\(1\.0, 0\.0, 0\.0\) \* \1\);/);
+});
+
 test('fill and variables read values as @pattern does', () => {
     let list = scene('sphere { fill: .2, .4, .6 }');
     assert.deepEqual(list.warnings, []);
