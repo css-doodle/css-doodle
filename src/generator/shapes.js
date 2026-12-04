@@ -12,10 +12,10 @@ import { memo } from '../lib/cache.js';
 import calc, { defaultContext, evaluate, useRandom, randomOf } from '../core/calc.js';
 import { css } from '../lib/tagged-template.js';
 import {
-    insideTest, corners, wave, bounds, cut, flatten, bridge, overlay, offset, recount, resample, toPairs,
+    insideTest, corners, wave, bounds, flatten, bridge, overlay, offset, recount, resample, toPairs,
 } from './polygon.js';
 import {
-    conway, reacher, scatter, voronoi, colors, lattice, penrose, delaunay, border, tiles, shake, bend, inset, shrink, nearest, contains, pack, slice, centre, edges, noiseOf, PHI,
+    conway, reacher, scatter, voronoi, colors, lattice, penrose, delaunay, border, tiles, shake, bend, inset, shrink, nearest, halfplane, contains, pack, slice, centre, edges, noiseOf, PHI,
 } from './tiling.js';
 import { glyphs, pathRings } from './trace.js';
 
@@ -384,7 +384,11 @@ function createShapePoints(props, lo, hi, raw) {
                 if (!out && paths.some(curved)) return new Point(toPath(paths, undefined, rule), extra, at, kind, inner);
                 rings = paths.map(path => flatten(path, tol));
             }
-            if (out) rings = rings.map(ring => cut(ring, box)).filter(ring => ring.length);
+            if (out) rings = rings.map(ring => {
+                let p = ring.flat();
+                for (let [nx, ny, mx, my] of [[-1, 0, x0, 0], [1, 0, x1, 0], [0, -1, 0, y0], [0, 1, 0, y1]]) p = halfplane(p, nx, ny, mx, my, [])[0];
+                return toPairs(p);
+            }).filter(ring => ring.length);
             let vs = [];
             for (let [x, y] of bridge(rings) || []) {
                 let v = fmt(x, y);

@@ -39,9 +39,7 @@ export default function createAnimationFrame(fn, time) {
         pause() {
             if (steps.delete(step)) last = 0;
         },
-        resume() {
-            if (!steps.has(step)) start();
-        },
+        resume: start,
         seek(t) {
             fn(time = t)?.();
         }

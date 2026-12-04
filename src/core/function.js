@@ -107,7 +107,7 @@ let seqUid = 0;
 function makeSequence(c) {
     return lazy((cell, env, position, input, ...actions) => {
         if (!input || !actions.length) return '';
-        let count = getValue(input(...(env.extra.at(-1) || [])));
+        let count = getValue(input());
         let evaluated = count;
         let signature = ++seqUid;
         let run = actions.length === 1
@@ -406,8 +406,7 @@ Function.up = lazy((cell, env, position, ...args) => {
     let sig = steps.at(-1)?.[SEQ.sig];
     let i = steps.findLastIndex(e => e[SEQ.sig] !== sig);
     let saved = stack.splice(0, Infinity, ...(i < 0 ? env.outer : steps.slice(0, i + 1)));
-    let e = stack.at(-1) || [];
-    let value = args.map(arg => getValue(arg(...e))).join(',');
+    let value = args.map(arg => getValue(arg())).join(',');
     stack.splice(0, Infinity, ...saved);
     return value;
 });
@@ -489,13 +488,12 @@ Function.R.t = createNoise(true);
 
 Function.lr = (_, { context }) => n => lastOf(context.lastRand, n);
 
-Function.match = lazy((cell, { extra }, position, vars, ...args) => {
+Function.match = lazy((cell, env, position, vars, ...args) => {
     if (args.length <= 1) {
         return '';
     }
-    let e = extra.at(-1) || [];
     vars = vars();
-    let value = i => getValue(args[i](...e));
+    let value = i => getValue(args[i]());
     for (let i = 0; i < args.length; i += 2) {
         if (i + 1 === args.length) {
             return value(i);
@@ -506,14 +504,13 @@ Function.match = lazy((cell, { extra }, position, vars, ...args) => {
     }
 });
 
-export const pickAt = lazy((cell, { context, extra }, position, vars, ...args) => {
+export const pickAt = lazy((cell, { context }, position, vars, ...args) => {
     if (args.length <= 1) {
         return '';
     }
-    let e = extra.at(-1) || [];
     vars = vars();
-    let k = calc(getValue(args[0](...e)), vars);
-    return Number.isFinite(k) ? pushStack(context, 'lastPick', getValue(args[1 + pickIndex(k, args.length - 1)](...e))) : '';
+    let k = calc(getValue(args[0]()), vars);
+    return Number.isFinite(k) ? pushStack(context, 'lastPick', getValue(args[1 + pickIndex(k, args.length - 1)]())) : '';
 });
 
 export const pickAtList = (cell, { context }) => (vars, k, ...items) => {
@@ -757,9 +754,9 @@ Function.reverse = () => (...args) => {
 };
 
 Function.svg = lazy((cell, env, position, ...args) => {
-    let outer = env.svg, tile = cellTiles.get(cell), e = env.extra.at(-1) || [];
+    let outer = env.svg, tile = cellTiles.get(cell);
     env.svg = true;
-    let value = args.map(input => getValue(input(...e))).join(',');
+    let value = args.map(input => getValue(input())).join(',');
     env.svg = outer;
     tile ? cellTiles.set(cell, tile) : cellTiles.delete(cell);
     let { url, warnings } = composeSvgUrl(value);
@@ -770,7 +767,7 @@ Function.svg = lazy((cell, env, position, ...args) => {
 });
 
 Function['svg-filter'] = lazy((_, env, position, ...args) => {
-    let values = args.map(input => getValue(input(...(env.extra.at(-1) || []))));
+    let values = args.map(input => getValue(input()));
     let value = values.join(',');
     let shorthand = values.every(n => !/[{}<>]/.test(n) && /^([\-\d.]|\w+=)/.test(n));
     if (shorthand) {
@@ -804,9 +801,9 @@ Function.paint = Function.scene = () => {};
 
 Function.doodle = () => {};
 
-Function.once = lazy((cell, { context, extra }, position, ...args) => {
+Function.once = lazy((cell, { context }, position, ...args) => {
     let counter = 'once-counter' + position;
-    return context[counter] ??= args.map(input => getValue(input(...(extra.at(-1) || [])))).join(',');
+    return context[counter] ??= args.map(input => getValue(input())).join(',');
 });
 
 Function.raw = (cell, { rules }) => (...args) => {

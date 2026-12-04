@@ -187,7 +187,7 @@ function compileFunc(node) {
                 }
                 if (isMath && arg.calcTemplate) {
                     let t = arg.calcTemplate;
-                    let { context, values } = evalTemplateHoles(t, frame, e, frame.env.rules.frameContext(frame));
+                    let { context, values } = evalTemplateHoles(t, frame, e);
                     if (context) {
                         input.push(calc(t.template, context));
                     } else {
@@ -214,14 +214,14 @@ function compileFunc(node) {
             if (shared) e = Object.assign([...e], { shared: true });
             let output;
             if (calcTemplate) {
-                let { context, values } = evalTemplateHoles(calcTemplate, frame, e, rules.frameContext(frame));
+                let { context, values } = evalTemplateHoles(calcTemplate, frame, e);
                 if (!context) {
                     output = rules.callFunc(fn, frame, node.position, spliceTemplateInput(calcTemplate, values), fname);
                 } else {
                     output = String(tidyNumber(calc(calcTemplate.template, context, 1)));
                 }
             } else {
-                let input = constantInput ?? (fn.lazy ? args.map(arg => (...lazy) => arg(frame, lazy)) : collect(frame, e));
+                let input = constantInput ?? (fn.lazy ? args.map(arg => (...lazy) => arg(frame, lazy.length ? lazy : [...frame.env.extra.at(-1) || []])) : collect(frame, e));
                 output = rules.callFunc(fn, frame, node.position, input, fname);
             }
             return { value: getValue(output), extra: output?.extra, origin: output?.origin };
@@ -316,8 +316,8 @@ function cellContext(cell, extra) {
     return context;
 }
 
-function evalTemplateHoles({ holes, names, signSensitive }, frame, extra, context) {
-    let n = holes.length;
+function evalTemplateHoles({ holes, names, signSensitive }, frame, extra) {
+    let context = frame.env.rules.frameContext(frame), n = holes.length;
     let values = new Array(n), raw = new Array(n);
     frame.env.extra.push(extra);
     for (let i = 0; i < n; i++) {
@@ -617,7 +617,7 @@ class Rules {
                 while (bare !== (bare = bare.replace(/\([^()]*\)/g, '')));
                 let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());
                 if (/[\d.]$/.test(before) && /^[\d.]/.test(value)
-                    || math && (/[-+*/^<>=!&|]\s*$/.test(before) || /^\s*[-+*/^<>=!&|.]/.test(rest + source.slice(at + m.length)))) {
+                    || math && (/[-+*/^<>=!&|]$/.test(before.trimEnd()) || /^\s*[-+*/^<>=!&|.]/.test(rest + source.slice(at + m.length)))) {
                     value = `(${value})`;
                 }
                 return value + rest;

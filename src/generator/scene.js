@@ -131,7 +131,8 @@ function checkAll(node, warn, unread, code, copy) {
             }
             if (valid && (reads(code, r.name) || /^match_\d+_$/.test(r.name))) continue;
             unread.add(r);
-            if (!valid || !used(code, r.name)) warn(!valid ? `invalid "${r.name}"` : `unused ${r.name}`);
+            if (!valid) warn(`invalid "${r.name}"`);
+            else if (!used(code, r.name)) warn(`unused ${r.name}`);
         }
     }
     if (/^(polygon|lathe)$/.test(node.name) && !node.rings && (node.children.length || node.rows.some(r => /^(text|path)$/.test(r.name)))) {
@@ -681,14 +682,12 @@ export default function drawScene(code, extra, report = () => {}) {
             ambient = glsl`mix(${v[1] ? `vec3(${v[1]})` : glsl`${sky} * 0.2`}, ${sky}, 0.5 + 0.5 * n.y)`;
         }
         let top = (v, head) => {
-            let first = scoped.get(root), kept = [out, names, sites];
+            let kept = [out, names];
             out = '';
-            sites = first.sites;
-            scoped.delete(root);
+            sites = scoped.get(root).sites;
             scope(root, 'p');
             let c = color(textOf(v), 'p'), f = c && `${head} {\nvec3 p = vec3(0.0);\n${out}return ${c};\n}`;
-            [out, names, sites] = kept;
-            scoped.set(root, first);
+            [out, names] = kept;
             return f;
         };
         sky = camera.sky && top(camera.sky, 'vec3 g_sky()');
@@ -697,15 +696,16 @@ export default function drawScene(code, extra, report = () => {}) {
     };
     let full = build(false, warn), bare = build(true, () => {}), fit = build(true, () => {}, true);
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
-    let drawn = [full.out, full.result, ambient, sky || '', finish || '', ...lights.flat()].join('\n');
+    let drawn = [full.out, full.result, ambient, sky, finish, ...lights.flat()].join('\n');
     if (!lights.length && /\bsun\b/.test(drawn)) warn('no light');
     let timed = code => /(?<![\w.])t\b/.test(code.join('\n'));
-    let usesTime = timed([drawn, fit.out, turn, tilt, depth, zoom, shadow, wide, eye, look]);
+    let lens = [turn, tilt, depth, zoom, shadow, wide, eye, look];
+    let usesTime = timed([drawn, fit.out, ...lens]);
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
     let world = ranged && (drags || turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
-    let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(String(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1));
+    let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1);
     let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
-    let emitted = [drawn, fit.out, fit.result, bare.out, bare.result, turn, tilt, depth, zoom, shadow, wide, eye, look].join('\n');
+    let emitted = [drawn, fit.out, fit.result, bare.out, bare.result, ...lens].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
     let common = glsl`
     const float PI = 3.1415926535897932;

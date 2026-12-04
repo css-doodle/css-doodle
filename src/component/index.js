@@ -931,8 +931,8 @@ if (typeof HTMLElement !== 'undefined') {
                 return;
             }
             this._clock = { base: ms, since: this.hasAttribute('cssd-paused') ? 0 : performance.now() };
-            let own = [this, ...this._hosts, ...this._cells ?? []];
-            for (let animation of [...this.getRootNode().getAnimations().filter(a => own.includes(a.effect.target)), ...this.shadowRoot.getAnimations()]) {
+            let own = new Set([this, ...this._hosts, ...this._cells ?? []]);
+            for (let animation of [...this.getRootNode().getAnimations().filter(a => own.has(a.effect.target)), ...this.shadowRoot.getAnimations()]) {
                 if (animation.animationName) animation.currentTime = ms;
             }
             syncUTime(this);
