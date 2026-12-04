@@ -1712,6 +1712,12 @@ test('a texture bound with $name draws the doodle as stored, and other textures 
     assert.deepEqual(warnings, []);
 });
 
+test('an image variable no var() reads is left out of the sheet, so it is never drawn', () => {
+    let all = css('--a: @doodle(background: red); --b: @scene(sphere {}); --c: @doodle(background: blue); ::after { background: var(--c); }');
+    assert.doesNotMatch(all, /--[ab]:/);
+    assert.match(all, /--c:\$\{doodle[^}]*\};/);
+});
+
 test('texture doodles see the variables, and their own declarations win', () => {
     let { patterns } = compile(`
         --c: red;

@@ -1189,6 +1189,9 @@ class Rules {
 
         styles.cells += this.layoutCells(this.root) + this.printGroups(this.root);
 
+        let read = new Set([...(keyframes + Object.values(styles).join('')).matchAll(/var\(\s*(--[\w-]+)/g)].map(m => m[1]));
+        for (let k in styles) styles[k] = styles[k].replace(/(?<![\w-])(--[\w-]+):\$\{[^}]*\};/g, (m, name) => read.has(name) ? m : '');
+
         if (this.uniforms.time) {
             styles.container += `:host,.host {animation:${timePrefix.animation};}`;
             keyframes = timeKeyframes + keyframes;
