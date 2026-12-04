@@ -156,7 +156,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let tree = readShapes(code, warn, { ignoreInlineComment: true, parens: true });
     let root = { name: 'union', rows: [], children: tree.children }, camera = {};
     for (let r of tree.rows) {
-        if (/^(view|perspective|zoom|light|shadow|ambient|drag|eye|look|sky)$/.test(r.name)) camera[r.name] = r.value;
+        if (/^(view|perspective|zoom|light|shadow|ambient|drag|eye|look|sky|finish)$/.test(r.name)) camera[r.name] = r.value;
         else root.rows.push(r);
     }
     let drag = textOf(camera.drag || []).split(/[\s,]+/).filter(w => w && w !== 'none');
@@ -168,11 +168,11 @@ export default function drawScene(code, extra, report = () => {}) {
     if (!root.children.length) warn('no shapes');
     if (/\bcalc\(/.test(code)) warn('no calc()');
 
-    let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, self, shiny;
+    let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny;
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
     let build = (dist, warn, fit, drop = fit) => {
         let counter = 0, sites = 0, scaled = '', key = '0.0', cap, fill, gloss, cut, held, open, loose, ball, sym;
-        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', 'vec3(0.0)': 'vec3' };
+        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
         let next = () => `g_${++counter}`;
@@ -198,6 +198,7 @@ export default function drawScene(code, extra, report = () => {}) {
             }
             return type === 'vec4' ? `${code}.rgb` : code;
         };
+        let misplacedColor = text => !names.color && /\bcolor\b/.test(text) && warn('misplaced color');
 
         let out = '';
         let lit = new Set(['light']), reads = code => code.match(/\w+/g)?.some(w => lit.has(w));
@@ -208,6 +209,7 @@ export default function drawScene(code, extra, report = () => {}) {
             else if (first.p === p) return;
             else sites = first.sites;
             for (let { name, value: text } of vars(node)) {
+                if (node !== root) misplacedColor(textOf(text));
                 let { type: t, code: c } = value(textOf(text), p), id = again && names['=' + c];
                 if (!c || id && names[name] === id) continue;
                 if (!id) {
@@ -477,6 +479,7 @@ export default function drawScene(code, extra, report = () => {}) {
         function atom(node, p) {
             let saved = [fill, gloss], outer = names, f = row(node, 'fill'), g = row(node, 'shine');
             scope(node, p, true);
+            misplacedColor(textOf(f) + textOf(g));
             let c = f.length && color(textOf(f), p);
             if (c && !dist) {
                 fill = next();
@@ -677,22 +680,24 @@ export default function drawScene(code, extra, report = () => {}) {
             sky = `vec3(${v[0]})`;
             ambient = glsl`mix(${v[1] ? `vec3(${v[1]})` : glsl`${sky} * 0.2`}, ${sky}, 0.5 + 0.5 * n.y)`;
         }
-        if (camera.sky) {
+        let top = (v, head) => {
             let first = scoped.get(root), kept = [out, names, sites];
             out = '';
             sites = first.sites;
             scoped.delete(root);
             scope(root, 'p');
-            let c = color(textOf(camera.sky), 'p');
-            sky = c && `vec3 g_sky() {\nvec3 p = vec3(0.0);\n${out}return ${c};\n}`;
+            let c = color(textOf(v), 'p'), f = c && `${head} {\nvec3 p = vec3(0.0);\n${out}return ${c};\n}`;
             [out, names, sites] = kept;
             scoped.set(root, first);
-        }
+            return f;
+        };
+        sky = camera.sky && top(camera.sky, 'vec3 g_sky()');
+        finish = camera.finish && top(camera.finish, 'vec3 g_finish()');
         return { out, result, base: +angles[1] || 0, loose };
     };
     let full = build(false, warn), bare = build(true, () => {}), fit = build(true, () => {}, true);
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
-    let drawn = [full.out, full.result, ambient, sky || '', ...lights.flat()].join('\n');
+    let drawn = [full.out, full.result, ambient, sky || '', finish || '', ...lights.flat()].join('\n');
     if (!lights.length && /\bsun\b/.test(drawn)) warn('no light');
     let timed = code => /(?<![\w.])t\b/.test(code.join('\n'));
     let usesTime = timed([drawn, fit.out, turn, tilt, depth, zoom, shadow, wide, eye, look]);
@@ -711,12 +716,15 @@ export default function drawScene(code, extra, report = () => {}) {
     vec2 pos = vec2(0.0);
     vec3 ray = vec3(0.0, 0.0, -1.0);
     vec3 sun = vec3(0.0, 1.0, 0.0);
+    vec3 sky = vec3(0.0);
+    vec3 color = vec3(0.0);
     ${HELPERS}${words(emitted)}
     ${SCENE_HELPERS}
     `;
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let turned = drags && (turn != '0.0' || tilt != '0.0');
-    let miss = sky ? 'vec4(g_sk, 1.0)' : 'vec4(0.0)', hit = `g_scene(g_h).rgb${self || shiny ? '' : SHADE}`, cover = '1.0 - clamp(g_near - 0.1, 0.0, 1.0)';
+    let fin = c => finish ? `(color = ${c}, g_finish())` : c;
+    let miss = sky ? `vec4(${fin('sky')}, 1.0)` : 'vec4(0.0)', hit = `g_scene(g_h).rgb${self || shiny ? '' : SHADE}`, cover = '1.0 - clamp(g_near - 0.1, 0.0, 1.0)';
     let view = (turn, tilt) => glsl`
         vec3 g_x = g_rotate(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), ${turn});
         vec3 g_y = g_rotate(g_rotate(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), ${tilt}), vec3(0.0, 1.0, 0.0), ${turn});
@@ -861,6 +869,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return ${full.result};
     }
     ${sky || ''}
+    ${finish || ''}
     void main() {
         ${now}
         ${view(drag.includes('turn') ? turn + ' + u_drag.x' : turn, drag.includes('tilt') ? tilt + ' + u_drag.y' : tilt)}
@@ -897,7 +906,7 @@ export default function drawScene(code, extra, report = () => {}) {
             g_r = g_ev * g_r;
         ` : ''}
         ray = g_r;
-        ${sky ? 'vec3 g_sk = g_sky();' : ''}
+        ${sky ? 'sky = g_sky();' : ''}
         vec3 g_a = (g_lo - 0.02 * g_k - g_o) / (g_r + 1e-9), g_c = (g_hi + 0.02 * g_k - g_o) / (g_r + 1e-9);
         vec3 g_in = min(g_a, g_c), g_out = max(g_a, g_c);
         float g_t = max(${box} ? max(max(g_in.x, g_in.y), g_in.z) : 0.0, 1e-3 * g_k);
@@ -966,7 +975,8 @@ export default function drawScene(code, extra, report = () => {}) {
             g_L = sqrt((0.7 * g_lit + ${ambient})${shadow ? ' * mix(1.0, g_open(g_h, n, g_s), g_sh)' : ''});
         ` : ''}
         ${self ? glsl`light = dot(g_L, vec3(1.0 / 3.0));` : ''}
-        FragColor = ${sky ? `vec4(mix(g_sk, ${hit}, ${cover}), 1.0)` : `vec4(${hit}, ${cover})`};
+        ${finish && slopes ? 'if (g_near >= 1.1) dist = 0.0;' : ''}
+        FragColor = ${sky ? `vec4(${fin(`mix(sky, ${hit}, ${cover})`)}, 1.0)` : `vec4(${fin(hit)}, ${cover})`};
     }
   `;
     return { vertex, fragment, textures: [], drag: drags && [full.base * Math.PI / 180, drag.includes('tilt')] };

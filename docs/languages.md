@@ -408,7 +408,16 @@ the way the pixel looks, in the axes `normal` and `light` use, `pos`,
 and the rows at the top of the body:
 `sky: mix(#f2c29a, #6c5c98, smoothstep(0, .3, ray.y))` darkens up from
 the horizon, and `dot(ray, sun)` peaks at the light. A fill reads
-`ray` too, for a glow around that light on the shapes.
+`ray` too, for a glow around that light on the shapes, and `sky`, the
+sky's color behind the point.
+
+**Finish.** `finish: c` runs last, on every pixel of the shapes and
+the sky, and reads `color`, the picture so far, with `sky`, `dist`,
+`pos`, `ray`, `sun` and the rows at the top of the body; on the sky
+`dist` is 0, so what it does by distance leaves the sky alone.
+`finish: mix(color, sky, smoothstep(20, 80, dist))` fades the shapes
+into the sky, and `finish: color + .05 * noise(pos * 500)` puts one
+grain over the whole picture. Only `finish` reads `color`.
 
 ## 3. Paint
 

@@ -204,10 +204,10 @@ test('sky paints where the rays miss and under the edges, reading ray and the to
     assert.deepEqual(warnings, []);
     assert.match(fragment, /vec3 g_sky\(\) \{\nvec3 p = vec3\(0\.0\);\nvec3 (g_\d+) = vec3\(1\.0, 0\.0, 0\.0\);\nreturn \(\1 \* ray\.y\);\n\}/);
     assert.match(fragment, /vec3 ray = vec3\(0\.0, 0\.0, -1\.0\);/);
-    assert.match(fragment, /ray = g_r;\s*vec3 g_sk = g_sky\(\);/);
-    assert.equal(fragment.match(/FragColor = vec4\(g_sk, 1\.0\);/g).length, 2);
-    assert.match(fragment, /FragColor = vec4\(mix\(g_sk, g_scene\(g_h\)\.rgb \* g_L, 1\.0 - clamp\(g_near - 0\.1, 0\.0, 1\.0\)\), 1\.0\);/);
-    assert.doesNotMatch(scene('sphere').fragment, /g_sk/);
+    assert.match(fragment, /ray = g_r;\s*sky = g_sky\(\);/);
+    assert.equal(fragment.match(/FragColor = vec4\(sky, 1\.0\);/g).length, 2);
+    assert.match(fragment, /FragColor = vec4\(mix\(sky, g_scene\(g_h\)\.rgb \* g_L, 1\.0 - clamp\(g_near - 0\.1, 0\.0, 1\.0\)\), 1\.0\);/);
+    assert.doesNotMatch(scene('sphere').fragment, /g_sky/);
     assert.deepEqual(scene('sphere { r: .3 + .1 * ray.y }').warnings, ['misplaced ray']);
 });
 
@@ -221,6 +221,22 @@ test('sun is the way toward the first light, set each frame; light: none has non
     assert.deepEqual(scene('sphere { r: .3 + .1 * sun.y }').warnings, ['misplaced sun']);
     assert.deepEqual(scene('light: none; sphere { fill: red * sun.y }').warnings, ['no light']);
     assert.deepEqual(scene('light: none; sphere { sun: .5; fill: red * sun }').warnings, []);
+});
+
+test('finish runs last on every pixel, shapes and sky, reading color; dist is 0 on the sky', () => {
+    let { fragment, warnings } = scene('sky: white * ray.y; finish: mix(color, sky, .5); sphere');
+    assert.deepEqual(warnings, []);
+    assert.match(fragment, /vec3 g_finish\(\) \{\nvec3 p = vec3\(0\.0\);\nreturn mix\(color, sky, \.5\);\n\}/);
+    assert.equal(fragment.match(/FragColor = vec4\(\(color = sky, g_finish\(\)\), 1\.0\);/g).length, 2);
+    assert.match(fragment, /FragColor = vec4\(\(color = mix\(sky, g_scene\(g_h\)\.rgb \* g_L, [^;]*\), g_finish\(\)\), 1\.0\);/);
+    let bare = scene('finish: color * 2.; sphere').fragment;
+    assert.equal(bare.match(/FragColor = vec4\(0\.0\);/g).length, 2);
+    assert.match(bare, /FragColor = vec4\(\(color = g_scene\(g_h\)\.rgb \* g_L, g_finish\(\)\), 1\.0 - clamp/);
+    assert.match(scene('sky: white; finish: color + fwidth(pos.x); sphere').fragment, /if \(g_near >= 1\.1\) dist = 0\.0;\s*FragColor/);
+    assert.deepEqual(scene('k: color * 2.; finish: k; sphere').warnings, []);
+    assert.deepEqual(scene('sphere { fill: color }').warnings, ['misplaced color']);
+    assert.deepEqual(scene('sphere { k: color * 2.; fill: k }').warnings, ['misplaced color']);
+    assert.deepEqual(scene('sphere { color: red; fill: color * 2. }').warnings, []);
 });
 
 test('fill and variables read values as @pattern does', () => {
