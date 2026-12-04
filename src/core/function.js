@@ -144,7 +144,7 @@ function seq(token, make) {
 }
 
 function createPlot(unit, kind, pieces) {
-    let plot = memo((commands, max, seed, aspect, side, svg, plain) => {
+    let plot = memo((commands, max, seed, aspect, svg, plain) => {
         let make = count => generateShape(commands, {min: 1, max: MAX_SEQUENCE, preset: pieces && 'square', seed}, (rules, preset) => {
             delete rules['frame'];
             if (kind) {
@@ -156,11 +156,6 @@ function createPlot(unit, kind, pieces) {
                 }
                 rules.tile = kind;
                 if (aspect && isEmpty(rules.aspect)) rules.aspect = aspect;
-                let gap = pieces && !svg && parseCompoundValue(rules.gap ?? ''), box = parseCompoundValue(side);
-                if (gap?.unit && gap.unit != '%') {
-                    if (gap.unit == box.unit) rules.gap = String(gap.value / box.value * 100);
-                    else rules.gapUnit = gap.unit;
-                }
                 rules.dots = !pieces;
                 rules.hasPoints = count > 0 && !pieces;
                 let points = kind == 'delaunay' ? Math.ceil(max / 2 + Math.sqrt(max)) : max;
@@ -201,9 +196,8 @@ function createPlot(unit, kind, pieces) {
             let [idx, max] = e[SEQ.index] ? [e[SEQ.n], e[SEQ.max]] : [cell.count, cell.grid.count];
             let input = args.join(',');
             shapeWarnings(input).forEach(m => rules?.warn(m));
-            let aspect = pieces && !svg && rules?.aspect || '', side = pieces && !svg && rules?.side || '';
-            let { points, rules: { hasPoints, gapUnit } } = plot(input, max, String(seed ?? ''), aspect, side, pieces && !!svg, !!(svg || scene));
-            if (gapUnit) rules?.warn(gapUnit + ' ignored');
+            let aspect = pieces && !svg && rules?.aspect || '';
+            let { points, rules: { hasPoints } } = plot(input, max, String(seed ?? ''), aspect, pieces && !!svg, !!(svg || scene));
             if (hasPoints) return points;
             if (!pieces) return points[idx - 1] ?? '';
             let point = points[idx - 1] ?? NO_TILE;

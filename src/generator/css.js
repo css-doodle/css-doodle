@@ -897,7 +897,7 @@ class Rules {
             if (!isVar && prop !== '@grid') continue;
             let value = this.getComposedValue(token.value, cell, env, {}, selector).value;
             if (isVar) this.composeVars(cell.uid, selector, prop, value);
-            else ({ grid: this.grid, aspect: this.aspect, side: this.side } = Property.grid(value, { maxGrid: env.maxGrid }));
+            else ({ grid: this.grid, aspect: this.aspect } = Property.grid(value, { maxGrid: env.maxGrid }));
         }
     }
 
@@ -1270,7 +1270,6 @@ export default function generateCss(tokens, gridSize, seedValue, maxGrid, seedRa
         let tree = isTreeGrid(gridSize);
         let rules = new Rules(tokens, instance);
         rules.aspect = rules.cover && pre.aspect;
-        rules.side = rules.cover && pre.side;
         rules.seed = seed;
         rules.random = R.random;
         rules.cellPrefix = tree ? '.' : '#';

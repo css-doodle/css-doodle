@@ -602,6 +602,12 @@ test('a row nothing reads is reported, as in @scene and @pattern', () => {
     assert.deepEqual(shapeWarnings('stroke: red; padding: 0', true), []);
 });
 
+test('gap is a number, so a unit on it is dropped with a warning', () => {
+    assert.deepEqual(shapeWarnings('gap: 3px'), ['px ignored']);
+    assert.deepEqual(shapeWarnings('gap: .5em'), ['em ignored']);
+    for (let s of ['gap: 2', 'gap: 2%', 'gap: 3 / 6']) assert.deepEqual(shapeWarnings(s), [], s);
+});
+
 test('a match block draws its rows where its test holds', () => {
     let shape = s => String(generateShape(s).points);
     assert.equal(shape('points: 5; r: 1; match(1 > 0) { r: .5 }'), shape('points: 5; r: .5'));

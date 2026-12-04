@@ -343,17 +343,6 @@ test('a clip-path piece stays where it is when @place puts its cell at the piece
     assert.match(cells('@size: 20%; @place: @tile.voronoi(points: 6); clip-path: @tile.voronoi(points: 6);', '1x6'), /transform-origin/);
 });
 
-test('@tile gap may be in the unit of the size @grid gives the doodle, a part of its shorter side', () => {
-    let tiles = code => cells(code, '7').match(/clip-path:[^;]+/g).join();
-    assert.equal(tiles('@grid: 7 / 600px; clip-path: @tile.hex(gap: 3px);'), tiles('@grid: 7 / 600px; clip-path: @tile.hex(gap: .5);'));
-    assert.equal(tiles('@grid: 7 / 900px 600px; clip-path: @tile.hex(gap: 6px);'), tiles('@grid: 7 / 900px 600px; clip-path: @tile.hex(gap: 1);'));
-    assert.equal(tiles('@grid: 7 / 60vmin; clip-path: @tile.hex(gap: .6vmin);'), tiles('@grid: 7 / 60vmin; clip-path: @tile.hex(gap: 1);'));
-    // any other unit is dropped, with a warning
-    let code = '@grid: 7 / 60vmin; clip-path: @tile.hex(gap: 3px);';
-    assert.equal(compile(code, '7').warnings[0]?.message, 'px ignored');
-    assert.equal(tiles(code), tiles('@grid: 7 / 60vmin; clip-path: @tile.hex(gap: 3);'));
-});
-
 test('@tile takes its aspect from the size @grid gives the doodle, when the cells cover it', () => {
     let tiles = code => cells(code, '30x1').match(/clip-path:[^;]+/g).join();
     let wide = tiles('@grid: 30x1 / 900px 600px; clip-path: @tile.hex();');

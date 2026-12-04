@@ -511,7 +511,11 @@ export const shapeWarnings = memo((input, paint) => {
     check(root, warn, node => {
         let preset = presetOf(node.name);
         if (preset) input += ';' + preset;
-        node.rows.forEach(r => names.add(r.name));
+        node.rows.forEach(r => {
+            names.add(r.name);
+            let { unit } = r.name == 'gap' ? parseCompoundValue(textOf(r.value)) : {};
+            if (unit && unit != '%') warn(unit + ' ignored');
+        });
     });
     for (let name of names) {
         if (/^[a-zA-Z_][\w-]*$/.test(name) && !KNOWN.has(name) && !(paint && (PAINT.test(name) || name == 'padding')) && !used(input, name)) warn(`unused ${name}`);
