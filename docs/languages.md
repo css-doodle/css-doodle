@@ -372,7 +372,10 @@ the fitted camera's axes, as `light` and `normal` are.
 does, so the light turns with the camera; it is `.6 .8 .5` by default.
 A color after the direction tints it, and a number sets the strength
 of a white one: `light: -1 1 .5 #ffe2b8`. A list adds lights, and
-`light: none` leaves `fill` as the final color. `shine: s` adds each
+`light: none` leaves `fill` as the final color. `fill` sees `sun`, the
+way toward the first light in the axes of `normal`, so
+`dot(normal, sun)` is how squarely a face meets it, and it moves with
+the `light` row. `shine: s` adds each
 light's highlight on top of the lit fill, in its color and gone where
 a shape blocks it: `.3` is a broad sheen, `1` a small sharp polish.
 Like `fill`, shapes in a group take its shine unless they have their
@@ -404,9 +407,8 @@ soft edges, so the picture is no longer see-through. It reads `ray`,
 the way the pixel looks, in the axes `normal` and `light` use, `pos`,
 and the rows at the top of the body:
 `sky: mix(#f2c29a, #6c5c98, smoothstep(0, .3, ray.y))` darkens up from
-the horizon, and `dot(ray, normalize(vec3(2, 3.4, -48)))` peaks at a
-light set to `2 3.4 -48`. A fill reads `ray` too, for a glow around
-that light on the shapes.
+the horizon, and `dot(ray, sun)` peaks at the light. A fill reads
+`ray` too, for a glow around that light on the shapes.
 
 ## 3. Paint
 

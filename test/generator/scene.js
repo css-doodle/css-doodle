@@ -211,6 +211,18 @@ test('sky paints where the rays miss and under the edges, reading ray and the to
     assert.deepEqual(scene('sphere { r: .3 + .1 * ray.y }').warnings, ['misplaced ray']);
 });
 
+test('sun is the way toward the first light, set each frame; light: none has none', () => {
+    let { body, fragment, warnings } = scene('light: cos(t) .5 sin(t), 0 1 0; sphere { fill: red * dot(normal, sun) }');
+    assert.deepEqual(warnings, []);
+    assert.match(body, /dot\(normal, sun\)/);
+    assert.match(fragment, /vec3 sun = vec3\(0\.0, 1\.0, 0\.0\);/);
+    assert.match(fragment, /t = u_time;[\s\S]*sun = normalize\(vec3\(cos\(t\), \.5, sin\(t\)\)\);/);
+    assert.match(scene('sphere { fill: red * sun.y }').fragment, /sun = normalize\(vec3\(0\.6, 0\.8, 0\.5\)\);/);
+    assert.deepEqual(scene('sphere { r: .3 + .1 * sun.y }').warnings, ['misplaced sun']);
+    assert.deepEqual(scene('light: none; sphere { fill: red * sun.y }').warnings, ['no light']);
+    assert.deepEqual(scene('light: none; sphere { sun: .5; fill: red * sun }').warnings, []);
+});
+
 test('fill and variables read values as @pattern does', () => {
     let list = scene('sphere { fill: .2, .4, .6 }');
     assert.deepEqual(list.warnings, []);

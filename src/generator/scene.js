@@ -118,7 +118,7 @@ function checkAll(node, warn, unread, code, copy) {
         let after = node.rows.findLastIndex(repeating) + 1;
         for (let [i, r] of node.rows.entries()) {
             if (!isVar(node, r.name)) {
-                let m = !/^(fill|shine|text|font|path)$/.test(r.name) && textOf(r.value).match(/\b(normal|light|dist|pos|ray)\b/);
+                let m = !/^(fill|shine|text|font|path)$/.test(r.name) && textOf(r.value).match(/\b(normal|light|dist|pos|ray|sun)\b/);
                 if (m) warn(`misplaced ${m[1]}`);
                 if (after && i >= after && COMMANDS.has(r.name) && /\bplace\b/.test(textOf(r.value))) warn('misplaced place');
                 continue;
@@ -172,7 +172,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
     let build = (dist, warn, fit, drop = fit) => {
         let counter = 0, sites = 0, scaled = '', key = '0.0', cap, fill, gloss, cut, held, open, loose, ball, sym;
-        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', 'vec3(0.0)': 'vec3' };
+        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
         let next = () => `g_${++counter}`;
@@ -693,6 +693,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let full = build(false, warn), bare = build(true, () => {}), fit = build(true, () => {}, true);
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
     let drawn = [full.out, full.result, ambient, sky || '', ...lights.flat()].join('\n');
+    if (!lights.length && /\bsun\b/.test(drawn)) warn('no light');
     let timed = code => /(?<![\w.])t\b/.test(code.join('\n'));
     let usesTime = timed([drawn, fit.out, turn, tilt, depth, zoom, shadow, wide, eye, look]);
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
@@ -709,6 +710,7 @@ export default function drawScene(code, extra, report = () => {}) {
     float dist = 0.0;
     vec2 pos = vec2(0.0);
     vec3 ray = vec3(0.0, 0.0, -1.0);
+    vec3 sun = vec3(0.0, 1.0, 0.0);
     ${HELPERS}${words(emitted)}
     ${SCENE_HELPERS}
     `;
@@ -865,6 +867,7 @@ export default function drawScene(code, extra, report = () => {}) {
         float g_m = min(u_resolution.x, u_resolution.y), g_px = g_m * ${zoom};
         vec2 g_q = (gl_FragCoord.xy - 0.5 * u_resolution.xy) / g_px;
         pos = (gl_FragCoord.xy - 0.5 * u_resolution.xy) / g_m;
+        ${lights.length ? `sun = normalize(${lights[0][0]});` : ''}
         mat3 g_v = mat3(g_x, g_y, g_z);
         float g_d = ${depth}, g_f = g_d > 0.0 ? 1.0 / g_d : 0.0;
         vec2 g_w = 0.5 * u_resolution.xy / g_m;
