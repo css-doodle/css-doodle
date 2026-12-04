@@ -378,6 +378,8 @@ function ruleFlags(prop) {
 
 const RE_PLACE = /^@place(-cell)?$/;
 const RE_TILE_READ = /^@(x|y|xy|k|r)$/;
+const RE_CUT = /^(clip-path|border-shape)$/;
+const RE_TILE_CUT = /^(--|clip-path$|border-shape$|@place(-cell)?$)/;
 
 function usesTile(nodes, read = false) {
     for (let node of nodes) {
@@ -752,7 +754,7 @@ class Rules {
             this.bgSized.add(cell);
         }
 
-        let origin = prop === 'clip-path' && composed.origin;
+        let origin = RE_CUT.test(prop) && composed.origin;
         if (origin && this.onPiece) {
             let [ox, oy] = origin.split(' ').map(parseFloat), at = value.indexOf(' at ') + 1;
             value = value.slice(0, at) + value.slice(at).replace(/(-?[\d.]+)% (-?[\d.]+)%/g,
@@ -927,7 +929,7 @@ class Rules {
                 declare(token, own);
                 this.ruleOrder.push(token);
                 if (RE_PLACE.test(token.property)) this.hasPlace = true;
-                this.hasTile ||= token.value.some(v => usesTile(v));
+                this.hasTile ||= RE_TILE_CUT.test(token.property) && token.value.some(v => usesTile(v));
             } else if (token.type === 'cond') {
                 this.scanTokens(token.styles, own && !!Selector[token.name.slice(1)] && !token.alts.some(a => a.pseudo));
             } else if (token.type === 'pseudo') {

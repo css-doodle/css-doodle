@@ -302,6 +302,20 @@ test('@tile in clip-path brings its own transform-origin', () => {
     tiles.forEach((t, i) => assert.ok(t.endsWith(`transform-origin:${seeds[i]};`), t));
 });
 
+test('@tile covers the doodle with every cell only from clip-path, border-shape, @place or a variable', () => {
+    for (let code of ['clip-path: @tile.grid();', 'border-shape: @tile.grid();', '--v: @tile.grid();', '@place: @tile.grid();']) {
+        assert.match(css(code, '2'), /width:100%;height:100%/, code);
+    }
+    for (let code of ['invalid: @tile.grid();', 'shape-outside: @tile.grid();']) {
+        assert.doesNotMatch(css(code, '2'), /position:absolute|width:100%;height:100%/, code);
+    }
+    // border-shape cuts the piece the way clip-path does, origin and @place shift included
+    for (let place of ['', '@place: @tile.voronoi(points: 6);']) {
+        let clip = cells(`${place} clip-path: @tile.voronoi(points: 6);`, '1x6');
+        assert.equal(cells(`${place} border-shape: @tile.voronoi(points: 6);`, '1x6'), clip.replaceAll('clip-path', 'border-shape'));
+    }
+});
+
 test('@place puts a cell at the center of its @tile piece, rounded or not', () => {
     let place = code => cells(code, '1x6').match(/left:[^;]+;[^;]+;top:[^;]+/g);
     assert.equal(place('@place: @tile.voronoi(points: 6);').length, 6);
