@@ -286,7 +286,10 @@ default), `voronoi`, `delaunay`, `grid`, `hex`, `triangle`, `cube`,
 `@tile.k`, and as `@tile.r` the radius of the largest circle about the
 center that fits in the piece, in percent of the element's shorter
 side. At the top level a rule may read these before the rule that
-makes the piece. `@place: @tile.circle(…)` makes the piece and places
+makes the piece. A rule that makes a piece, in any property, sets
+`@place: center` and `@size: 100%` unless the doodle sets them, so
+every cell covers the doodle until its piece cuts it.
+`@place: @tile.circle(…)` makes the piece and places
 the cell at its center, hiding a cell without one. A piece that `op` or `star` makes from a piece keeps
 its kind; pieces made at the corners take the next kind up, and those
 made along the sides by `e`, `b` and `s` the one after. `d` makes

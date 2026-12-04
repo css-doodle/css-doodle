@@ -295,20 +295,18 @@ test('@tile in clip-path brings its own transform-origin', () => {
     let tiles = sheet.match(/clip-path:polygon\([^;]+;transform-origin:[^;]+;/g);
     assert.equal(tiles.length, 25);
     assert.equal(new Set(tiles).size, 25);
-    // only clip-path gets the origin
+    // a variable gets none
     assert.equal((sheet.match(/transform-origin/g) || []).length, 25);
     // the origin is the cell's @plot.scatter point
     let seeds = cells('--v: @plot.scatter(star);', '5').match(/--v:[^;]+/g).map(v => v.slice(4));
     tiles.forEach((t, i) => assert.ok(t.endsWith(`transform-origin:${seeds[i]};`), t));
 });
 
-test('@tile covers the doodle with every cell only from clip-path, border-shape, @place or a variable', () => {
-    for (let code of ['clip-path: @tile.grid();', 'border-shape: @tile.grid();', '--v: @tile.grid();', '@place: @tile.grid();']) {
+test('@tile covers the doodle with every cell wherever it makes a piece, not where it only reads one', () => {
+    for (let code of ['clip-path: @tile.grid();', 'border-shape: @tile.grid();', '--v: @tile.grid();', '@place: @tile.grid();', 'shape-outside: @tile.grid();']) {
         assert.match(css(code, '2'), /width:100%;height:100%/, code);
     }
-    for (let code of ['invalid: @tile.grid();', 'shape-outside: @tile.grid();']) {
-        assert.doesNotMatch(css(code, '2'), /position:absolute|width:100%;height:100%/, code);
-    }
+    assert.doesNotMatch(css('--v: @tile.xy;', '2'), /position:absolute|width:100%;height:100%/);
     // border-shape cuts the piece the way clip-path does, origin and @place shift included
     for (let place of ['', '@place: @tile.voronoi(points: 6);']) {
         let clip = cells(`${place} clip-path: @tile.voronoi(points: 6);`, '1x6');
