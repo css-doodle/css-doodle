@@ -159,8 +159,13 @@ const RE_LOOP = /@(m|M|rep|repeat)\d*\(|\{(?<=\w\*[^{};]*\{)|\brepeat\s*\(/;
 const RE_LINE_COMMENT = /\/\/[^\n]*/g;
 const RE_SIMPLE_ARG = /^(#[\da-f]+|[a-z_][\w.]*|(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?)$/i;
 
-function paintBodyAt(tokens, i) {
-    let t = tokens[i], j;
+function paintBodyAt(tokens, i, text) {
+    let t = tokens[i], j = i - 1;
+    if (t.isSymbol('(')) {
+        while (tokens[j]?.isSpace()) j--;
+        let close = tokens[j]?.isSymbol(':') ? closing(tokens, i) : -1;
+        return close > 0 && isStatements(text.slice(tokenEnd(t), tokens[close].index)) ? i : -1;
+    }
     if (!t.isSymbol('@') || !tokens[i + 1] || !adjacent(t, tokens[i + 1]) || (j = callEnd(tokens, i + 1)) < 0) return -1;
     let head = textOf(tokens.slice(i + 1, j + 1));
     return RE_PAINT_HEAD.test(head) || /^svg$/i.test(head) ? j + 1 : -1;
@@ -180,14 +185,12 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         if (t.status) quote = t.status === 'open';
         if (quote) continue;
         if (mode === CSS) {
-            if (t.isSymbol('(')) maths.push(mathOpen(tokens, i, defs) || (maths.at(-1) ?? math));
-            else if (t.isSymbol(')')) maths.pop();
-            let open = paintBodyAt(tokens, i);
+            let open = paintBodyAt(tokens, i, text);
             if (open > 0) {
                 let close = closing(tokens, open);
                 if (close < 0) break;
                 let inner = text.slice(tokenEnd(tokens[open]), tokens[close].index);
-                let svg = /^svg$/i.test(tokens[i + 1].value);
+                let svg = t.isSymbol('@') && /^svg$/i.test(tokens[i + 1].value);
                 if (svg || inner.includes('$')) {
                     flush(tokenEnd(tokens[open]));
                     out += svg ? expandFunctions(inner, ctx, true, chain) : expandCalls(inner, defs, ctx, chain, BODY);
@@ -197,6 +200,8 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 i = close;
                 continue;
             }
+            if (t.isSymbol('(')) maths.push(mathOpen(tokens, i, defs) || (maths.at(-1) ?? math));
+            else if (t.isSymbol(')')) maths.pop();
         } else if (mode === BODY) {
             let group = !depth && (t.isSymbol('(') ? solidAt(tokens, head) === t : t.isSymbol(')') && blocks.at(-1) === null);
             if (!group) depth += t.isSymbol('(') - t.isSymbol(')');

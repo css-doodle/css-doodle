@@ -993,6 +993,14 @@ test('in @pattern and @scene a user function argument is one value', () => {
     assert.equal(paintOf(`--k(): 3; --f(x): x; @content: @pattern(fill: 2$k() + $f(2)$f(.5););`), 'fill: 2(3) + 2(.5);');
 });
 
+test('a body stored in a variable calls user functions as @pattern and @scene do', () => {
+    let f = `--f(v): vec3($v.y + v.x);`;
+    assert.deepEqual(ast(`${f} --w: (sphere { fill: $f(n * 2) });`), ast(`--w: (sphere { fill: vec3((n * 2).y + (n * 2).x) });`));
+    assert.deepEqual(ast(`--f(v): { k: v * 2.; result: k + 1.; } --w: (fill: $f(n));`), ast(`--w: (f_1_k: n * 2.; f_1_result: f_1_k + 1.; fill: f_1_result);`));
+    // a value that is not a body stays CSS
+    assert.deepEqual(ast(`${f} width: $f(n * 2);`), ast(`width: vec3(n * 2.y + v.x);`));
+});
+
 test('in @pattern and @scene an expression body is one value next to other terms', () => {
     let h = `--h(x): -.07 + .045 * x;`;
     assert.equal(paintOf(`${h} @content: @pattern(fill: vec3($h(1) - $h(2)););`),
