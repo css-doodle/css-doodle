@@ -260,7 +260,7 @@ commands. Here `points` counts what comes out, not the corners.
 | `points`        | all                                     | at most this many pieces, or points for `delaunay`; a `@plot` variant returns its points as one list, which `@place` reads one point per cell |
 | `seed`          | all                                     | the seed, the doodle's by default                              |
 | `aspect`        | all                                     | the element's width over its height, `2` or `16 / 9`           |
-| `gap`           | all but scatter                         | space between pieces, in percent of the element                |
+| `gap`           | all but scatter                         | space between pieces, in percent of the element, or in the unit `@grid` gives its size in, `3px` for `@grid: 7 / 600px` |
 | `density`       | `slice`, `voronoi`, `delaunay`, scatter | where pieces are smaller, an expression in `x`, `y` and `d`    |
 | `relax`         | `voronoi`, `delaunay`, scatter          | rounds that even out the points, 0 to 50, default 10           |
 | `spread`        | `slice`                                 | how far a cut may tilt, in degrees                             |
