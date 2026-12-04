@@ -199,6 +199,18 @@ test('fill reads pos, where the point is on the picture; a name of its own hides
     assert.match(own.body, /float (g_\d+) = \.5;\nvec3 g_\d+ = \(vec3\(1\.0, 0\.0, 0\.0\) \* \1\);/);
 });
 
+test('sky paints where the rays miss and under the edges, reading ray and the top rows', () => {
+    let { fragment, warnings } = scene('c: red; sky: c * ray.y; sphere { fill: mix(red, white, ray.z) }');
+    assert.deepEqual(warnings, []);
+    assert.match(fragment, /vec3 g_sky\(\) \{\nvec3 p = vec3\(0\.0\);\nvec3 (g_\d+) = vec3\(1\.0, 0\.0, 0\.0\);\nreturn \(\1 \* ray\.y\);\n\}/);
+    assert.match(fragment, /vec3 ray = vec3\(0\.0, 0\.0, -1\.0\);/);
+    assert.match(fragment, /ray = g_r;\s*vec3 g_sk = g_sky\(\);/);
+    assert.equal(fragment.match(/FragColor = vec4\(g_sk, 1\.0\);/g).length, 2);
+    assert.match(fragment, /FragColor = vec4\(mix\(g_sk, g_scene\(g_h\)\.rgb \* g_L, 1\.0 - clamp\(g_near - 0\.1, 0\.0, 1\.0\)\), 1\.0\);/);
+    assert.doesNotMatch(scene('sphere').fragment, /g_sk/);
+    assert.deepEqual(scene('sphere { r: .3 + .1 * ray.y }').warnings, ['misplaced ray']);
+});
+
 test('fill and variables read values as @pattern does', () => {
     let list = scene('sphere { fill: .2, .4, .6 }');
     assert.deepEqual(list.warnings, []);
@@ -436,7 +448,7 @@ test('eye places the camera, which faces look instead of fitting the model', () 
     assert.deepEqual(warnings, []);
     assert.match(fragment, /vec3 g_ez = vec3\(1\.0, 2\.0, 3\.0\) - vec3\(0\.0, \.5, 0\.0\),/);
     assert.match(fragment, /g_o = vec3\(1\.0, 2\.0, 3\.0\) - g_vc \+ g_ev \* vec3\(/);
-    assert.match(fragment, /g_r = g_ev \* g_r;\s*vec3 g_a = /);
+    assert.match(fragment, /g_r = g_ev \* g_r;\s*ray = g_r;\s*vec3 g_a = /);
     // as far from look as a fitted camera is from its model, so perspective is the lens
     assert.match(fragment, /g_z0 = length\(g_ez\);\s*g_k = g_d > 0\.0 \? g_z0 \* g_f : g_z0;/);
     // it faces the origin without look

@@ -399,6 +399,15 @@ a white light, and the scene leaves that fill as it is.
 `fill: mix(#5e6472, #e9d8a6, floor(light * 4) / 4)` paints in four
 steps. With `light: none` it reads 1.
 
+**Sky.** `sky: c` paints where the rays miss the model and under its
+soft edges, so the picture is no longer see-through. It reads `ray`,
+the way the pixel looks, in the axes `normal` and `light` use, `pos`,
+and the rows at the top of the body:
+`sky: mix(#f2c29a, #6c5c98, smoothstep(0, .3, ray.y))` darkens up from
+the horizon, and `dot(ray, normalize(vec3(2, 3.4, -48)))` peaks at a
+light set to `2 3.4 -48`. A fill reads `ray` too, for a glow around
+that light on the shapes.
+
 ## 3. Paint
 
 **Blocks.** A `match` block runs where its test holds. `match { … }`
