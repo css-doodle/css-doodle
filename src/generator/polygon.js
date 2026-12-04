@@ -314,6 +314,19 @@ function bounds(p) {
     return [x0, y0, x1, y1];
 }
 
+function cut(ring, [x0, y0, x1, y1]) {
+    for (let [k, v, s] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]]) {
+        let next = [];
+        ring.forEach((a, i) => {
+            let b = ring[(i + 1) % ring.length], da = (a[k] - v) * s, db = (b[k] - v) * s;
+            if (da >= 0) next.push(a);
+            if (da * db < 0) next.push(mix(a, b, da / (da - db)));
+        });
+        ring = next;
+    }
+    return ring;
+}
+
 function signed(p) {
     let a = 0;
     for (let i = 0; i < p.length; i += 2) a += p[i] * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1];
@@ -326,5 +339,5 @@ function area(p) {
 
 export {
     mix, dist, angle, lists, sum, perimeter, turn, insideTest, toPairs, bridge, overlay, offset, corners,
-    resample, recount, flatten, keepers, thin, wave, scale, bounds, signed, area,
+    resample, recount, flatten, keepers, thin, wave, scale, bounds, cut, signed, area,
 };

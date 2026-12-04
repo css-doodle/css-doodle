@@ -12,7 +12,7 @@ import { memo } from '../lib/cache.js';
 import calc, { defaultContext, evaluate, useRandom, randomOf } from '../core/calc.js';
 import { css } from '../lib/tagged-template.js';
 import {
-    insideTest, corners, wave, bounds, flatten, bridge, overlay, offset, recount, resample, toPairs,
+    insideTest, corners, wave, bounds, cut, flatten, bridge, overlay, offset, recount, resample, toPairs,
 } from './polygon.js';
 import {
     conway, reacher, scatter, voronoi, colors, lattice, penrose, delaunay, border, tiles, shake, bend, inset, shrink, nearest, contains, pack, slice, centre, edges, noiseOf, PHI,
@@ -372,18 +372,21 @@ function createShapePoints(props, lo, hi, raw) {
     function tilePoints() {
         let wide = box[2] - box[0], gap = isEmpty(props.gap) ? props.tile == 'circle' ? 0 : -.3 : evaluate(props.gap, props) || 0;
         if (!percent) gap /= 50;
+        let [x0, y0, x1, y1] = box, tol = wide / 1e3;
         let tile = ([poly, [x, y], kind = 1, extra]) => {
             let rings = Array.isArray(poly[0]) ? poly : [toPairs(poly)], rule = rings.length > 1 ? 'evenodd' : '';
             let at = fmt(x, y), inner = nearest(rings)(x, y);
+            let out = percent && rings.some(ring => ring.some(([u, v]) => u < x0 - tol || v < y0 - tol || u > x1 + tol || v > y1 + tol));
             inner = inner < Infinity ? number(inner) + suffix : '';
             if (radius) {
-                let tol = wide / 1e3, r = radius * wide / 2;
+                let r = radius * wide / 2;
                 let paths = rings.map(ring => corners(ring, null, r));
-                if (paths.some(curved)) return new Point(toPath(paths, undefined, rule), extra, at, kind, inner);
+                if (!out && paths.some(curved)) return new Point(toPath(paths, undefined, rule), extra, at, kind, inner);
                 rings = paths.map(path => flatten(path, tol));
             }
+            if (out) rings = rings.map(ring => cut(ring, box)).filter(ring => ring.length);
             let vs = [];
-            for (let [x, y] of bridge(rings)) {
+            for (let [x, y] of bridge(rings) || []) {
                 let v = fmt(x, y);
                 if (v !== vs.at(-1)) vs.push(v);
             }

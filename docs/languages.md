@@ -290,7 +290,9 @@ makes the piece. `@place: @tile.circle(…)` makes the piece and places
 the cell at its center, hiding a cell without one. A piece that `op` or `star` makes from a piece keeps
 its kind; pieces made at the corners take the next kind up, and those
 made along the sides by `e`, `b` and `s` the one after. `d` makes
-every piece kind 1.
+every piece kind 1. A piece stops at the element's edge, so a
+`border-shape` outline meets the fill; its center, kind and radius stay
+the whole tile's.
 
 `@plot.hex(…)`, `@plot.grid(…)` and `@plot.penrose(…)` give points,
 one per cell like `@plot.scatter(…)`: the centers of that lattice's

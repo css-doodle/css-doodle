@@ -336,6 +336,8 @@ let cell = (count, n = 1) => ({ x: n, y: 1, z: 1, count: n, grid: { x: count, y:
 let xy = p => String(p).split(' ').map(parseFloat);
 let verts = p => String(p).slice(8, -1).split(', ').map(xy);
 let area = vs => Math.abs(vs.reduce((s, [x, y], i) => s + x * vs[(i + 1) % vs.length][1] - vs[(i + 1) % vs.length][0] * y, 0)) / 2;
+// a piece the doodle's edge does not cut
+let whole = t => verts(t).every(([x, y]) => x > 0 && x < 100 && y > 0 && y < 100);
 let exact = shape => /\bgap\b/.test(shape) ? shape : shape + '; gap: 0';
 let distinct = (outlines, tol = .05) => outlines.reduce((kept, s) => {
     let close = (a, b) => a.every(p => b.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < tol));
@@ -560,9 +562,9 @@ test('@tile.hex and @tile.triangle: lattice tiles reaching into the shape, as ma
     // hexagons over the box: equal, pointy-top, symmetric about both axes, no more than the grid count
     let hex = tiles(Function.tile.hex, 'square', 64);
     assert.ok(hex.length > 40 && hex.length <= 64, hex.length);
-    let whole = hex.filter(t => verts(t).length == 6 && verts(t).every(([x, y]) => x > 0 && x < 100 && y > 0 && y < 100));
-    assert.ok(whole.length > 10 && equal(whole.map(t => area(verts(t)))));
-    let [h0] = whole.map(verts);
+    let inner = hex.filter(whole);
+    assert.ok(inner.length > 10 && inner.every(t => verts(t).length == 6) && equal(inner.map(t => area(verts(t)))));
+    let [h0] = inner.map(verts);
     assert.ok(h0.some(([x], i) => near(x, h0[(i + 1) % 6][0])));
     let origins = hex.map(t => xy(t.origin));
     for (let [x, y] of origins) {
@@ -571,8 +573,8 @@ test('@tile.hex and @tile.triangle: lattice tiles reaching into the shape, as ma
     // triangles: equal, the origin is the centroid, every other one points the other way
     let tri = tiles(Function.tile.triangle, 'circle', 100);
     assert.ok(tri.length > 60 && tri.length <= 100, tri.length);
-    let full = tri.filter(t => verts(t).length == 3);
-    assert.ok(full.length > 40 && equal(full.map(t => area(verts(t)))));
+    let full = tri.filter(whole);
+    assert.ok(full.length > 40 && full.every(t => verts(t).length == 3) && equal(full.map(t => area(verts(t)))));
     for (let t of full) {
         let vs = verts(t), [ox, oy] = xy(t.origin);
         assert.ok(near(ox, (vs[0][0] + vs[1][0] + vs[2][0]) / 3) && near(oy, (vs[0][1] + vs[1][1] + vs[2][1]) / 3));
@@ -716,7 +718,7 @@ test('@tile.slice: the shape cut by random lines, a piece per cell', () => {
 });
 
 test('@tile.cube and @tile.penrose: rhombs reaching into the shape, as many as the grid allows', () => {
-    let tiles = (fn, shape, n) => Array.from({ length: n }, (_, i) => fn(cell(n, i + 1), { context: {}, extra: [], seed: 'a' })(exact(shape))).filter(t => String(t) != 'polygon(0 0)');
+    let tiles = (fn, shape, n) => Array.from({ length: n }, (_, i) => fn(cell(n, i + 1), { context: {}, extra: [], seed: 'a' })(exact(shape))).filter(t => t.origin);
     let near = (a, b, e = 3e-3) => Math.abs(a - b) < e;
     let side = ([a, b]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     // cubes: a hexagon in three equal rhombs, top, left, right, with the hexagon centre as a corner
@@ -724,6 +726,7 @@ test('@tile.cube and @tile.penrose: rhombs reaching into the shape, as many as t
     assert.ok(cube.length > 100 && cube.length <= 150 && cube.length % 3 == 0, cube.length);
     assert.ok(covered(cube));
     for (let i = 0; i < cube.length; i += 3) {
+        if (!cube.slice(i, i + 3).every(whole)) continue;
         let [top, left, right] = cube.slice(i, i + 3).map(verts);
         assert.deepEqual(top[0], left[0]);
         assert.ok(near(area(top), area(left), .05) && near(area(top), area(right), .05));
@@ -733,25 +736,40 @@ test('@tile.cube and @tile.penrose: rhombs reaching into the shape, as many as t
     let pen = tiles(Function.tile.penrose, 'square', 100);
     assert.ok(pen.length > 80 && pen.length <= 100, pen.length);
     assert.ok(covered(pen));
-    let s = side(verts(pen[0]));
-    assert.ok(pen.every(t => verts(t).every((v, i, vs) => near(side([v, vs[(i + 1) % 4]]), s))));
-    let kinds = new Set(pen.map(t => (area(verts(t)) / s / s).toFixed(2)));
+    let inner = pen.filter(whole), s = side(verts(inner[0]));
+    assert.ok(inner.length > 40 && inner.every(t => verts(t).every((v, i, vs) => near(side([v, vs[(i + 1) % 4]]), s))));
+    let kinds = new Set(inner.map(t => (area(verts(t)) / s / s).toFixed(2)));
     assert.deepEqual([...kinds].sort(), [Math.sin(Math.PI / 5).toFixed(2), Math.sin(2 * Math.PI / 5).toFixed(2)]);
     // a heart keeps the rhombs reaching into it; `gap` shrinks every rhomb about its centre
     let outline = String(Function.shape()('heart')).slice(8, -1).split(',').map(xy);
     assert.ok(tiles(Function.tile.penrose, 'heart', 100).every(t => [xy(t.origin), ...verts(t)].some(p => inside(outline, p))));
     let gapped = tiles(Function.tile.penrose, 'square; gap: 1', 100);
-    assert.ok(gapped.every((t, i) => area(verts(t)) < area(verts(pen[i])) && t.origin == pen[i].origin));
+    assert.ok(gapped.every((t, i) => t.origin == pen[i].origin && (!whole(pen[i]) || area(verts(t)) < area(verts(pen[i])))));
 });
 
 test('lattice tiles are never none, even where one tile a size up would hold the whole shape', () => {
     let env = { context: {}, extra: [], seed: 'a' };
-    let tiles = (fn, shape, n) => Array.from({ length: n }, (_, i) => fn(cell(n, i + 1), env)(shape)).filter(t => String(t) != 'polygon(0 0)');
+    let tiles = (fn, shape, n) => Array.from({ length: n }, (_, i) => fn(cell(n, i + 1), env)(shape)).filter(t => t.origin);
     for (let n = 1; n <= 8; ++n) {
         assert.ok(tiles(Function.tile.cube, 'points: 0 0, 1 0, 1 1', n).length, n);
         assert.ok(tiles(Function.tile.hex, 'circle; scale: .2; move: .8 .8', n).length, n);
         assert.ok(tiles(Function.tile.penrose, 'heart; scale: .3; move: .5 .5', n).length, n);
     }
+});
+
+test('lattice tiles stop at the doodle\'s edge, so a border-shape outline meets the fill', () => {
+    let env = { context: {}, extra: [], seed: 'a' };
+    let tiles = (fn, shape) => Array.from({ length: 49 }, (_, i) => fn(cell(49, i + 1), env)(exact(shape)));
+    let coords = list => list.flatMap(t => [...String(t).matchAll(/(-?[\d.]+)%/g)].map(m => +m[1]));
+    for (let [fn, shape] of [[Function.tile.grid, 'square; jitter: .3'], [Function.tile.hex, 'square'], [Function.tile.triangle, 'square; edge: .1 * sin(t)'],
+        [Function.tile.penrose, 'square'], [Function.tile.grid, 'square; op: k']]) {
+        let list = tiles(fn, shape);
+        assert.ok(coords(list).every(v => v >= 0 && v <= 100) && covered(list), shape);
+    }
+    // a rounded piece keeps its curves unless the edge cuts it
+    let round = tiles(Function.tile.hex, 'square; round: .2').map(String);
+    assert.ok(coords(round).every(v => v >= 0 && v <= 100));
+    assert.ok(round.some(t => t.startsWith('shape(')) && round.some(t => t.startsWith('polygon(')));
 });
 
 test('@tile.grid with shift: every other row, or column, moved by part of a cell', () => {
@@ -761,15 +779,15 @@ test('@tile.grid with shift: every other row, or column, moved by part of a cell
     let plain = tiles('square');
     assert.equal(plain.length, 64);
     // `.5`: bricks, the top and bottom edges split where the next row's squares meet
-    let brick = tiles('square; shift: .5'), s = Math.sqrt(area(verts(brick[0])));
+    let brick = tiles('square; shift: .5'), s = Math.sqrt(area(verts(brick.find(whole))));
     assert.ok(covered(brick));
-    assert.ok(brick.every(t => verts(t).length == 6 && near(area(verts(t)), s * s, .05)));
+    assert.ok(brick.filter(whole).every(t => verts(t).length == 6 && near(area(verts(t)), s * s, .05)));
     let phase = rows(brick, 1).map(y => brick.filter(t => near(xy(t.origin)[1], y)).map(t => ((xy(t.origin)[0] - 50) / s % 1 + 1) % 1));
     assert.ok(phase.every((xs, j) => xs.every(x => near(Math.abs(x - phase[0][0]) % 1, j % 2 / 2))));
     // `0 .3`: columns, the left and right edges split
     let column = tiles('square; shift: 0 .3');
     assert.ok(covered(column));
-    assert.ok(column.every(t => { let v = verts(t); return v.length == 6 && near(v[1][0], v[2][0]) && near(v[4][0], v[5][0]); }));
+    assert.ok(column.filter(whole).every(t => { let v = verts(t); return v.length == 6 && near(v[1][0], v[2][0]) && near(v[4][0], v[5][0]); }));
     // whole cells change nothing; an edge formula bends the split edges and still covers
     assert.deepEqual(tiles('square; shift: 2').map(String), plain.map(String));
     assert.ok(covered(tiles('square; shift: .5; edge: .15 * sin(t)')));
@@ -813,7 +831,8 @@ test('edge: bends every lattice edge with a formula, and neighbours still fit', 
     for (let fn of [Function.tile.grid, Function.tile.hex, Function.tile.triangle]) {
         // the same curve on every edge: the box is covered once and the tiles stay congruent
         let bent = tiles(fn, 'square; edge: .15 * sin(t)');
-        assert.ok(covered(bent, 2) && bent.every(t => verts(t).length > 12) && shapes(bent) <= 2);
+        let inner = bent.filter(whole);
+        assert.ok(covered(bent, 2) && inner.length > 10 && inner.every(t => verts(t).length > 12) && shapes(inner) <= 2);
         // random() is drawn once per edge, x and y are the edge's midpoint: every edge differs, still covered
         for (let edge of ['.2 * sin(t) * random()', '.1 * x * sin(2t)']) {
             let varied = tiles(fn, `square; edge: ${edge}`);
@@ -821,8 +840,8 @@ test('edge: bends every lattice edge with a formula, and neighbours still fit', 
         }
     }
     // `e` is the edge direction: on a grid 1 is horizontal, so only the vertical edges bend
-    let s = Math.sqrt(area(verts(tiles(Function.tile.grid, 'square; edge: (e - 1) * .1 * sin(t)')[0])));
-    for (let t of tiles(Function.tile.grid, 'square; edge: (e - 1) * .1 * sin(t)')) {
+    let vertical = tiles(Function.tile.grid, 'square; edge: (e - 1) * .1 * sin(t)').filter(whole), s = Math.sqrt(area(verts(vertical[0])));
+    for (let t of vertical) {
         let xs = verts(t).map(v => v[0]), ys = verts(t).map(v => v[1]);
         assert.ok(Math.abs(Math.max(...ys) - Math.min(...ys) - s) < 3e-3 && Math.max(...xs) - Math.min(...xs) > s + 1);
     }
@@ -885,16 +904,17 @@ test('@tile.r: the radius of the largest circle about the tile\'s center that fi
         let [rx, ry] = String(Function.tile.circle(c, env)('heart; aspect: ' + aspect)).slice(8).split(' ');
         assert.equal(Function.tile.r(c)(), aspect == '2' ? ry : rx);
     }
-    // a polygon's: the distance from its center to the nearest side
+    // a polygon's: the distance from its center to the nearest side, on a hexagon the doodle's edge does not cut
+    let w = cell(20, 6);
     for (let [fn, shape] of [[Function.tile.hex, 'square'], [Function.tile.voronoi, 'heart'], [Function.tile.slice, 'circle; gap: 2']]) {
-        let t = fn(c, env)(shape), vs = verts(t), [ox, oy] = xy(t.origin), r = parseFloat(Function.tile.r(c)());
+        let t = fn(w, env)(shape), vs = verts(t), [ox, oy] = xy(t.origin), r = parseFloat(Function.tile.r(w)());
         let sides = vs.map(([ax, ay], i) => {
             let [bx, by] = vs[(i + 1) % vs.length], dx = bx - ax, dy = by - ay;
             let u = Math.max(0, Math.min(1, ((ox - ax) * dx + (oy - ay) * dy) / (dx * dx + dy * dy)));
             return Math.hypot(ox - ax - dx * u, oy - ay - dy * u);
         });
         assert.ok(r > 0 && Math.abs(r - Math.min(...sides)) < 2e-3, r);
-        assert.match(Function.tile.r(c)(), /%$/);
+        assert.match(Function.tile.r(w)(), /%$/);
     }
 });
 
@@ -912,14 +932,14 @@ test('@tile.k: which kind of piece the cell\'s tile is', () => {
     let kinds = (fn, shape, n) => Array.from({ length: n }, (_, i) => {
         let c = cell(n, i + 1), t = fn(c, env)(shape);
         return [t, Function.tile.k(c)()];
-    }).filter(([t]) => String(t) != 'polygon(0 0)');
+    }).filter(([t]) => t.origin);
     let c = cell(10, 2);
     assert.equal(Function.tile.k(c)(), '');
     Function.tile.cube(c, { context: {}, extra: [], seed: 'a' })('square');
     assert.equal(Function.tile.k(c)(), 2);
     // penrose: 1 thin, 2 thick
     let s = 0;
-    for (let [t, k] of kinds(Function.tile.penrose, 'square', 60)) {
+    for (let [t, k] of kinds(Function.tile.penrose, 'square', 60).filter(([t]) => whole(t))) {
         let vs = verts(t), side = Math.hypot(vs[0][0] - vs[1][0], vs[0][1] - vs[1][1]);
         assert.equal(k, area(vs) / side / side < .7 ? 1 : 2);
         s |= 1 << k;
@@ -927,7 +947,7 @@ test('@tile.k: which kind of piece the cell\'s tile is', () => {
     assert.equal(s, 6);
     // cube: 1 top, 2 left, 3 right; triangle: 1 pointing down, 2 up
     assert.deepEqual(kinds(Function.tile.cube, 'square', 30).slice(0, 6).map(([, k]) => k), [1, 2, 3, 1, 2, 3]);
-    for (let [t, k] of kinds(Function.tile.triangle, 'square', 40)) {
+    for (let [t, k] of kinds(Function.tile.triangle, 'square', 40).filter(([t]) => whole(t))) {
         let vs = verts(t), [, oy] = xy(t.origin);
         assert.equal(k, vs.filter(v => v[1] > oy).length == 1 ? 1 : 2);
     }
