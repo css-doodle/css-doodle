@@ -136,8 +136,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         try {
             drawing = generateShaders({ ...parsed, textures, width, height }, compiled.seed);
             await drawing.ready;
-            drawing.draw(0, width, height, textures, [0, 0]);
-            return canvasUrl(drawing.canvas, { scale: 1 });
+            return await drawing.paint(width, height, textures, () => canvasUrl(drawing.canvas, { scale: 1 }));
         } catch (err) {
             host.report([{ message: err.message }]);
         } finally {
@@ -182,13 +181,16 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     const tick = drawing => {
         let present, live = drawing.animated || parsed.drag || drawing.mouse;
         if (content) {
-            let views = elements.map(el => {
-                let view = document.createElement('canvas');
-                el.replaceChildren(view);
-                return view;
-            });
-            let out = live && !drawing.atlas && views[0].getContext('bitmaprenderer');
+            let views, out;
             present = () => {
+                if (!views) {
+                    views = elements.map(el => {
+                        let view = document.createElement('canvas');
+                        el.replaceChildren(view);
+                        return view;
+                    });
+                    out = live && !drawing.atlas && views[0].getContext('bitmaprenderer');
+                }
                 let { canvas, rect: [x, y, w, h] } = drawing;
                 for (let view of views) {
                     if (view.width !== w || view.height !== h) {
@@ -216,13 +218,13 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
 
         let now = host.clockNow();
         const frame = t => {
-            if (!width || !height) return;
-            drawing.draw(now = t, width, height, textures, turned, pointer);
+            if (!width || !height || !drawing.draw(now = t, width, height, textures, turned, pointer)) return;
             if (drawing.slot) return present;
             present();
         };
 
-        frame(now)?.();
+        let painted = !live && drawing.paint(width, height, textures, present).finally(drawing.dispose);
+        if (live) frame(now)?.();
         redraw = () => frame(now)?.();
 
         if (drawing.animated) {
@@ -231,8 +233,6 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                 animation.pause();
             }
             host.animations.push(animation);
-        } else if (!live) {
-            drawing.dispose();
         }
         renders.get(id)?.dispose();
         renders.set(id, drawing);
@@ -246,6 +246,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         if (drawing.mouse && !host.observers.has(id + '-mouse')) {
             follow();
         }
+        return painted;
     }
 
     const queue = () => {
@@ -315,7 +316,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             });
             await drawing.ready;
             if (isStale(token) || (initial && renders.has(id))) return drawing.dispose();
-            tick(drawing);
+            await tick(drawing);
         } catch (err) {
             host.report([{ message: err.message }]);
             renders.set(id, { dispose() {} });

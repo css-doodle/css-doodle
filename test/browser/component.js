@@ -654,6 +654,22 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(size, [120, 200]);
     }));
 
+    test('a big still shader draws in bands, and every band lands', () => chrome.withPage(async page => {
+        await page.evaluate(() => {
+            let P = WebGL2RenderingContext.prototype, draw = P.drawArrays;
+            window.draws = 0;
+            P.drawArrays = function (...a) {
+                window.draws++;
+                return draw.apply(this, a);
+            };
+        });
+        let el = await mount(page, '@grid: 1 / 1100px 1000px; @content: @paint(fill: #0c0);');
+        let { image } = await shot(page, el);
+        for (let y of [0, 31, 32, 33, 250, 500, 750, 999]) assertColor(image, 550, y, '#0c0');
+        // the warm-up and at least two bands
+        assert.ok(await page.evaluate(() => window.draws) > 2);
+    }, { viewport: { width: 1100, height: 1000 } }));
+
     test('animated shaders of more sizes than the browser has contexts share surfaces, and none is lost', () => chrome.withPage(async page => {
         // u_time keeps each one animated, so it holds on to its surface
         await stripes(page);

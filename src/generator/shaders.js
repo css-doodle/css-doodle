@@ -13,6 +13,10 @@ const SCREEN_QUAD_VERTICES = new Float32Array([
 ]);
 
 const MAX_TEXTURE_SIZE = 4096;
+const BAND_PIXELS = 1 << 20;
+const BAND_MS = 400;
+
+let painting = Promise.resolve();
 
 function createProgram(gl, vss, fss, outputs) {
     const program = gl.createProgram();
@@ -41,12 +45,26 @@ function checkProgram(gl, entry) {
     if (entry.error) throw entry.error;
 }
 
-const later = () => new Promise(resolve => setTimeout(resolve, 16));
+const later = (ms = 16) => new Promise(resolve => setTimeout(resolve, ms));
+
+function fence(gl) {
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return sync;
+}
+
+async function finish(surface, sync) {
+    const { gl } = surface;
+    while (!surface.disposed && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
+        await later(4);
+    }
+    gl.deleteSync(sync);
+}
 
 async function settle(surface, entry, warm) {
     const { gl, parallel } = surface;
     gl.flush();
-    while (parallel && !surface.disposed && !gl.getProgramParameter(entry.program, parallel.COMPLETION_STATUS_KHR)) {
+    while (!surface.disposed && (surface.painter || parallel && !gl.getProgramParameter(entry.program, parallel.COMPLETION_STATUS_KHR))) {
         await later();
     }
     if (surface.disposed) return;
@@ -57,12 +75,7 @@ async function settle(surface, entry, warm) {
     if (warm) warm();
     else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.disable(gl.SCISSOR_TEST);
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
-    while (!surface.disposed && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
-        await later();
-    }
-    gl.deleteSync(sync);
+    await finish(surface, fence(gl));
 }
 
 export function shaderError(log) {
@@ -254,7 +267,7 @@ export default function drawShader(shaders, seed, onLost) {
 
     let surface, gl, entries, program, textureList, uniforms, size, records, quads, resolution;
 
-    const drawing = { onLost, draw, dispose, atlas };
+    const drawing = { onLost, draw, paint, dispose, atlas };
 
     function setup(width, height) {
         size = { width, height };
@@ -325,8 +338,8 @@ export default function drawShader(shaders, seed, onLost) {
         gl.disable(gl.RASTERIZER_DISCARD);
     }
 
-    function draw(t, w, h, images, drag, [x = w / 2, y = h / 2] = []) {
-        if (!surface) return;
+    function draw(t, w, h, images, drag, [x = w / 2, y = h / 2] = [], band) {
+        if (!surface || surface.painter && surface.painter !== drawing) return false;
         const width = raster(w);
         const height = raster(h);
         if (surface.disposed || width !== size.width || height !== size.height) {
@@ -335,15 +348,19 @@ export default function drawShader(shaders, seed, onLost) {
         }
         if (!uniforms) bind();
 
-        const { canvas } = surface, { slot } = drawing;
+        const { canvas } = surface, { slot } = drawing, [from, rows] = band || [0, height];
         if (slot) {
             gl.viewport(slot.x, slot.y, width, height);
-            gl.scissor(slot.x, slot.y, width, height);
-            gl.enable(gl.SCISSOR_TEST);
         } else if (canvas.width !== width || canvas.height !== height) {
             canvas.width = width;
             canvas.height = height;
             gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        }
+        if (slot || band) {
+            gl.scissor(slot?.x || 0, (slot?.y || 0) + from, width, rows);
+            gl.enable(gl.SCISSOR_TEST);
+        } else {
+            gl.disable(gl.SCISSOR_TEST);
         }
         drawing.rect = slot ? [slot.x, canvas.height - slot.y - height, width, height] : [0, 0, width, height];
         gl.useProgram(program);
@@ -368,7 +385,7 @@ export default function drawShader(shaders, seed, onLost) {
         if (uniforms.vary) gl.uniform1fv(uniforms.vary, shaders.values);
         if (!marks) {
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-            return;
+            return true;
         }
         capture(points);
         gl.useProgram(entries[1].program);
@@ -376,6 +393,36 @@ export default function drawShader(shaders, seed, onLost) {
         gl.bindVertexArray(quads);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, points);
         gl.bindVertexArray(null);
+        return true;
+    }
+
+    function paint(w, h, images, read) {
+        const turn = painting.then(async () => {
+            const own = surface, rows = raster(h);
+            if (!own || !rows || !raster(w)) return;
+            let step = marks || rows * raster(w) < BAND_PIXELS ? rows : 32, last;
+            own.painter = drawing;
+            try {
+                for (let from = 0, band; from < rows; from += band) {
+                    band = Math.min(step, rows - from);
+                    draw(0, w, h, images, [0, 0], undefined, band < rows && [from, band]);
+                    if (band === rows) break;
+                    const sync = fence(gl);
+                    if (last) {
+                        await finish(own, last.sync);
+                        if (surface !== own || own.disposed) return gl.deleteSync(sync);
+                        step = Math.max(8, Math.round(last.band * BAND_MS / Math.max(performance.now() - last.time, 1)));
+                    }
+                    last = { sync, band, time: performance.now() };
+                }
+                if (last) await finish(own, last.sync);
+                if (surface === own && !own.disposed) return read();
+            } finally {
+                own.painter = null;
+            }
+        });
+        painting = turn.catch(() => {});
+        return turn;
     }
 
     function dispose() {
