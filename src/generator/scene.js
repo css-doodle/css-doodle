@@ -171,8 +171,21 @@ export default function drawScene(code, extra, report = () => {}) {
 
     let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny;
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
+    let table = [], spots = new Map();
+    let seeded = (site, lanes) => {
+        let id = site + ':' + lanes.map(l => l.i ? 'x' + l.N : l.n), base = spots.get(id);
+        if (base == null) {
+            let keys = [0];
+            for (let l of lanes) keys = keys.flatMap(k => l.i ? Array.from({ length: l.N }, (_, j) => k * 31 + j + 1) : k * 31 + l.n);
+            if (table.length + keys.length > 4096) return;
+            spots.set(id, base = table.length);
+            table.push(...keys.map(k => [k, site]));
+        }
+        let index = lanes.reduce((s, l) => !l.i ? s : s ? `(${s}) * ${l.N} + ${l.i}` : l.i, '');
+        return `g_r[${index ? `${base} + ${index}` : base}]`;
+    };
     let build = (dist, warn, fit, drop = fit) => {
-        let counter = 0, sites = 0, scaled = '', key = '0.0', cap, fill, gloss, cut, held, open, loose, ball, sym;
+        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, cut, held, open, loose, ball, sym;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
@@ -180,7 +193,10 @@ export default function drawScene(code, extra, report = () => {}) {
         let compile = (value, p) => parse(value.replace(/\bcalc\(/g, '('), {
             types, warn, unknown,
             names: { __proto__: names, p },
-            rand: () => glsl`rand(vec2(${key}, ${float(++sites)}) * vec2(0.7548, 0.5698))`,
+            rand: () => {
+                let site = ++sites;
+                return lanes && seeded(site, lanes) || glsl`rand(vec2(${key}, ${float(site)}) * vec2(0.7548, 0.5698))`;
+            },
         });
         let numbers = (tokens, p, angle, whole) => {
             let text = textOf(tokens), parts = partsOf(angle ? degrees(text) : text);
@@ -242,8 +258,9 @@ export default function drawScene(code, extra, report = () => {}) {
         };
         let skip = (mark, g, near, bound, d) => (out = out.slice(0, mark) + `${T} ${g} = ${dist ? near : none};\nif (${dist ? g : near} < ${bound}) {\n${out.slice(mark)}${g} = ${d};\n}\n`, g);
         let each = (node, inner, q, r, cv, k) => {
-            let outer = names, outerKey = key, skipped = row(node, 'skip');
+            let outer = names, outerKey = key, outerLanes = lanes, skipped = row(node, 'skip');
             key = k;
+            lanes = null;
             types[cv] = 'vec3';
             names = { __proto__: names, place: cv };
             scope(node, q, true);
@@ -253,6 +270,7 @@ export default function drawScene(code, extra, report = () => {}) {
             out += join(r, c, '0.0') + (test ? '}\n' : '');
             names = outer;
             key = outerKey;
+            lanes = outerLanes;
         };
 
         function generate(node, p, joint = '0.0') {
@@ -266,10 +284,11 @@ export default function drawScene(code, extra, report = () => {}) {
                 return r;
             }
             let [X, Y] = node.count, r = next();
-            let outerKey = key, start = sites, end = start, balls = [], k, all = 7;
-            let copy = (node, n, nx, ny) => {
+            let outerKey = key, outerLanes = lanes, start = sites, end = start, balls = [], k, all = 7;
+            let copy = (node, n, nx, ny, lane) => {
                 names = { __proto__: inside, n, N: float(X * Y), nx, ny };
                 key = glsl`(${outerKey} * 31.0 + ${n})`;
+                lanes = outerLanes && [...outerLanes, lane];
                 sites = start;
                 scope(node, p);
                 let own = row(node, 'smooth');
@@ -283,11 +302,11 @@ export default function drawScene(code, extra, report = () => {}) {
             };
             declare(r);
             if (node.copies) {
-                node.copies.slice(0, X * Y).forEach((c, i) => copy(c, float(i + 1), float(i % X + 1), float((i / X | 0) + 1)));
+                node.copies.slice(0, X * Y).forEach((c, i) => copy(c, float(i + 1), float(i % X + 1), float((i / X | 0) + 1), { n: i + 1 }));
             } else {
                 let [i, n, nx, ny] = [next(), next(), next(), next()], head = out;
                 out = '';
-                let same = copy(node, n, nx, ny) === '0.0' && !new RegExp(`\\b(${n}|${nx}|${ny})\\b`).test(out);
+                let same = copy(node, n, nx, ny, { i, N: X * Y }) === '0.0' && !new RegExp(`\\b(${i}|${n}|${nx}|${ny})\\b`).test(out);
                 out = head + glsl`
                     for (int ${i} = 0; ${i} < ${same ? 1 : X * Y}; ${i}++) {
                         float ${n} = float(${i} + 1), ${nx} = float(${i} % ${X} + 1), ${ny} = float(${i} / ${X} + 1);
@@ -295,6 +314,7 @@ export default function drawScene(code, extra, report = () => {}) {
             }
             names = outer;
             key = outerKey;
+            lanes = outerLanes;
             sites = end;
             ball = enclose(balls, k, X * Y);
             return r;
@@ -648,10 +668,12 @@ export default function drawScene(code, extra, report = () => {}) {
 
         let result = generate(root, 'p');
         if (dist) return { out, result, loose, open, ball };
-        let used = out, size = arrays.size;
+        let used = out, size = arrays.size, rows = table.length;
         for (let def of tree.unused) generate(def, 'p');
         out = used;
         arrays = new Map([...arrays].slice(0, size));
+        table.length = rows;
+        spots = new Map([...spots].filter(([, base]) => base < rows));
         if (!self && !shiny) out = out.replaceAll(SHADE, '');
 
         let off = v => /^\s*none\s*$/.test(textOf(v || []));
@@ -696,6 +718,7 @@ export default function drawScene(code, extra, report = () => {}) {
     };
     let full = build(false, warn), bare = build(true, () => {}), fit = build(true, () => {}, true);
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
+    if (table.length) arrays.set('float[](g_seeded)', 'g_r');
     let drawn = [full.out, full.result, ambient, sky, finish, ...lights.flat()].join('\n');
     if (!lights.length && /\bsun\b/.test(drawn)) warn('no light');
     let timed = code => /(?<![\w.])t\b/.test(code.join('\n'));
@@ -979,5 +1002,5 @@ export default function drawScene(code, extra, report = () => {}) {
         FragColor = ${sky ? `vec4(${fin(`mix(sky, ${hit}, ${cover})`)}, 1.0)` : `vec4(${fin(hit)}, ${cover})`};
     }
   `;
-    return { vertex, fragment, textures: [], drag: drags && [full.base * Math.PI / 180, drag.includes('tilt')] };
+    return { vertex, fragment, textures: [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('tilt')] };
 }

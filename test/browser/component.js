@@ -1,7 +1,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { launch, mount, settle, decode, colorAt, hex, near, painted, within, frames } from './chrome.js';
+import { launch, mount, settle, decode, colorAt, hex, near, painted, within, frames, difference } from './chrome.js';
 
 let chrome;
 before(async () => chrome = await launch());
@@ -652,6 +652,15 @@ describe('component', { concurrency: 4 }, () => {
             return [width, height];
         });
         assert.deepEqual(size, [120, 200]);
+    }));
+
+    test('random() in a scene\'s copies draws from the seed: the same seed, the same picture', () => chrome.withPage(async page => {
+        let code = '@grid: 1 / 160px; background: @scene(sphere*6 { r: .1; move: (random() - .5) (random() - .5) 0; fill: #09f });';
+        let draw = async seed => (await shot(page, await mount(page, code, { seed }))).image;
+        let [a, b, c] = [await draw(1), await draw(1), await draw(2)];
+        assert.ok(painted(a) > 500);
+        assert.equal(difference(a, b), 0);
+        assert.ok(difference(a, c) > .01);
     }));
 
     test('a big still shader draws in bands, and every band lands', () => chrome.withPage(async page => {

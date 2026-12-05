@@ -53,6 +53,16 @@ function fence(gl) {
     return sync;
 }
 
+// The GLSL rand(vec2(x, y) * vec2(0.7548, 0.5698)), with the multiply-adds fused as the GPU does
+function rand(x, y, seed) {
+    const f = Math.fround, fma = (a, b, c) => f(a * b + c), fract = v => f(v - Math.floor(v)), k = f(33.33), s = f(f(seed) * 71);
+    const p = fma(x, f(0.7548), s), q = fma(y, f(0.5698), s);
+    let a = fract(f(p * f(0.1031))), b = fract(f(q * f(0.1030))), c = fract(f(p * f(0.0973)));
+    const d = fma(c, f(a + k), fma(b, f(c + k), f(a * f(b + k))));
+    a = f(a + d), b = f(b + d), c = f(c + d);
+    return fract(f(f(a + b) * c));
+}
+
 async function finish(surface, sync) {
     const { gl } = surface;
     while (!surface.disposed && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
@@ -257,12 +267,13 @@ export default function drawShader(shaders, seed, onLost) {
     const dpr = devicePixelRatio;
     const { textures, points, transfer, marks } = shaders;
     const kind = transfer ? 't' : points ? 'p' : '';
-    const vertex = shaders.vertex?.trim() || DEFAULT_VERTEX_SHADER;
-    const fragment = generateFragment(shaders.fragment, textures);
+    const seeds = [hash(seed) / 1e16, hash(seed, 1) / 1e16];
+    const fill = code => code.replace('g_seeded', () => shaders.seeded.map(([x, y]) => String(rand(x, y, seeds[0]) || '0.0')).join(', '));
+    const vertex = fill(shaders.vertex?.trim() || DEFAULT_VERTEX_SHADER);
+    const fragment = generateFragment(fill(shaders.fragment), textures);
     const stride = marks && marks.record.length * 16;
     const uploaded = textures.map(t => t.value);
     const raster = size => Math.min(size * dpr, MAX_TEXTURE_SIZE) | 0;
-    const seeds = [hash(seed) / 1e16, hash(seed, 1) / 1e16];
     const atlas = transfer && raster(shaders.width) * raster(shaders.height) <= 3e6;
 
     let surface, gl, entries, program, textureList, uniforms, size, records, quads, resolution;

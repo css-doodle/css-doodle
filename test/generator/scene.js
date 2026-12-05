@@ -10,10 +10,10 @@ const extra = {
 // the compiled scene function and the warnings it produced
 function scene(code) {
     let warnings = [];
-    let { fragment, vertex } = draw(code, extra, message => warnings.push(message));
+    let { fragment, vertex, seeded } = draw(code, extra, message => warnings.push(message));
     let body = fragment.slice(fragment.indexOf('vec4 g_scene'), fragment.indexOf('void main'));
     let dist = fragment.slice(fragment.indexOf('float g_dist'), fragment.indexOf('vec4 g_scene'));
-    return { body, dist, fragment, vertex, warnings };
+    return { body, dist, fragment, vertex, seeded, warnings };
 }
 
 test('a quoted ( or ) inside a body in parentheses does not end it', () => {
@@ -254,10 +254,10 @@ test('fill and variables read values as @pattern does', () => {
 test('a value function\'s own names stay out of the warnings', () => {
     assert.deepEqual(scene('sphere { f_1_k: 1; f_1_result: .3; r: f_1_result }').warnings, []);
     assert.deepEqual(scene('sphere { g_1_result: .3; fill: g_1_result }').warnings, ['invalid fill']);
-    let { body, warnings } = scene('sphere { f_1_k: .2 .3; f_1_result: rand(); r: .1; move: rand() 0 0 }');
+    let { body, seeded, warnings } = scene('sphere { f_1_k: .2 .3; f_1_result: rand(); r: .1; move: rand() 0 0 }');
     assert.deepEqual(warnings, []);
-    assert.equal(body.match(/rand\(/g).length, 1);
-    assert.match(body, /rand\(vec2\(0\.0, 1\.0\)/);
+    assert.deepEqual(body.match(/g_r\[\d+\]/g), ['g_r[0]']);
+    assert.deepEqual(seeded, [[0, 1]]);
 });
 
 test('p is the point and cannot be assigned', () => {
@@ -413,16 +413,27 @@ test('mirror evaluates every reflection', () => {
 });
 
 test('a copy block of bodies writes each copy out and draws what the loop draws', () => {
-    let rands = code => scene(code).body.match(/rand\(vec2\([^)]*\)[^,]*, [\d.]+\)/g);
-    assert.deepEqual(rands('sphere*2 { r: random() }'), ['rand(vec2((0.0 * 31.0 + g_5), 1.0)']);
-    assert.deepEqual(rands('sphere*2 { { r: random() } { r: random() } }'), [
-        'rand(vec2((0.0 * 31.0 + 1.0), 1.0)',
-        'rand(vec2((0.0 * 31.0 + 2.0), 1.0)',
-    ]);
+    let rands = code => {
+        let { body, seeded } = scene(code);
+        return [body.match(/g_r\[[^\]]*\]/g), seeded];
+    };
+    assert.deepEqual(rands('sphere*2 { r: random() }'), [['g_r[0 + g_4]'], [[1, 1], [2, 1]]]);
+    assert.deepEqual(rands('sphere*2 { { r: random() } { r: random() } }'), [['g_r[0]', 'g_r[1]'], [[1, 1], [2, 1]]]);
     let { body, warnings } = scene('sphere*2 { { r: .1; colr: red } { r: .2; colr: red } }');
     assert.doesNotMatch(body, /for \(/);
     assert.match(body, /length\(p\) - \.1[^]*length\(p\) - \.2/);
     assert.deepEqual(warnings, ['unused colr']);
+});
+
+test('random() in copies reads a table the seed fills, by copy number and call', () => {
+    let nested = scene('union*2 { sphere*3 { r: random() } }');
+    let [outer, inner] = [2, 3].map(n => nested.body.match(new RegExp(`for \\(int (g_\\d+) = 0; \\1 < ${n};`))[1]);
+    assert.ok(nested.body.includes(`g_r[0 + (${outer}) * 3 + ${inner}]`));
+    assert.deepEqual(nested.seeded, [[32, 1], [33, 1], [34, 1], [63, 1], [64, 1], [65, 1]]);
+    assert.match(nested.vertex, /const float g_r\[\] = float\[\]\(g_seeded\);/);
+    // keys that are not copy numbers, and tables too big, hash in the shader
+    assert.deepEqual(scene('sphere { repeat: 1; r: random() }').seeded, []);
+    assert.match(scene('sphere*70x70 { r: random() }').body, /rand\(vec2\(\(0\.0 \* 31\.0 \+ g_\d+\), 1\.0\)/);
 });
 
 test('outside copies the scene is one copy', () => {
@@ -581,7 +592,7 @@ test('shine adds the lights\' highlight on top of the lit fill, shapes taking th
     assert.deepEqual(scene('sphere { shine: 1 - normal.z }').warnings, []);
     // the distance pass reads a random shine too, so the size reads the same random number in both
     let random = scene('sphere { shine: random(); r: .1 + .1 * random() }');
-    let site = code => code.match(/length\(p\) - \(\.1 \+ \(\.1 \* rand\(([^)]*\)[^)]*)\)/)[1];
+    let site = code => code.match(/length\(p\) - \(\.1 \+ \(\.1 \* (g_r\[\d+\])/)[1];
     assert.equal(site(random.dist), site(random.body));
 });
 
@@ -641,7 +652,7 @@ test('the fit reads a scaled shape at its full size', () => {
 test('the fit reads an sdf at full strength, except inside an intersect', () => {
     let fit = code => scene(code).vertex.match(/float g_fit[^]*?return/)[0];
     let union = fit('sdf { d: (length(p) - .2 - .1 * random()) * .5 } box { size: .2 }');
-    assert.equal(union.match(/rand\(vec2\(0\.0, 1\.0\)/g).length, 2);
+    assert.equal(union.match(/g_r\[0\]/g).length, 2);
     assert.match(union, /= g_\d+ > 0\.1 \? g_\d+ \/ g_\d+ : g_\d+;/);
     assert.doesNotMatch(fit('intersect { box { size: .2 } sdf { d: p.y * .7 } }'), /\? /);
     assert.doesNotMatch(scene('sdf { d: (length(p) - .2) * .5 }').dist, /\? /);
@@ -673,8 +684,8 @@ test('a part\'s variables read p after its own commands, which read them before'
     assert.match(scene('union { k: p.x; move: .4 0 0; sphere { r: .2 + k } }').body, /vec3 (g_\d+) = p - vec3\(\.4[^;]*;\nfloat (g_\d+) = \1\.x;\n[^]*length\(\1\) - \(\.2 \+ \2\)/);
     // read again, random() takes the same values
     let { body: random } = scene('sdf { q: p + random(); d: length(q) - .2; move: .1 0 0 } sphere { r: random() }');
-    assert.equal(random.match(/rand\(vec2\(0\.0, 1\.0\)/g).length, 2);
-    assert.match(random, /rand\(vec2\(0\.0, 2\.0\)/);
+    assert.equal(random.match(/g_r\[0\]/g).length, 2);
+    assert.match(random, /g_r\[1\]/);
 });
 
 test('the fit reads a twisted shape turned all the way round y, since far probes would turn by any angle', () => {
@@ -689,7 +700,7 @@ test('a twisted shape\'s distance shrinks with how far the twist stretches space
     let { dist, body } = scene('box { size: .06 1 .5; twist: 720 }');
     assert.match(dist, /g_\d+ \/= length\(vec2\(1\.0, radians\(720\.0\) \* length\(p\.xz\)\)\);/);
     assert.match(body, /g_\d+\.w \/= length\(vec2\(1\.0, radians\(720\.0\) \* length\(p\.xz\)\)\);/);
-    let angles = scene('box { twist: (70 * random() - 35) }').dist.match(/rand\([^;]*?\)\)/g);
+    let angles = scene('box { twist: (70 * random() - 35) }').dist.match(/g_r\[\d+\]/g);
     assert.equal(new Set(angles).size, 1);
 });
 
@@ -865,9 +876,9 @@ test('a copy block adds to the rows and shapes around it', () => {
 test('r is read only where a shape takes it', () => {
     let { body, warnings } = scene('box { r: random() } sphere { r: random() } ellipsoid { r: random() .2 .1 }');
     assert.deepEqual(warnings, ['unused r']);
-    assert.match(body, /length\(p\) - rand\(vec2\(0\.0, 1\.0\)/);
-    assert.match(body, /g_ellipsoid\(p, vec3\(rand\(vec2\(0\.0, 2\.0\)[^;]*, \.2, \.1\)\)/);
-    assert.equal(body.match(/rand\(/g).length, 2);
+    assert.match(body, /length\(p\) - g_r\[0\]/);
+    assert.match(body, /g_ellipsoid\(p, vec3\(g_r\[1\], \.2, \.1\)\)/);
+    assert.equal(body.match(/g_r\[/g).length, 2);
 });
 
 test('the last definition of a name wins', () => {
