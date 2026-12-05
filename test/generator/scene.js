@@ -358,11 +358,12 @@ test('place puts a copy at each point on the ground, found through bins', () => 
         assert.match(fragment, new RegExp(`vec2\\[${points.split(',').length}\\]\\(`), points);
     }
     // skip wraps each point's shapes, and random() differs from point to point
-    let { dist: kept, vertex } = scene('sphere { r: .1 + .1 * random(); skip: random() > .5; place: 0 0, 1 0, 0 1 }');
-    assert.match(kept, /if \(!\(\(rand\(vec2\(\(0\.0 \+ float\(g_\d+\) \* 7\.31\)/);
+    let { dist: kept, vertex, seeded } = scene('sphere { r: .1 + .1 * random(); skip: random() > .5; place: 0 0, 1 0, 0 1 }');
+    assert.match(kept, /for \(int (g_\d+) = g_\d+; \1 < g_\d+; \1\+\+\) \{[\s\S]*if \(!\(\(g_r\[0 \+ \1\] > \.5\)\)\)/);
+    assert.deepEqual(seeded.map(([k, site]) => [+k.toFixed(4), site]), [[0, 1], [7.31, 1], [14.62, 1], [0, 2], [7.31, 2], [14.62, 2]]);
     // the view is fit to every point's own copy, not one random() for all
     let fit = vertex.slice(vertex.indexOf('float g_fit'), vertex.indexOf('float g_reach'));
-    assert.match(fit, /for \(int (g_\d+) = 0; \1 < 3; \1\+\+\) \{[\s\S]*if \(!\(\(rand\(vec2\(\(0\.0 \+ float\(\1\) \* 7\.31\)/);
+    assert.match(fit, /for \(int (g_\d+) = 0; \1 < 3; \1\+\+\) \{[\s\S]*if \(!\(\(g_r\[0 \+ \1\] > \.5\)\)\)/);
     // the distance never passes the points it did not look at: the 3x3 bins around, the corner table, the world box
     assert.match(kept, /if \((g_\d+) == 4 && (g_\d+) <= (g_\d+)\.x\) break;[\s\S]*\2 = min\(\2, \3\.y\);/);
     assert.match(kept, /length\(max\(max\(g_wlo - p, p - g_whi\), 0\.0\)\)/);

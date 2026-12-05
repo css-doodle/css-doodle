@@ -71,6 +71,8 @@ const SCENE_HELPERS = glsl`
 
 const LIGHT = glsl`vec3(0.6, 0.8, 0.5)`, SHADE = ' * g_L';
 
+const POINT_STEP = Math.fround(Math.fround(7.31) * Math.fround(0.7548)) / Math.fround(0.7548);
+
 const shadows = narrow => glsl`
     float g_shadow(vec3 p, vec3 l, float far, float e) {
         float s = 1.0, t = e;
@@ -173,10 +175,10 @@ export default function drawScene(code, extra, report = () => {}) {
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
     let table = [], spots = new Map();
     let seeded = (site, lanes) => {
-        let id = site + ':' + lanes.map(l => l.i ? 'x' + l.N : l.n), base = spots.get(id);
+        let id = site + ':' + lanes.map(l => l.id), base = spots.get(id);
         if (base == null) {
             let keys = [0];
-            for (let l of lanes) keys = keys.flatMap(k => l.i ? Array.from({ length: l.N }, (_, j) => k * 31 + j + 1) : k * 31 + l.n);
+            for (let l of lanes) keys = keys.flatMap(k => Array.from({ length: l.N }, (_, j) => l.key(k, j)));
             if (table.length + keys.length > 4096) return;
             spots.set(id, base = table.length);
             table.push(...keys.map(k => [k, site]));
@@ -257,10 +259,10 @@ export default function drawScene(code, extra, report = () => {}) {
             return r;
         };
         let skip = (mark, g, near, bound, d) => (out = out.slice(0, mark) + `${T} ${g} = ${dist ? near : none};\nif (${dist ? g : near} < ${bound}) {\n${out.slice(mark)}${g} = ${d};\n}\n`, g);
-        let each = (node, inner, q, r, cv, k) => {
+        let each = (node, inner, q, r, cv, k, lane) => {
             let outer = names, outerKey = key, outerLanes = lanes, skipped = row(node, 'skip');
             key = k;
-            lanes = null;
+            lanes = lane && lanes && [...lanes, lane];
             types[cv] = 'vec3';
             names = { __proto__: names, place: cv };
             scope(node, q, true);
@@ -302,11 +304,11 @@ export default function drawScene(code, extra, report = () => {}) {
             };
             declare(r);
             if (node.copies) {
-                node.copies.slice(0, X * Y).forEach((c, i) => copy(c, float(i + 1), float(i % X + 1), float((i / X | 0) + 1), { n: i + 1 }));
+                node.copies.slice(0, X * Y).forEach((c, i) => copy(c, float(i + 1), float(i % X + 1), float((i / X | 0) + 1), { N: 1, id: i + 1, key: k => Math.fround(k * 31 + i + 1) }));
             } else {
                 let [i, n, nx, ny] = [next(), next(), next(), next()], head = out;
                 out = '';
-                let same = copy(node, n, nx, ny, { i, N: X * Y }) === '0.0' && !new RegExp(`\\b(${i}|${n}|${nx}|${ny})\\b`).test(out);
+                let same = copy(node, n, nx, ny, { i, N: X * Y, id: 'x' + X * Y, key: (k, j) => Math.fround(k * 31 + j + 1) }) === '0.0' && !new RegExp(`\\b(${i}|${n}|${nx}|${ny})\\b`).test(out);
                 out = head + glsl`
                     for (int ${i} = 0; ${i} < ${same ? 1 : X * Y}; ${i}++) {
                         float ${n} = float(${i} + 1), ${nx} = float(${i} % ${X} + 1), ${ny} = float(${i} / ${X} + 1);
@@ -413,7 +415,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 let pa = constant(`vec2[${N}](${sorted.map(i => `vec2(${f(P[i][0])}, ${f(P[i][1])})`).join(', ')})`);
                 let head = out;
                 out = `vec3 ${cv} = vec3(${pa}[${i}].x, 0.0, ${pa}[${i}].y);\nvec3 ${q} = ${p} - ${cv};\n`;
-                each(node, inner, q, r, cv, glsl`(${key} + float(${i}) * 7.31)`);
+                each(node, inner, q, r, cv, glsl`(${key} + float(${i}) * 7.31)`, { i, N, id: 'p' + N, key: (k, j) => k + j * POINT_STEP });
                 let open = `for (int ${i} = 0; ${i} < ${N}; ${i}++) {\n`, close = '}\n', at = ball[0] || ball[2] ? `(${p}.xz - vec2(${f(ball[0])}, ${f(ball[2])}))` : `${p}.xz`;
                 if (!drop && isFinite(ball[0] + ball[2])) {
                     let starts = [0];
