@@ -846,7 +846,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ${drags ? glsl`float g_dhi[8];\nfor (int k = 0; k < 8; k++) g_dhi[k] = -1e9;` : ''}
         ${ranged ? glsl`g_whi = vec3(1e9);\ng_wlo = -g_whi;` : ''}
         ${world == 'g_b' ? 'vec3 g_bhi = g_wlo, g_blo = g_whi;' : ''}
-        for (int i = 0; i <= ${usesTime ? 32 : 0}; i++) {
+        for (int i = 0; i <= ${timed([fit.out, walk.out, turn, tilt]) ? 32 : 0}; i++) {
             if (i > 0) t = float(i - 1) * PI / 16.0;
             ${drags ? view('0.0', '0.0') : view(turn, tilt)}
             g_reach6(mat3(g_x, g_y, g_z), g_vhi, g_vlo);

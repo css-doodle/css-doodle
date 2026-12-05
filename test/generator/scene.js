@@ -719,6 +719,7 @@ test('a march that lands more than a pixel inside a surface goes back half its l
 test('a moving model fits over its first 2π seconds and where it is now', () => {
     assert.match(scene('sphere { r: .2; move: sin(t) 0 0 }').vertex, /i <= 32; i\+\+\) \{\n\s*if \(i > 0\) t = float\(i - 1\) \* PI \/ 16\.0;/);
     assert.match(scene('sphere { r: .2 }').vertex, /i <= 0; i\+\+/);
+    assert.match(scene('sky: white * sin(t); sphere { r: .2; fill: hsl(t, .5, .5) }').vertex, /i <= 0; i\+\+/);
 });
 
 test('copies that read none of n, nx and ny and do not blend are drawn once', () => {
