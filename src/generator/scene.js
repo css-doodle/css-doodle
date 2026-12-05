@@ -64,7 +64,8 @@ const SCENE_HELPERS = glsl`
     }
     float g_capsule(vec3 p, vec3 a, vec3 b, vec2 r) {
         vec3 pa = p - a, ba = b - a;
-        float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+        float l = dot(ba, ba), h = dot(pa, ba) / l, k = r.y - r.x;
+        h = clamp(h + length(pa - ba * h) * k / sqrt(l * max(l - k * k, 1e-9)), 0.0, 1.0);
         return length(pa - ba * h) - mix(r.x, r.y, h);
     }
 `;
