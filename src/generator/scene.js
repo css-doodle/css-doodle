@@ -678,9 +678,10 @@ export default function drawScene(code, extra, report = () => {}) {
 
         let result = generate(root, 'p');
         if (dist) return { out, result, loose, open, ball };
-        let used = out, size = arrays.size, rows = table.length;
+        let used = out, size = arrays.size, rows = table.length, shade = [self, shiny];
         for (let def of tree.unused) generate(def, 'p');
         out = used;
+        [self, shiny] = shade;
         arrays = new Map([...arrays].slice(0, size));
         table.length = rows;
         spots = new Map([...spots].filter(([, base]) => base < rows));
@@ -714,10 +715,11 @@ export default function drawScene(code, extra, report = () => {}) {
             ambient = glsl`mix(${v[1] ? `vec3(${v[1]})` : glsl`${sky} * 0.2`}, ${sky}, 0.5 + 0.5 * n.y)`;
         }
         let top = (v, head) => {
-            let kept = [out, names];
+            let kept = [out, names, sites];
             out = '';
             sites = scoped.get(root).sites;
             scope(root, 'p');
+            sites = kept[2];
             let c = color(textOf(v), 'p'), f = c && `${head} {\nvec3 p = vec3(0.0);\n${out}return ${c};\n}`;
             [out, names] = kept;
             return f;
@@ -767,6 +769,8 @@ export default function drawScene(code, extra, report = () => {}) {
     precision highp float;
     precision highp int;
     #define fwidth(x) (0.0 * (x))
+    #define dFdx(x) (0.0 * (x))
+    #define dFdy(x) (0.0 * (x))
     in vec4 position;
     uniform float u_time;
     uniform vec2 u_seed;
@@ -774,7 +778,7 @@ export default function drawScene(code, extra, report = () => {}) {
     ${drags ? 'flat out vec3 g_rhi, g_rlo;' : ''}
     ${ranged ? 'flat out vec3 g_whi, g_wlo;' : ''}
     ${common}
-    ${consts(fit.out + (fit.loose ? walk.out : ''))}
+    ${consts(fit.out + (fit.loose ? walk.out : '') + turn + tilt)}
     float g_fit(vec3 p) {
         ${fit.out}
         return ${fit.result};

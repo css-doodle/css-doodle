@@ -435,6 +435,9 @@ test('random() in copies reads a table the seed fills, by copy number and call',
     // keys that are not copy numbers, and tables too big, hash in the shader
     assert.deepEqual(scene('sphere { repeat: 1; r: random() }').seeded, []);
     assert.match(scene('sphere*70x70 { r: random() }').body, /rand\(vec2\(\(0\.0 \* 31\.0 \+ g_\d+\), 1\.0\)/);
+    // the view's numbers reach the vertex shader, sky and finish draw their own
+    assert.match(scene('view: random() * 360 20; sphere').vertex, /const float g_r\[\] = float\[\]\(g_seeded\);/);
+    assert.deepEqual(scene('sky: vec3(random()); finish: color * random(); sphere { r: random() }').fragment.match(/g_r\[\d+\]/g), ['g_r[0]', 'g_r[0]', 'g_r[1]', 'g_r[2]']);
 });
 
 test('outside copies the scene is one copy', () => {
@@ -458,6 +461,7 @@ test('#id names a shape instead of drawing it, #id draws it with more rows', () 
 test('named shapes nothing draws are still checked', () => {
     assert.deepEqual(scene('sphere#a { r: .1 } sphere#b { r: .2 } #a;').warnings, []);
     assert.deepEqual(scene('sphere#a { colr: red } sphere { r: .2 }').warnings, ['unused colr']);
+    assert.doesNotMatch(scene('sphere#a { shine: 1; fill: red * light } sphere { r: .2 }').fragment, /g_shine|light = dot/);
 });
 
 test('perspective sets the camera distance, none makes it parallel', () => {
@@ -480,6 +484,7 @@ test('a camera row brings the helpers it calls', () => {
     let { fragment, vertex } = scene('view: ramp(fract(t / 9), 0, 360) 20; sphere { r: .3 }');
     assert.match(fragment, /float g_seg\(/);
     assert.match(vertex, /float g_seg\(/);
+    assert.match(scene('k: dFdx(dist); sphere { fill: vec3(k) }').vertex, /#define dFdx\(x\)[^]*#define dFdy\(x\)/);
 });
 
 test('eye places the camera, which faces look instead of fitting the model', () => {
