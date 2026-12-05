@@ -451,7 +451,7 @@ test('#id names a shape instead of drawing it, #id draws it with more rows', () 
     // an attribute given at #id replaces the shape's own
     let { body, warnings } = scene('capsule#leg { r: .1 } #leg { r: .2 }');
     assert.deepEqual(warnings, []);
-    assert.match(body, /vec2\(\.2, \.2\)/);
+    assert.match(body, /vec3\(0\.0\), \.2\)/);
     assert.doesNotMatch(scene('sphere#a { r: .1 }').body, /length\(p\)/);
 });
 
