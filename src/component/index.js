@@ -12,7 +12,7 @@ import { getRgbaColor, getVariable, getAllVariables } from './computed-style.js'
 import { NS, NSXHtml, FilterHolderStyle, cdata } from '../lib/svg.js';
 import { isNil, hasEntries } from '../lib/type.js';
 import { clearMemos } from '../lib/cache.js';
-import { fontsLoading } from '../generator/trace.js';
+import { fonts } from '../generator/trace.js';
 import { isSafari } from '../lib/browser.js';
 import { css } from '../lib/tagged-template.js';
 import { RE_PLACEHOLDER, hasPlaceholder } from '../lib/placeholder.js';
@@ -551,6 +551,7 @@ if (typeof HTMLElement !== 'undefined') {
         }
 
         report(warnings, source) {
+            if (fonts.wait?.length) return;
             for (let warning of warnings) {
                 let { message, pos, index } = warning;
                 let name = /^unused (\S+)$/.exec(message)?.[1];
@@ -678,8 +679,9 @@ if (typeof HTMLElement !== 'undefined') {
             }
             let old = this.compiled;
             let waits = this._waits = new Set();
+            let held = fonts.wait, fontWaits = fonts.wait = tries ? [] : null;
             let compiled = guard(() => this.generate(source, parsed, seed), warn);
-            if (!compiled) return;
+            if (!compiled) return fonts.wait = held;
             for (let id in old?.patterns) {
                 if (!compiled.patterns[id]) {
                     this.vars.removeProperty('--' + id);
@@ -698,6 +700,7 @@ if (typeof HTMLElement !== 'undefined') {
             } else {
                 this.patch(compiled);
             }
+            fonts.wait = held;
             let wait = [...waits], generation = this._generation;
             if (cells) this._styleReady.then(() => {
                 if (generation !== this._generation) return;
@@ -706,13 +709,9 @@ if (typeof HTMLElement !== 'undefined') {
                 else if (this._moved++ < 2) this.render(this._code, this.compiled?.seed);
                 else this._layout = now;
             });
-            if (/\btext\s*:/.test(source.includes('@use') ? source + getAllVariables(this) : source)) {
-                let linked = loadGoogleFontLink(compiled.styles.gf);
-                if (linked) fontsLoading.add(linked);
-                wait.push(...fontsLoading);
-            }
+            if (fontWaits?.length) wait.push(loadGoogleFontLink(compiled.styles.gf), ...fontWaits);
             if (wait.length && tries) Promise.allSettled(wait).then(() => {
-                if (wait.map(p => fontsLoading.delete(p)).includes(true)) clearMemos();
+                if (fontWaits.length) clearMemos();
                 if (generation === this._generation) this.render(this._code, this.compiled.seed, tries - 1);
             });
         }

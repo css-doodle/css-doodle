@@ -10,6 +10,7 @@ import generateSvg from '../generator/svg.js';
 import generateShape, { shapeWarnings, PAINT } from '../generator/shapes.js';
 import { expandFilter, FILTER_COMMANDS } from '../generator/svg-filter.js';
 import { perimeter } from '../generator/polygon.js';
+import { fonts } from '../generator/trace.js';
 
 import Noise from '../lib/noise.js';
 import seedrandom from '../lib/seedrandom.js';
@@ -822,7 +823,9 @@ Function.raw = (cell, { rules }) => (...args) => {
 
 Function['google-font'] = (cell, { rules }) => (name = '') => {
     rules.addFont(name);
-    return name && `"${name.split(':')[0]}"`;
+    name = name.split(':')[0];
+    fonts.google.add(name);
+    return name && `"${name}"`;
 };
 
 for (let [k, v] of [['i', 'count'], ['x', 'x'], ['y', 'y'], ['z', 'z']]) {

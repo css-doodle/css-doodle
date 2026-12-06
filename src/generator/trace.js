@@ -2,23 +2,30 @@ import parseSvgPath, { ARITY } from '../parser/parse-svg-path.js';
 import { memo } from '../lib/cache.js';
 import { cos, sin, atan2, sqrt, abs, min, max, ceil, PI } from '../lib/math.js';
 import { bounds, thin, area, mix, toPairs } from './polygon.js';
+import { removeQuotes } from '../lib/type.js';
 
-export const fontsLoading = new Set();
+export const fonts = { google: new Set(), wait: null };
+
+const declared = name => !fonts.google.has(name) || [...document.fonts].some(face => removeQuotes(face.family) == name);
+const load = memo((face, text) => document.fonts.load(face, text).catch(() => {}));
 
 export function glyphs(text, font, axis) {
     let [, lead, family] = (font + ' ').match(/^((?:(?:italic|oblique|bold|bolder|lighter|small-caps|\d+)\s+)*)(?:[\d.]+\S*\s+)?(.*)/);
     family = (family.trim() || 'sans-serif').split(',').map(f => (f = f.trim(), /^(['"]|-?[a-z_][\w-]*(\s+-?[a-z_][\w-]*)*$)/i.test(f) ? f : `"${f}"`));
     let face = lead + '100px ' + family.join(', '), ready;
     try {
-        ready = document.fonts.check(face, text);
+        ready = document.fonts.check(face, text) && family.every(f => declared(removeQuotes(f)));
     } catch {
         return [];
+    }
+    if (!ready) {
+        let loading = load(face, text);
+        if (fonts.wait) return fonts.wait.push(loading), [];
     }
     return traced(text, face, ready, axis);
 }
 
 const traced = memo((text, face, ready, axis) => {
-    if (!ready) fontsLoading.add(document.fonts.load(face, text));
     let n = 512, canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
     let draw = (w, h, s, x, y) => {
         canvas.width = w, canvas.height = h;

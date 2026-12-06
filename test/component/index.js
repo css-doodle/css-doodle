@@ -262,8 +262,12 @@ test('a warning is dispatched each time, and printed once', () => {
 });
 
 test('the redraw after a font stylesheet lands does not print the warnings again', async () => {
-    let links = [], printed = [], warn = console.warn, doc = globalThis.document;
-    globalThis.document = { createElement: tag => tag === 'link' ? {} : null, head: { appendChild: link => links.push(link) } };
+    let links = [], faces = [], printed = [], renders = 0, warn = console.warn, doc = globalThis.document;
+    globalThis.document = {
+        createElement: tag => tag === 'link' ? {} : { getContext: () => ({ measureText: () => ({}) }) },
+        head: { appendChild: link => links.push(link) },
+        fonts: { check: () => true, load: async () => [], [Symbol.iterator]: () => faces.values() },
+    };
     console.warn = message => printed.push(message);
     try {
         let host = Object.assign(Object.create(CSSDoodle.prototype), {
@@ -273,10 +277,13 @@ test('the redraw after a font stylesheet lands does not print the warnings again
             style: { removeProperty() {} },
             shouldRebuild: () => false, patch() {},
             triggerEvent: () => true,
+            render(...args) { renders++; return CSSDoodle.prototype.render.apply(this, args); },
         });
-        host.render('font-family: @google-font(Warn Once); clip-path: @shape(text: A); width: @nope(1);');
+        host.render('clip-path: @shape(text: A; font: @google-font(Warn Once)); width: @nope(1);');
+        faces.push({ family: 'Warn Once' });
         links[0].onload();
         await new Promise(resolve => setTimeout(resolve, 10));
+        assert.equal(renders, 2);
         assert.deepEqual(printed.map(m => m.split(' (')[0]), ['unknown @nope()']);
     } finally {
         console.warn = warn;
