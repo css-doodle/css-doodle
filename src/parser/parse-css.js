@@ -225,8 +225,8 @@ function finishFunc(cur, name, end, isCalc, index, shaped, body) {
     let func = { type: 'func', name: '', arguments: [], index };
     let hasArguments = false;
 
-    let dot = findCompositionDot(name, cur, end);
-    if (dot > 0) {
+    let dot = name.search(/\.([a-zA-Z]|$)/), next = cur.peek();
+    if (dot > 0 && (dot < name.length - 1 || next?.index === end && next.isSymbol('@', '$'))) {
         let inner;
         if (dot < name.length - 1) {
             inner = finishFunc(cur, '@' + name.slice(dot + 1), end, false, index + dot + 1, readsShape(name), composable(name));
@@ -276,11 +276,6 @@ function finishFunc(cur, name, end, isCalc, index, shaped, body) {
 
     func.position = ++cur.ctx.position;
     return func;
-}
-
-function findCompositionDot(name, cur, end) {
-    let i = name.search(/\.([a-zA-Z]|$)/), t = cur.peek();
-    return i < name.length - 1 || t?.index === end && t.isSymbol('@', '$') ? i : -1;
 }
 
 function readVarName(cur) {

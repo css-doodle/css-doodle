@@ -131,7 +131,7 @@ function readSvgBlocks(iter, head) {
         let [{ test, value }] = match.arms;
         return [{ ...makeBlock('match', value), test }];
     }
-    let groups = getSelectorGroups(head).map(group => group.map(s => /^style$/i.test(s) ? 'style' : s));
+    let groups = itemsOf(head).map(getSelectors).filter(group => group.length).map(group => group.map(s => /^style$/i.test(s) ? 'style' : s));
     if (!groups.length) {
         return null;
     }
@@ -194,10 +194,6 @@ const svg = {
     readStatement: readSvgStatement,
     readTail: readSvgTail,
 };
-
-function getSelectorGroups(tokens) {
-    return itemsOf(tokens).map(getSelectors).filter(group => group.length);
-}
 
 function getSelectors(tokens) {
     let result = [];
