@@ -1,4 +1,4 @@
-import { textOf, itemsOf, Token } from './tokenizer.js';
+import { scan, textOf, itemsOf, Token } from './tokenizer.js';
 import { namesOf, rowsOf } from './parse-body.js';
 import { RE_NAME_TOKEN, tokenEnd, adjacent, isNamePart, isNameStart, tokensOf } from './css-tokens.js';
 import expandFunctions, { warn, solidAt } from './expand-functions.js';
@@ -714,28 +714,7 @@ function nestSelectors(selector, parents) {
 }
 
 function splitSelectors(input) {
-    let list = [];
-    let buf = '';
-    let paren = 0;
-    let quote = '';
-    for (let c of input) {
-        if (quote) {
-            if (c === quote) quote = '';
-        } else if (c === '"' || c === "'") {
-            quote = c;
-        } else if (c === '(') {
-            paren++;
-        } else if (c === ')') {
-            paren--;
-        } else if (c === ',' && !paren) {
-            list.push(buf);
-            buf = '';
-            continue;
-        }
-        buf += c;
-    }
-    list.push(buf);
-    return list.map(s => s.trim().replace(/\s+/g, ' ')).filter(s => s.length);
+    return itemsOf(scan(input)).map(item => input.slice(item[0].index, tokenEnd(item.at(-1))).replace(/\s+/g, ' '));
 }
 
 function parseCond(cur, brace) {
