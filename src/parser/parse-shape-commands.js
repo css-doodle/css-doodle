@@ -111,7 +111,7 @@ function readShapes(input, warn = () => {}, options) {
             return [...parts.map(bare), node];
         },
         readStatement(iter, head) {
-            let name = textOf(head).trim(), value = readValue(iter), depth = 0, quote = false;
+            let value = readValue(iter), depth = 0, quote = false;
             for (let t of value) {
                 if (t.status) quote = t.status == 'open';
                 else if (!quote) depth += t.isSymbol('(') - t.isSymbol(')');
