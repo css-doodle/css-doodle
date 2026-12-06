@@ -1,7 +1,6 @@
 import parseValueGroup from '../parser/parse-value-group.js';
 import parseFilterRegion from '../parser/parse-filter-region.js';
 import { removeQuotes } from '../lib/type.js';
-import { expandColorMatrices } from './color-matrix.js';
 
 export const FILTER_COMMANDS = [
     'frequency', 'scale', 'octave', 'seed', 'blur', 'erode', 'dilate'
@@ -119,11 +118,5 @@ export function expandFilterShorthands(root, seed, warn, chainInput = true) {
             warn('invalid numOctaves');
         });
     }
-    return root;
-}
-
-export function expandFilter(root, seed, warn, chainInput) {
-    expandFilterShorthands(root, seed, warn, chainInput);
-    expandColorMatrices(root, warn);
     return root;
 }

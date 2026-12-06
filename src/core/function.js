@@ -8,7 +8,8 @@ import svgSourceOf from '../parser/svg-source.js';
 
 import generateSvg from '../generator/svg.js';
 import generateShape, { shapeWarnings, PAINT } from '../generator/shapes.js';
-import { expandFilter, FILTER_COMMANDS } from '../generator/svg-filter.js';
+import { expandFilterShorthands, FILTER_COMMANDS } from '../generator/svg-filter.js';
+import { expandColorMatrices } from '../generator/color-matrix.js';
 import { perimeter } from '../generator/polygon.js';
 import { fonts } from '../generator/trace.js';
 
@@ -307,7 +308,7 @@ const composeSvgUrl = memo(value => {
 const composeFilter = memo((value, seed, chain, svg) => {
     let warnings = [], warn = message => warnings.push(message);
     let parsed = parseSvg(value, { type: 'block', name: 'filter' });
-    let expanded = expandFilter(parsed, seed, warn, chain);
+    let expanded = expandColorMatrices(expandFilterShorthands(parsed, seed, warn, chain), warn);
     return { value: svg ? svgSourceOf(expanded, { repeat: false }) : generateSvg(expanded, warn), warnings };
 });
 
