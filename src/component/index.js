@@ -727,23 +727,14 @@ if (typeof HTMLElement !== 'undefined') {
         }
 
         shouldRebuild(compiled, old, grid) {
-            if (!old) {
-                return true;
-            }
-            if (!this.shadowRoot.firstChild || this.shadowRoot.querySelector('css-doodle')) {
+            if (!old || !this.shadowRoot.firstChild || this.shadowRoot.querySelector('css-doodle')) {
                 return true;
             }
             let { x, y, z, cells } = this.gridSize;
-            if (cells || grid.x !== x || grid.y !== y || grid.z !== z) {
-                return true;
-            }
-            if (JSON.stringify(old.content) !== JSON.stringify(compiled.content)) {
-                return true;
-            }
-            if (!old.styles.cells || !compiled.styles.cells) {
-                return true;
-            }
-            return old.styles.backdrop !== compiled.styles.backdrop;
+            return !!cells || grid.x !== x || grid.y !== y || grid.z !== z
+                || JSON.stringify(old.content) !== JSON.stringify(compiled.content)
+                || !old.styles.cells || !compiled.styles.cells
+                || old.styles.backdrop !== compiled.styles.backdrop;
         }
 
         buildGrid(compiled, grid) {
