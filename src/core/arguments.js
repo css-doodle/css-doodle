@@ -73,13 +73,12 @@ export const carry = memo((a, b, end) => {
     let [x, ux] = stepOf(a), [y, uy] = stepOf(b), [z, uz] = end === undefined ? [] : stepOf(end);
     let unit = unitOf(ux, uy);
     if (end !== undefined) unit = unitOf(unit, uz);
-    if (x === undefined || y === undefined || unit === undefined) return;
+    if (unit === undefined) return;
     let gap = y - x;
     let at = k => unit === null
         ? String.fromCodePoint(clamp(y + gap * k, 0, 0x10ffff))
         : tidyNumber(y + gap * k) + unit;
     if (end === undefined) return at;
-    if (z === undefined) return;
     let count = gap ? clamp(Math.ceil((z - y) / gap - 1e-9) - 1, 0, MAX_SEQUENCE) : 0;
     return Array.from({ length: count }, (_, i) => at(i + 1));
 });
