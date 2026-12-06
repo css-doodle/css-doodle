@@ -1716,6 +1716,7 @@ test('an image variable no var() reads is left out of the sheet, so it is never 
     let all = css('--a: @doodle(background: red); --b: @scene(sphere {}); --c: @doodle(background: blue); ::after { background: var(--c); }');
     assert.doesNotMatch(all, /--[ab]:/);
     assert.match(all, /--c:\$\{doodle[^}]*\};/);
+    assert.match(css('--a: @doodle(background: red); @content: @doodle(:doodle { background: var(--a) });'), /--a:\$\{doodle[^}]*\};/);
 });
 
 test('texture doodles see the variables, and their own declarations win', () => {
