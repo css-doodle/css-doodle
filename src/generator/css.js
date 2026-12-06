@@ -171,8 +171,10 @@ function compileFunc(node) {
         };
         compiled = frame => ({ value: read(frame) });
         compiled.seqRead = read;
+    } else if (COMPOSABLE.has(fname) || fn.shader) {
+        compiled = ({ cell, env, selector, property }) =>
+            ({ value: env.rules.composeComposable(fname + variant, node, cell, env, selector, property) ?? '' });
     } else {
-        let composable = COMPOSABLE.has(fname) || fn.shader;
         let args = node.arguments.map(arg => compileArgument(arg, node));
         let shared = /^(tile|plot|Plot)$/.test(fname);
         let uniformKeys = [].concat(UNIFORM_KEYS[fname] ?? []);
@@ -205,10 +207,6 @@ function compileFunc(node) {
             let { rules } = env;
             for (let key of uniformKeys) {
                 rules.uniforms[key] = true;
-            }
-            if (composable) {
-                let composed = rules.composeComposable(fname + variant, node, cell, env, frame.selector, frame.property);
-                return { value: composed ?? '' };
             }
             let e = inArgument ? extra : EMPTY_EXTRA;
             if (shared) e = Object.assign([...e], { shared: true });
