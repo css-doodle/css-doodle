@@ -5,15 +5,10 @@ export default async function svgToPng(svg, width, height, scale) {
     img.src = source;
     await img.decode();
 
-    let canvas = document.createElement('canvas');
-    let ctx = canvas.getContext('2d');
-
     let dpr = scale === 1 ? devicePixelRatio : 1;
+    let canvas = new OffscreenCanvas(width * dpr, height * dpr);
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
 
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-
-    let blob = await new Promise(resolve => canvas.toBlob(resolve));
+    let blob = canvas.width && canvas.height ? await canvas.convertToBlob() : null;
     return { blob, source };
 }
