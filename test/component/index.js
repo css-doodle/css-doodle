@@ -261,8 +261,8 @@ test('a warning is dispatched each time, and printed once', () => {
     assert.deepEqual(printed, ['@pattern: syntax error']);
 });
 
-test('the redraw after a font stylesheet lands does not print the warnings again', async () => {
-    let links = [], faces = [], printed = [], renders = 0, warn = console.warn, doc = globalThis.document;
+test('a render waiting for a font draws nothing, and the redraw prints each warning once', async () => {
+    let links = [], faces = [], printed = [], renders = 0, mounts = 0, warn = console.warn, doc = globalThis.document;
     globalThis.document = {
         createElement: tag => tag === 'link' ? {} : { getContext: () => ({ measureText: () => ({}) }) },
         head: { appendChild: link => links.push(link) },
@@ -275,15 +275,17 @@ test('the redraw after a font stylesheet lands does not print the warnings again
             _warned: new Set(), _generation: 0, extra: {},
             cleanup() { this._generation++; },
             style: { removeProperty() {} },
-            shouldRebuild: () => false, patch() {},
+            shouldRebuild: () => false, patch() { mounts++; },
             triggerEvent: () => true,
             render(...args) { renders++; return CSSDoodle.prototype.render.apply(this, args); },
         });
         host.render('clip-path: @shape(text: A; font: @google-font(Warn Once)); width: @nope(1);');
+        assert.equal(mounts, 0);
         faces.push({ family: 'Warn Once' });
         links[0].onload();
         await new Promise(resolve => setTimeout(resolve, 10));
         assert.equal(renders, 2);
+        assert.equal(mounts, 1);
         assert.deepEqual(printed.map(m => m.split(' (')[0]), ['unknown @nope()']);
     } finally {
         console.warn = warn;

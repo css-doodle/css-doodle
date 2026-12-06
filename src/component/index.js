@@ -682,6 +682,16 @@ if (typeof HTMLElement !== 'undefined') {
             let held = fonts.wait, fontWaits = fonts.wait = tries ? [] : null;
             let compiled = guard(() => this.generate(source, parsed, seed), warn);
             if (!compiled) return fonts.wait = held;
+            if (fontWaits?.length) {
+                fonts.wait = held;
+                this.compiled = old;
+                let generation = this._generation, ready = this._styleReady = Promise.allSettled([loadGoogleFontLink(compiled.styles.gf), ...fontWaits]).then(() => {
+                    clearMemos();
+                    if (generation === this._generation) this.render(code, compiled.seed, tries - 1);
+                    return this._styleReady === ready ? null : this._styleReady;
+                });
+                return;
+            }
             for (let id in old?.patterns) {
                 if (!compiled.patterns[id]) {
                     this.vars.removeProperty('--' + id);
