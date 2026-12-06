@@ -726,7 +726,7 @@ export default function drawScene(code, extra, report = () => {}) {
         };
         sky = camera.sky && top(camera.sky, 'vec3 g_sky()');
         finish = camera.finish && top(camera.finish, 'vec3 g_finish()');
-        return { out, result, base: +angles[1] || 0, loose };
+        return { out, result, base: +angles[1] || 0 };
     };
     let full = build(false, warn), bare = build(true, () => {}), fit = build(true, () => {}, true);
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
