@@ -8,7 +8,7 @@ import Func from '../core/function.js';
 import createAnimation from './animation.js';
 import { cacheImage, isSafari } from '../lib/browser.js';
 import { NSXHtml } from '../lib/svg.js';
-import { doodleToImage, svgUrl, frameSvg } from './doodle-image.js';
+import { doodleToImage, svgUrl } from './doodle-image.js';
 
 export const draw = {
     pattern: patternToImage,
@@ -21,10 +21,8 @@ function safariImage(svg, width, height) {
     }
     if (width && height) {
         let w = parseFloat(width) + 'px', h = parseFloat(height) + 'px';
-        svg = CSS.supports('scale', 'calc(1px / 1px)')
-            ? svg.replace(/(<foreignObject[^>]*>)([^]*)(?=<\/foreignObject>)/,
-                `$1<div ${NSXHtml} style="width:${w};height:${h};transform-origin:0 0;transform:scale(calc(100vw / ${w}),calc(100vh / ${h}))">$2</div>`)
-            : frameSvg(svg, width, height);
+        svg = svg.replace(/(<foreignObject[^>]*>)([^]*)(?=<\/foreignObject>)/,
+            `$1<div ${NSXHtml} style="width:${w};height:${h};transform-origin:0 0;transform:scale(calc(100vw / ${w}),calc(100vh / ${h}))">$2</div>`);
     }
     let url = svgUrl(svg);
     cacheImage(url);
