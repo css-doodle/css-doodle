@@ -18,21 +18,6 @@ const BAND_MS = 400;
 
 let painting = Promise.resolve();
 
-function createProgram(gl, vss, fss, outputs) {
-    const program = gl.createProgram();
-    const shaders = [[gl.VERTEX_SHADER, vss], [gl.FRAGMENT_SHADER, fss]].map(([type, source]) => {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        gl.attachShader(program, shader);
-        return shader;
-    });
-    gl.bindAttribLocation(program, 0, 'position');
-    if (outputs) gl.transformFeedbackVaryings(program, outputs, gl.INTERLEAVED_ATTRIBS);
-    gl.linkProgram(program);
-    return { program, shaders, users: 0 };
-}
-
 function checkProgram(gl, entry) {
     if (entry.shaders) {
         const [vs, fs] = entry.shaders;
@@ -197,11 +182,21 @@ function sweep() {
 }
 
 function acquireProgram(surface, vertex, fragment, outputs) {
-    const source = vertex + fragment;
+    const { gl } = surface, source = vertex + fragment;
     let entry = surface.programs.get(source);
     if (!entry) {
-        entry = createProgram(surface.gl, vertex, fragment, outputs);
-        surface.programs.set(source, entry);
+        const program = gl.createProgram();
+        const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, text]) => {
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, text);
+            gl.compileShader(shader);
+            gl.attachShader(program, shader);
+            return shader;
+        });
+        gl.bindAttribLocation(program, 0, 'position');
+        if (outputs) gl.transformFeedbackVaryings(program, outputs, gl.INTERLEAVED_ATTRIBS);
+        gl.linkProgram(program);
+        surface.programs.set(source, entry = { program, shaders, users: 0 });
     }
     entry.users++;
     return entry;
@@ -253,13 +248,6 @@ function acquireSlot(width, height, drawing) {
         surface.users.add(drawing);
         drawing.slot = slot;
         return surface;
-    }
-}
-
-function releaseSurface(surface, drawing) {
-    surface.users.delete(drawing);
-    if (!sweeper) {
-        sweeper = setTimeout(sweep, 1000);
     }
 }
 
@@ -335,7 +323,8 @@ export default function drawShader(shaders, seed, onLost) {
             drawing.slot.drawing = null;
             drawing.slot = null;
         }
-        releaseSurface(surface, drawing);
+        surface.users.delete(drawing);
+        sweeper ||= setTimeout(sweep, 1000);
         surface = null;
     }
 
