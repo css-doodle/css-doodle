@@ -225,7 +225,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
 
         let painted = !live && drawing.paint(width, height, textures, present).finally(drawing.dispose);
         if (live) frame(now)?.();
-        redraw = () => frame(now)?.();
+        redraw = drawing.redraw = () => frame(now)?.();
 
         if (drawing.animated) {
             let animation = createAnimation(frame, now);

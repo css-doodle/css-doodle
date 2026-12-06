@@ -141,7 +141,7 @@ function createSurface(key, width, height, kind) {
     }
 
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
-    const surface = { canvas, gl, kind, parallel, users: new Set(), programs: new Map(), disposed: false };
+    const surface = { canvas, gl, kind, parallel, users: new Set(), waiting: new Set(), programs: new Map(), disposed: false };
     surface.buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, surface.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, SCREEN_QUAD_VERTICES, gl.STATIC_DRAW);
@@ -339,7 +339,11 @@ export default function drawShader(shaders, seed, onLost) {
     }
 
     function draw(t, w, h, images, drag, [x = w / 2, y = h / 2] = [], band) {
-        if (!surface || surface.painter && surface.painter !== drawing) return false;
+        if (!surface) return false;
+        if (surface.painter && surface.painter !== drawing) {
+            surface.waiting.add(drawing);
+            return false;
+        }
         const width = raster(w);
         const height = raster(h);
         if (surface.disposed || width !== size.width || height !== size.height) {
@@ -419,6 +423,8 @@ export default function drawShader(shaders, seed, onLost) {
                 if (surface === own && !own.disposed) return read();
             } finally {
                 own.painter = null;
+                for (const user of own.waiting) user.redraw?.();
+                own.waiting.clear();
             }
         });
         painting = turn.catch(() => {});

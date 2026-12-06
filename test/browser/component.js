@@ -679,6 +679,35 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(await page.evaluate(() => window.draws) > 2);
     }, { viewport: { width: 1100, height: 1000 } }));
 
+    test('a drag shader turned away while a still paints in bands draws when the paint ends', () => chrome.withPage(async page => {
+        let el = await mount(page, '@grid: 1 / 1100px 1000px; @content: @scene(drag: turn; sky: vec3(.8, 0., 0.); sphere { r: .01 });');
+        await shot(page, el);
+        // the still's first band holds every fence a while, and the drag one renders again then with its program ready
+        await el.evaluate(el => {
+            let P = WebGL2RenderingContext.prototype, scissor = P.scissor, sync = P.getSyncParameter, hold = false;
+            el.shadowRoot.querySelector('canvas').old = true;
+            P.getSyncParameter = function (...a) {
+                return hold ? this.UNSIGNALED : sync.apply(this, a);
+            };
+            P.scissor = function (...a) {
+                if (a[3] === 32 && !el.held) {
+                    el.held = hold = true;
+                    setTimeout(() => el.update(), 0);
+                    setTimeout(() => hold = false, 500);
+                }
+                return scissor.apply(this, a);
+            };
+        });
+        await mount(page, '@grid: 1 / 1100px 1000px; @content: @paint(fill: #0c0);');
+        await page.waitForTimeout(1500);
+        let view = await el.evaluate(el => {
+            let c = el.shadowRoot.querySelector('canvas');
+            return c && { old: !!c.old, held: el.held, width: c.width };
+        });
+        assert.deepEqual(view, { old: false, held: true, width: 1100 });
+        assertColor((await shot(page, el)).image, 550, 20, '#c00');
+    }, { viewport: { width: 1100, height: 2000 } }));
+
     test('animated shaders of more sizes than the browser has contexts share surfaces, and none is lost', () => chrome.withPage(async page => {
         // u_time keeps each one animated, so it holds on to its surface
         await stripes(page);
