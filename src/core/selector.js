@@ -2,17 +2,13 @@ import calc, { randomOf } from './calc.js';
 import parseLinearExpr from '../parser/parse-linear-expr.js';
 import { addAlias } from '../lib/fn.js';
 
-function odd(n) {
-    return n % 2 !== 0;
-}
-
 function even(n) {
     return n % 2 === 0;
 }
 
 function compare(rule, value) {
     if (rule === 'even') return even(value);
-    if (rule === 'odd') return odd(value);
+    if (rule === 'odd') return !even(value);
     let { a, b, error } = parseLinearExpr(rule);
     if (error) return;
     if (a === 0) return value === b;
@@ -65,7 +61,7 @@ for (let [name, key] of [['nth', 'count'], ['row', 'y'], ['col', 'x'], ['depth',
     Selector[name] = (cell, env) => (...exprs) => matchAny(cell[key], exprs, env);
 }
 
-Selector.even = ({ x, y }) => _ => odd(x + y);
+Selector.even = ({ x, y }) => _ => !even(x + y);
 
 Selector.odd = ({ x, y }) => _ => even(x + y);
 
