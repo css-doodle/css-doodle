@@ -1189,3 +1189,8 @@ test('stroke() scales its slope by a name that is the same at every pixel', () =
 test('smin() is a smooth union', () => {
     assert.equal(color('fill: smin(x, y, .1)'), color('fill: union(x, y, .1)'));
 });
+
+test('min() and max() take any number of arguments, as in CSS', () => {
+    assert.equal(color('fill: max(x, y, .5)'), 'g_color = vec4(vec3(max(max(x, y), .5)), 1.0);');
+    assert.equal(color('fill: min(.2, uv, vec2(.1)), 0'), 'g_color = vec4(vec3(min(min(vec2(.2), uv), vec2(.1)), 0.0), 1.0);');
+});

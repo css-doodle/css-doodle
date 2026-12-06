@@ -251,6 +251,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         }
         if (name === 'rand' && !args.length && rand) return { type: 'Var', val: rand() };
         if (name === 'pow' && args.length === 2) return { type: 'Bin', val: '**', left: args[0], right: args[1], group: true };
+        if ((name === 'min' || name === 'max') && args.length > 2) return args.reduce((a, b) => ({ type: 'Call', val: name, args: [a, b] }));
         return { type: 'Call', val: name, args, at };
     }
 
