@@ -1052,13 +1052,7 @@ class Rules {
                 sections[where] += `${selector.replaceAll('&', shared)} {${pending}}`;
                 pending = '';
             } else {
-                let byText = new Map();
-                for (let j = 0; j < texts.length; j++) {
-                    let list = byText.get(texts[j]);
-                    if (list) list.push(e.cells[j]);
-                    else byText.set(texts[j], [e.cells[j]]);
-                }
-                for (let [text, cells] of byText) {
+                for (let [text, cells] of Map.groupBy(e.cells, (_, j) => texts[j])) {
                     let list = cells.map(c => this.composeSelector(c, selector)).join(',');
                     sections[where] += `${list} {${text}}`;
                 }
