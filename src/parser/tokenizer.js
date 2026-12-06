@@ -126,17 +126,11 @@ function readNumber(input, i) {
         }
         else if ((c === 101 || c === 69) && !hasExp) {
             let sign = input.charCodeAt(j + 1);
-            if ((sign === 43 || sign === 45) && isDigitCode(input.charCodeAt(j + 2))) {
-                j += 3;
-                hasDot = hasExp = true;
-                continue;
-            }
-            if (isDigitCode(sign)) {
-                j += 2;
-                hasDot = hasExp = true;
-                continue;
-            }
-            break;
+            let k = j + 1 + (sign === 43 || sign === 45);
+            if (!isDigitCode(input.charCodeAt(k))) break;
+            j = k + 1;
+            hasDot = hasExp = true;
+            continue;
         }
         else if (!isDigitCode(c)) break;
         j++;
