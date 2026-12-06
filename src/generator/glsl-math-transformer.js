@@ -261,10 +261,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             if (exp === 'int') return String(Math.floor(n.val));
             return cast(float(n.val), 'float', exp);
         }
-        if (n.type === 'Var') {
-            return cast(n.val, infer(n), exp);
-        }
-        if (n.type === 'Member') {
+        if (n.type === 'Var' || n.type === 'Member') {
             return cast(gen(n.left) + n.val, infer(n), exp);
         }
         if (n.type === 'Pre') {
