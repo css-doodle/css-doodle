@@ -401,6 +401,15 @@ test('polygon takes points and a depth', () => {
     }
 });
 
+test('a polygon behind a nearer part looks for its outline only as far as it could still come nearer', () => {
+    let { dist } = scene('sphere { r: .1 } polygon { points: 0 0, 0 .4, .2 0; depth: .1; round: .02 }');
+    let [, h, R] = dist.match(/float (g_\d+) = abs\(p\.z\) - \.1 \* 0\.5 \+ \.02, (g_\d+) = g_\d+ \* 1\.0001 \+ \.02, (g_\d+) = sqrt\(max\(\2 \* \2 - \1 \* \1, 0\.0\)\) - \.02;/).filter((_, i) => i != 2);
+    assert.match(dist, new RegExp(`float g_\\d+ = ${h} >= 0\\.0 && ${R} > \\.02 \\? ${R} \\* ${R} : 1e30, g_\\d+ = 1\\.0;`));
+    for (let code of ['polygon { points: 0 0, 0 .4, .2 0 }', 'sphere { r: .1 } lathe { points: 0 0, .2 .2, 0 .4 }']) {
+        assert.match(scene(code).dist, /float g_\d+ = 1e30, g_\d+ = 1\.0;/, code);
+    }
+});
+
 test('sdf takes a distance in d', () => {
     assert.match(scene('sdf { d: length(p) - .3 }').body, /length\(p\) - \.3/);
     assert.deepEqual(scene('sdf { r: .3 }').warnings, ['unused r', 'missing d']);

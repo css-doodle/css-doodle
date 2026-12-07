@@ -622,8 +622,13 @@ export default function drawScene(code, extra, report = () => {}) {
                         }
                     ` + '\n';
                     out += `vec2 ${q} = ${lathe ? `vec2(length(${p}.xz), ${p}.y)` : `${p}.xy`};\n`;
-                    let mark = out.length, depth = lathe ? '' : get('depth')[0] || '0.1';
-                    out += glsl`float ${e} = 1e30, ${s} = 1.0;` + '\n';
+                    let mark = out.length, depth = lathe ? '' : get('depth')[0] || '0.1', guarded = plain && dist && !fit && cap, far = '1e30';
+                    if (guarded && !lathe) {
+                        let [h, c, R] = [next(), next(), next()];
+                        out += glsl`float ${h} = abs(${p}.z) - ${depth} * 0.5 + ${k}, ${c} = ${cap} * 1.0001 + ${k}, ${R} = sqrt(max(${c} * ${c} - ${h} * ${h}, 0.0)) - ${k};` + '\n';
+                        far = `${h} >= 0.0 && ${R} > ${k} ? ${R} * ${R} : 1e30`;
+                    }
+                    out += glsl`float ${e} = ${far}, ${s} = 1.0;` + '\n';
                     if (!plain || n < 64) {
                         for (let ring of rings) {
                             out += walk(at, at + ring.length);
@@ -666,7 +671,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     }
                     let [x0, y0, x1, y1] = bounds(all.flat()), mid = [(x1 + x0) / 2, (y1 + y0) / 2], half = [(x1 - x0) / 2, (y1 - y0) / 2];
                     ball = lathe ? [0, mid[1], 0, Math.hypot(Math.max(x1, -x0), half[1])] : [...mid, 0, Math.hypot(...half, depth / 2)];
-                    if (plain && dist && !fit && cap) {
+                    if (guarded) {
                         let box = `rect(${q} - vec2(${mid.map(v => float(+v.toFixed(6)))}), vec2(${half.map(v => float(+(2 * v + 2e-5).toFixed(6)))}))`;
                         return skip(mark, r, lathe ? box : glsl`max(${box}, abs(${p}.z) - ${depth} * 0.5)`, cap, d);
                     }
