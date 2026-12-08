@@ -368,6 +368,8 @@ test('union, subtract, intersect and exclude join whole shapes, first to last', 
     assert.equal(generateShape('subtract { square { scale: 1.3 } circle*3x3 { scale: .12; move: (nx * .6 - 1.2) (ny * .6 - 1.2) } }').points.rings.length, 10);
     // shapes that meet at one point keep every piece: four leaves tip to tip
     assert.equal(generateShape('union { leaf*4 { scale: .5; move: 0 .5; rotate: n * 90 } }').points.rings.length, 4);
+    // edges a rounding apart still meet: turned halves of a diamond join into one star
+    assert.equal(generateShape('intersect*8 { square { rotate: 45; scale: .2 1 } square { move: -1 0 } rotate: n * 45 }').points.rings.length, 1);
     // a framed shape joins as its outline band
     let band = fill('union { circle { frame: .1 } circle { scale: .2; move: .6 0 } }');
     assert.deepEqual([band(50, 50), band(97, 50), band(80, 50), band(20, 50)], [false, true, true, false]);

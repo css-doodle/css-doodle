@@ -70,9 +70,9 @@ function overlay(members, op, joints = new Set()) {
     sides.sort((e, g) => e.x0 - g.x0);
     sides.forEach((e, i) => {
         let [ax, ay] = e.a, [bx, by] = e.b, rx = bx - ax, ry = by - ay, x1 = max(ax, bx), y0 = min(ay, by), y1 = max(ay, by), lr = hypot(rx, ry);
-        for (let j = i + 1; j < sides.length && sides[j].x0 <= x1; ++j) {
+        for (let j = i + 1; j < sides.length && sides[j].x0 <= x1 + T; ++j) {
             let g = sides[j], [cx, cy] = g.a, [dx, dy] = g.b;
-            if (max(cy, dy) < y0 || min(cy, dy) > y1) continue;
+            if (max(cy, dy) < y0 - T || min(cy, dy) > y1 + T) continue;
             let sx = dx - cx, sy = dy - cy, wx = cx - ax, wy = cy - ay, d = rx * sy - ry * sx;
             if (abs(d) > 1e-12 * lr * hypot(sx, sy)) {
                 let t = (wx * sy - wy * sx) / d, u = (wx * ry - wy * rx) / d;
