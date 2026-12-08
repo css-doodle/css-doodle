@@ -21,6 +21,11 @@ test('random() in the commands draws from the shape seed, whatever ran before', 
     assert.notEqual(shape({ seed: 8 }), first);
     assert.equal(shape({}, '; seed: 7'), first);
     assert.equal(shape({}), shape({}));
+    // shapes in a group draw on from the same seed, so each copy gets its own value
+    let xs = seed => generateShape('circle*3 { scale: .1; move: random() 0 }', { seed, raw: true }).points.map(ring => ring[0][0].toFixed(3));
+    assert.equal(new Set(xs(7)).size, 3);
+    assert.notDeepEqual(xs(8), xs(7));
+    assert.deepEqual(xs(7), generateShape('union*3 { circle { scale: .1 } move: random() 0 }', { seed: 7, raw: true }).points.map(ring => ring[0][0].toFixed(3)));
 });
 
 test('commands after a preset add to it or override its own', () => {

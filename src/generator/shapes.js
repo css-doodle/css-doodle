@@ -550,7 +550,7 @@ export default function generateShape(input, range = {}, modifier) {
     let seed = isEmpty(rules.seed) ? range.seed : rules.seed;
     let key = 'random:' + (seed ?? 0), draw = seedrandom(key);
     draw.key = key;
-    let restore = useRandom(draw);
+    let restore = (seed != null || !range.raw) && useRandom(draw);
     try {
         if (modifier) {
             rules = modifier(rules, preset !== undefined);
@@ -561,6 +561,6 @@ export default function generateShape(input, range = {}, modifier) {
         let points = createShapePoints(rules, range.min || 3, range.max || 3600, range.raw);
         return { rules, points, clip: points.clip, preset: preset !== undefined };
     } finally {
-        useRandom(restore);
+        if (restore) useRandom(restore);
     }
 }
