@@ -1592,6 +1592,9 @@ test('shared rules keep the cascade order of their property family', () => {
         '#c-1-1-1 {top:1 px;}#c-2-1-1 {top:2 px;}:is(cell,#_) {inset:0;}');
     assert.equal(cells('top: @i px; all: unset;', '2x1'),
         '#c-1-1-1 {top:1 px;}#c-2-1-1 {top:2 px;}:is(cell,#_) {all:unset;}');
+    assert.equal(cells("content: @match(@i == 1, 'a', @t); counter-reset: time 0;", '2x1'),
+        "#c-1-1-1 {content:'a';}#c-2-1-1 {counter-reset:time calc(var(--cssd-utime));content:counter(time);}"
+        + ':is(cell,#_) {counter-reset:time 0;}');
     // a shared rule cannot pass another shared rule of its family
     assert.match(cells('width: @i px; @size: 10px; height: 20px;', '2x1'), /height:10px;[^]*height:20px;/);
     assert.match(cells('top: @i px; @place: center; position: relative;', '2x1'), /absolute;[^]*position:relative;/);
@@ -1644,6 +1647,10 @@ test('logical sizes cascade against the physical ones they alias', () => {
         '#c-1-1-1 {width:10px;}#c-2-1-1 {width:20px;}:is(cell,#_) {inline-size:30px;}');
     assert.equal(cells('height: $(@i * 10)px; block-size: 30px;', '2x1'),
         '#c-1-1-1 {height:10px;}#c-2-1-1 {height:20px;}:is(cell,#_) {block-size:30px;}');
+    assert.equal(cells('width: $(@i * 10)px; block-size: 30px;', '2x1'),
+        '#c-1-1-1 {width:10px;}#c-2-1-1 {width:20px;}:is(cell,#_) {block-size:30px;}');
+    assert.equal(cells('height: $(@i * 10)px; inline-size: 30px;', '2x1'),
+        '#c-1-1-1 {height:10px;}#c-2-1-1 {height:20px;}:is(cell,#_) {inline-size:30px;}');
 });
 
 // --- output channels ---

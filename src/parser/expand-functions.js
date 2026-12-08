@@ -156,7 +156,6 @@ const RE_NESTED_DOODLE = /@(doodle|paint|pattern|scene)/;
 const RE_VARYING = /@(r|ri|R|rn|rand|random|p|pick|P|pn|pnr|pl|pr|pd|lp|lr)(?![\w-])/;
 const RE_COUNTER = /@(n|nx|ny|N|nN|Nn|nd)(?![\w-])/;
 const RE_LOOP = /@(m|M|rep|repeat)\d*\(|\{(?<=\w\*[^{};]*\{)|\brepeat\s*\(/;
-const RE_LINE_COMMENT = /\/\/[^\n]*/g;
 const RE_SIMPLE_ARG = /^(#[\da-f]+|[a-z_][\w.]*|(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?)$/i;
 
 function paintBodyAt(tokens, i, text) {
@@ -416,7 +415,8 @@ function resultOf(body) {
 function valueCall(name, def, args, defs, ctx, chain) {
     let { params, defaults } = def;
     let ret = `${name.replace(/\W/g, '_')}_${++ctx.calls}`;
-    let source = def.body.replace(RE_LINE_COMMENT, '').trim();
+    let last = (def.tokens ??= tokensOf(def.body, true)).at(-1);
+    let source = last ? def.body.slice(0, tokenEnd(last)).trim() : '';
     source = expandCalls((/[;}]$/.test(source) ? source : source + ';') + '\n', defs, ctx, [...chain, name], BODY);
     let { text, targets, count } = renameLocals(source, ret);
     let bound = [], prelude = '';

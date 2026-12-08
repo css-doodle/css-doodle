@@ -43,11 +43,9 @@ const FAMILY = {
     'line-height': 'font',
     align: 'place', justify: 'place',
     columns: 'column', white: 'text',
-    'inline-size': 'width', 'block-size': 'height',
 };
 
-function familiesOf(text) {
-    let families = new Set();
+function familiesOf(text, families) {
     for (let [, name] of text.matchAll(/(?:^|;)\s*([\w-]+)\s*:/g)) {
         if (name.startsWith('--')) {
             families.add(name);
@@ -55,9 +53,9 @@ function familiesOf(text) {
         }
         name = name.toLowerCase().replace(/^-\w+-/, '');
         let head = name.split('-')[0];
-        families.add(head === 'all' ? '*' : name.endsWith('gap') ? 'gap' : (FAMILY[name] ?? FAMILY[head] ?? head));
+        if (name === 'inline-size' || name === 'block-size') families.add('width').add('height');
+        else families.add(head === 'all' ? '*' : name.endsWith('gap') ? 'gap' : (FAMILY[name] ?? FAMILY[head] ?? head));
     }
-    return families;
 }
 
 const EMPTY_EXTRA = [];
@@ -349,6 +347,12 @@ function spliceTemplateInput({ segments, singlePart }, values) {
         input.push(joined);
     }
     return removeEmptyValues(input);
+}
+
+function startPaths(value) {
+    return value.includes('path(')
+        ? value.replace(/(path\(\s*(?:[a-z]+\s*,\s*)?['"]?)([^)]*)/g, (_, head, d) => head + startPath(d))
+        : value;
 }
 
 function isStaticRule({ property, value }) {
@@ -685,12 +689,25 @@ class Rules {
             };
             this.ruleMemo.set(token, info);
         }
+        if (info.flags.var) {
+            return this.composeVarRule(token, cell, env, selector, info);
+        }
         let cached = info.cache?.get(selector);
         if (cached === undefined) {
             cached = this.composeRuleValue(token, cell, env, selector, info.flags);
             info.cache?.set(selector, cached);
         }
         return cached;
+    }
+
+    composeVarRule(token, cell, env, selector, info) {
+        let prop = token.property, value = info.value;
+        if (value === undefined) {
+            value = startPaths(this.getComposedValue(token.value, cell, env, {}, selector, prop).value);
+            if (token.value.hasFunc === false) info.value = value;
+        }
+        this.composeVars(cell.uid, selector, prop, value);
+        return /^--\d/.test(prop) || value === `var(${prop})` ? '' : `${prop}:${value};`;
     }
 
     composeRuleValue(token, cell, env, selector, flags) {
@@ -705,9 +722,7 @@ class Rules {
             value = composed.origin ?? '';
         }
 
-        if (value.includes('path(')) {
-            value = value.replace(/(path\(\s*(?:[a-z]+\s*,\s*)?['"]?)([^)]*)/g, (_, head, d) => head + startPath(d));
-        }
+        value = startPaths(value);
 
         if (flags.animation) {
             this.props.hasAnimation = true;
@@ -750,7 +765,7 @@ class Rules {
             this.bgSized.add(cell);
         }
 
-        let origin = !flags.var && !flags.at && composed.origin;
+        let origin = !flags.at && composed.origin;
         if (origin && this.onPiece) {
             let [ox, oy] = origin.split(' ').map(parseFloat), at = value.indexOf(' at ') + 1;
             value = value.slice(0, at) + value.slice(at).replace(/(-?[\d.]+)% (-?[\d.]+)%/g,
@@ -758,7 +773,7 @@ class Rules {
             origin = '';
         }
 
-        let rule = /^--\d/.test(prop) || value === `var(${prop})` ? '' : `${prop}:${value};`;
+        let rule = value === `var(${prop})` ? '' : `${prop}:${value};`;
 
         if (origin) {
             rule += `transform-origin:${origin};`;
@@ -773,10 +788,6 @@ class Rules {
                 .map(v => [...v.matchAll(RE_PLACEHOLDER)].some(([, id]) => !this.doodles[id]?.tile) ? 'cover' : 'auto')
                 .join(',');
             rule += `background-size:${sizes};`;
-        }
-
-        if (flags.var) {
-            this.composeVars(cell.uid, selector, prop, value);
         }
 
         if (flags.at) {
@@ -1017,19 +1028,25 @@ class Rules {
             e.kind = !distinct ? 'cells'
                 : (count > 1 && distinct.size === 1 && texts.length === count) ? 'shared'
                 : 'group';
-            e.families = familiesOf(texts[0]);
+            let [first] = texts, head = first.slice(0, first.indexOf(':') + 1);
+            e.families = new Set();
+            familiesOf(first, e.families);
+            for (let text of distinct ?? texts) {
+                if (!head || !text.startsWith(head) || text.indexOf(';') < text.length - 1) familiesOf(text, e.families);
+            }
         }
 
-        let shares = (a, b) => a.families.has('*') || b.families.has('*') || [...a.families].some(f => b.families.has(f));
-        for (let i = 0; i < entries.length; i++) {
-            let e = entries[i];
-            e.before = e.kind !== 'cells' && entries.slice(0, i).every(p => p.before || !shares(p, e));
+        let meets = (e, seen) => seen.size > 0 && (seen.has('*') || e.families.has('*') || [...e.families].some(f => seen.has(f)));
+        let seen = new Set();
+        for (let e of entries) {
+            e.before = e.kind !== 'cells' && !meets(e, seen);
+            if (!e.before) for (let f of e.families) seen.add(f);
         }
+        seen.clear();
         for (let i = entries.length - 1; i >= 0; i--) {
             let e = entries[i];
-            e.where = e.before ? 'before'
-                : e.kind !== 'cells' && entries.slice(i + 1).every(n => n.where === 'after' || !shares(n, e)) ? 'after'
-                : 'run';
+            e.where = e.before ? 'before' : e.kind !== 'cells' && !meets(e, seen) ? 'after' : 'run';
+            if (e.where !== 'after') for (let f of e.families) seen.add(f);
         }
 
         let sections = { before: '', after: '' };

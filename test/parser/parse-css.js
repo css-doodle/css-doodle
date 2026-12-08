@@ -1210,6 +1210,10 @@ test('a body of statements alone still writes the caller\'s names, and comments 
     // // starts a comment in a body, quotes and all
     assert.equal(paintOf(`--f(): { a: 1; result: a; }; @content: @pattern(// don't call $f()
         fill: $f(););`), "f_1_a: 1; f_1_result: f_1_a; // don't call $f() fill: f_1_result;");
+    assert.equal(paintOf(`--f(): { a: 'http://x'; result: 1; }; @content: @pattern(fill: $f(););`),
+        "f_1_a: 'http://x'; f_1_result: 1; fill: f_1_result;");
+    assert.equal(paintOf(`--f(): { result: 1 // tail\n}; @content: @pattern(fill: $f() + 1;);`),
+        'f_1_result: 1; fill: f_1_result + 1;');
     // a texture holds a doodle, where calls are CSS
     assert.equal(paintOf(`--f(a, b): $a * $b; @content: @pattern(texture_0 { width: $f(1 + 1, 2)px; } fill: 1;);`),
         'texture_0 { width: 1 + 1 * 2px; } fill: 1;');
