@@ -709,5 +709,5 @@ function simplify({ f, g, n }, tol) {
 
 export {
     scatter, voronoi, colors, shrink, lattice, penrose, conway, delaunay, border, reacher, tiles, shake, bend,
-    inset, nearest, halfplane, pack, slice, centre, contains, edges, noiseOf, PHI,
+    inset, nearest, away, halfplane, pack, slice, centre, contains, edges, noiseOf, PHI,
 };

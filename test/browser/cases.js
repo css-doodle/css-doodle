@@ -122,6 +122,11 @@ export default [
         probes: [[2, 2, '#fff'], [50, 40, '#0078c8']],
     },
     {
+        name: 'scene-baked-outline',
+        code: `@grid: 1 / 120px; background: @scene(polygon { subtract { circle; circle { scale: .3; move: .4 .4 } } depth: .2; fill: #09f } sdf { d: 1e5 });`,
+        probes: [[2, 2, '#fff'], [80, 35, '#fff'], [40, 35, '#006bb3'], [80, 85, '#006bb3']],
+    },
+    {
         name: 'pattern-in-doodle',
         code: `@grid: 1 / 120px; background: @doodle(@grid: 2 / 100%; background: @pattern(fill: #f00););`,
         probes: [[30, 30, '#f00'], [90, 90, '#f00']],

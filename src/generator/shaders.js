@@ -88,7 +88,7 @@ export function generateFragment(fragment, textures) {
         'uniform vec2 u_seed;',
         'uniform vec2 u_slot;',
         '#define gl_FragCoord (gl_FragCoord - vec4(u_slot, 0.0, 0.0))',
-        ...textures.map(t => `uniform sampler2D ${t.name};`),
+        ...textures.map(t => `uniform highp sampler2D ${t.name};`),
         fragment,
     ].join('\n');
 }
@@ -105,6 +105,11 @@ function loadTexture(gl, image, i) {
 function uploadTexture(gl, image) {
     if (!image) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        return;
+    }
+
+    if (image.data instanceof Float32Array) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, image.width, image.height, 0, gl.RED, gl.FLOAT, image.data);
         return;
     }
 

@@ -565,7 +565,7 @@ function generateShader(grid, body, marks, textures) {
     uniform vec2 u_resolution;
     uniform float u_time;
     uniform vec2 u_seed;
-    ${textures.map(t => `uniform sampler2D ${t.name};`).join('\n')}
+    ${textures.map(t => `uniform highp sampler2D ${t.name};`).join('\n')}
     ${MARKS.record.map(name => `out vec4 ${name};`).join('\n')}
     ${head}
     void main() {

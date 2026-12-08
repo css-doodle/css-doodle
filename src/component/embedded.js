@@ -104,6 +104,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     const loadTextures = () => {
         let dpr = devicePixelRatio;
         return Promise.all(parsed.textures.map(async ({ name, value }) => {
+            if (typeof value !== 'string') return { name, value };
             let options = { width, height, instance: `${id.slice(2)}-${name}`, compiled };
             let src = await doodleToImage(host, value, options);
             if (!src) {
@@ -205,7 +206,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             }
         } else {
             let urls = stills.get(compiled) || stills.set(compiled, new Map()).get(compiled);
-            let key = !live && !textures.length && [parsed.values, width, height, parsed.vertex, parsed.fragment].join('\n');
+            let key = !live && textures.every(t => t.value?.key) && [parsed.values, width, height, parsed.vertex, parsed.fragment, ...textures.map(t => t.value.key)].join('\n');
             let fit = { scale: 1 };
             present = () => {
                 let url = urls.get(key) || canvasUrl(drawing.canvas, fit);

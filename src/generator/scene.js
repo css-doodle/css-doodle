@@ -2,10 +2,12 @@ import { readShapes, degrees, partsOf } from '../parser/parse-shape-commands.js'
 import { textOf, itemsOf } from '../parser/tokenizer.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
 import { outline } from './shapes.js';
+import { away } from './tiling.js';
 import { bounds, lists } from './polygon.js';
 import { HELPERS, DERIVATIVES, NAME, cssColor, colorReader, compileValue, words } from './pattern.js';
 import { reads, used } from '../parser/parse-body.js';
 import { glsl } from '../lib/tagged-template.js';
+import { memo } from '../lib/cache.js';
 
 const SHAPES = {
     __proto__: null,
@@ -111,6 +113,59 @@ const enclose = (balls, k = 0, n = balls.length) => {
     return [...c, Math.max(...balls.map(b => Math.hypot(b[0] - c[0], b[1] - c[1], b[2] - c[2]) + b[3])) + (n - 1) * k / 4];
 };
 
+const TILE = 256;
+
+const bake = memo((key, x0, y0, S) => {
+    let rings = JSON.parse(key), F = [], C = [], at = 0, step = S / TILE, data = new Float32Array(TILE * TILE);
+    for (let ring of rings) ring.forEach(([bx, by], i) => {
+        let [ax, ay] = ring.at(i - 1), dx = bx - ax, dy = by - ay;
+        F.push(ax, ay, dx, dy, 1 / (dx * dx + dy * dy || Infinity));
+    });
+    let size = 5 * Math.ceil(Math.sqrt(F.length / 5));
+    for (let ring of rings) {
+        let end = at + 5 * ring.length;
+        for (let a = at; a < end; a += size) {
+            let z = Math.min(a + size, end), cx = 0, cy = 0, cr = 0;
+            for (let g = a; g < z; g += 5) cx += F[g], cy += F[g + 1];
+            cx /= (z - a) / 5, cy /= (z - a) / 5;
+            for (let g = a; g < z; g += 5) cr = Math.max(cr, Math.hypot(F[g] - cx, F[g + 1] - cy), Math.hypot(F[g] + F[g + 2] - cx, F[g + 1] + F[g + 3] - cy));
+            C.push(cx, cy, cr, a, z);
+        }
+        at = end;
+    }
+    let near = (x, y, e) => {
+        for (let k = 0; k < C.length; k += 5) {
+            let h = Math.sqrt((x - C[k]) ** 2 + (y - C[k + 1]) ** 2) - C[k + 2];
+            if (h > 0 && h * h >= e) continue;
+            for (let g = C[k + 3] | 0, z = C[k + 4] | 0; g < z; g += 5) e = Math.min(e, away(F, g, x, y));
+        }
+        return e;
+    };
+    for (let j = 0; j < TILE; j++) {
+        let y = y0 + S - (j + .5) * step, xs = [], c = 0, d = Infinity;
+        for (let g = 0; g < F.length; g += 5) {
+            if ((F[g + 1] > y) != (F[g + 1] + F[g + 3] > y)) xs.push(F[g] + (y - F[g + 1]) * F[g + 2] / F[g + 3]);
+        }
+        xs.sort((a, b) => a - b);
+        for (let i = 0; i < TILE; i++) {
+            let x = x0 + (i + .5) * step;
+            while (xs[c] < x) c++;
+            d = Math.sqrt(near(x, y, (d + step) ** 2));
+            data[j * TILE + i] = c % 2 ? -d : d;
+        }
+    }
+    return data;
+});
+
+function atlas(fields, cols, rows) {
+    let W = cols * TILE, data = new Float32Array(W * rows * TILE);
+    for (let { i, data: tile } of fields.values()) {
+        let x = i % cols * TILE, y = (rows - 1 - (i / cols | 0)) * TILE;
+        for (let j = 0; j < TILE; j++) data.set(tile.subarray(j * TILE, j * TILE + TILE), (y + j) * W + x);
+    }
+    return { data, width: W, height: rows * TILE, key: [...fields.keys()].join('\n') };
+}
+
 const repeating = r => r.name === 'repeat' || r.name === 'place';
 const repeats = node => node.rows.some(repeating);
 
@@ -179,7 +234,7 @@ export default function drawScene(code, extra, report = () => {}) {
 
     let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny;
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
-    let table = [], spots = new Map();
+    let fields = new Map(), table = [], spots = new Map();
     let seeded = (site, lanes) => {
         let id = site + ':' + lanes.map(l => l.id), base = spots.get(id);
         if (base == null) {
@@ -193,7 +248,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return `g_r[${index ? `${base} + ${index}` : base}]`;
     };
     let build = (dist, warn, fit, drop = fit) => {
-        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, cut, held, open, loose, ball, sym;
+        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, cut, held, open, loose, ball, sym, spare;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
@@ -608,72 +663,49 @@ export default function drawScene(code, extra, report = () => {}) {
                     warn('missing points');
                     d = '1e5';
                 } else {
-                    let all = rings.flatMap(ring => [...ring, ring[0]]).map(([x = '0.0', y = '0.0']) => [x, y]), n = all.length, at = 0, v;
-                    let array = `vec2[${n}](${all.map(([x, y]) => `vec2(${x}, ${y})`).join(', ')})`;
+                    let all = rings.flatMap(ring => [...ring, ring[0]]).map(([x = '0.0', y = '0.0']) => [x, y]), n = all.length;
                     let [q, e, s, w] = [next(), next(), next(), next()];
-                    let plain = all.flat().every(x => !isNaN(x));
-                    if (plain) v = constant(array);
-                    else out += `vec2 ${v = next()}[${n}] = ${array};\n`;
-                    let walk = (from, to) => glsl`
-                        for (int i = ${from}; i < ${to}; i++) {
-                            vec2 a = ${v}[i], b = ${v}[i + 1] - a, w = ${q} - a, d = w - b * clamp(dot(w, b) / max(dot(b, b), 1e-12), 0.0, 1.0);
-                            ${e} = min(${e}, dot(d, d));
-                            if (g_cross(${q}, a, ${v}[i + 1])) ${s} = -${s};
-                        }
-                    ` + '\n';
+                    let plain = all.flat().every(x => !isNaN(x)), traced = plain && !fit && !spare && (n >= 64 || row(node, 'text').length);
+                    let [x0, y0, x1, y1] = bounds(all.flat()), mid = [(x1 + x0) / 2, (y1 + y0) / 2], half = [(x1 - x0) / 2, (y1 - y0) / 2];
                     out += `vec2 ${q} = ${lathe ? `vec2(length(${p}.xz), ${p}.y)` : `${p}.xy`};\n`;
-                    let mark = out.length, depth = lathe ? '' : get('depth')[0] || '0.1', guarded = plain && dist && !fit && cap, far = '1e30';
-                    if (guarded && !lathe) {
-                        let [h, c, R] = [next(), next(), next()];
-                        out += glsl`float ${h} = abs(${p}.z) - ${depth} * 0.5 + ${k}, ${c} = ${cap} * 1.0001 + ${k}, ${R} = sqrt(max(${c} * ${c} - ${h} * ${h}, 0.0)) - ${k};` + '\n';
-                        far = `${h} >= 0.0 && ${R} > ${k} ? ${R} * ${R} : 1e30`;
-                    }
-                    out += glsl`float ${e} = ${far}, ${s} = 1.0;` + '\n';
-                    if (!plain || n < 64) {
+                    let mark = out.length, depth = lathe ? '' : get('depth')[0] || '0.1', guarded = plain && dist && !fit && cap, z = glsl`abs(${p}.z) - ${depth} * 0.5`;
+                    if (traced) {
+                        let S = 1.125 * Math.max(x1 - x0, y1 - y0, 1e-5), box = [(x0 + x1 - S) / 2, (y0 + y1 - S) / 2, S];
+                        let key = JSON.stringify(rings.map(ring => ring.map(([x = 0, y = 0]) => [+x, +y])));
+                        let tile = fields.get(key) || fields.set(key, { i: fields.size, data: bake(key, ...box) }).get(key);
+                        out += glsl`float ${e} = g_sdf(${q}, vec3(${box.map(float)}), ${tile.i});` + '\n';
+                    } else {
+                        let array = `vec2[${n}](${all.map(([x, y]) => `vec2(${x}, ${y})`).join(', ')})`, v = plain ? constant(array) : next(), at = 0, far = '1e30';
+                        if (!plain) out += `vec2 ${v}[${n}] = ${array};\n`;
+                        if (guarded && !lathe) {
+                            let [h, c, R] = [next(), next(), next()];
+                            out += glsl`float ${h} = ${z} + ${k}, ${c} = ${cap} * 1.0001 + ${k}, ${R} = sqrt(max(${c} * ${c} - ${h} * ${h}, 0.0)) - ${k};` + '\n';
+                            far = `${h} >= 0.0 && ${R} > ${k} ? ${R} * ${R} : 1e30`;
+                        }
+                        out += glsl`float ${e} = ${far}, ${s} = 1.0;` + '\n';
                         for (let ring of rings) {
-                            out += walk(at, at + ring.length);
+                            out += glsl`
+                                for (int i = ${at}; i < ${at + ring.length}; i++) {
+                                    vec2 a = ${v}[i], b = ${v}[i + 1] - a, w = ${q} - a, d = w - b * clamp(dot(w, b) / max(dot(b, b), 1e-12), 0.0, 1.0);
+                                    ${e} = min(${e}, dot(d, d));
+                                    if (g_cross(${q}, a, ${v}[i + 1])) ${s} = -${s};
+                                }
+                            ` + '\n';
                             at += ring.length + 1;
                         }
-                    } else {
-                        let runs = [], circles = [];
-                        for (let ring of rings) {
-                            let len = ring.length, size = Math.ceil(Math.sqrt(len));
-                            for (let i = 0; i < len; i += size) {
-                                let j = Math.min(i + size, len), run = all.slice(at + i, at + j + 1).map(xy => xy.map(Number));
-                                let [x, y] = [0, 1].map(k => (run[0][k] + run.at(-1)[k]) / 2);
-                                let r = Math.max(...run.map(([a, b]) => Math.hypot(a - x, b - y))) + 1e-5;
-                                runs.push(`ivec2(${at + i}, ${at + j})`);
-                                circles.push(`vec3(${[x, y, r].map(v => v.toFixed(6))})`);
-                            }
-                            at += len + 1;
-                        }
-                        let m = runs.length, R = constant(`ivec2[${m}](${runs})`), C = constant(`vec3[${m}](${circles})`);
-                        out += glsl`
-                            for (int c = 0; c < ${m}; c++) {
-                                vec2 a = ${v}[${R}[c].x];
-                                ${e} = min(${e}, dot(${q} - a, ${q} - a));
-                                if (g_cross(${q}, a, ${v}[${R}[c].y])) ${s} = -${s};
-                            }
-                            for (int c = 0; c < ${m}; c++) {
-                                float h = max(length(${q} - ${C}[c].xy) - ${C}[c].z, 0.0);
-                                if (h * h >= ${e}) continue;
-                                if (g_cross(${q}, ${v}[${R}[c].x], ${v}[${R}[c].y])) ${s} = -${s};
-                                ${walk(`${R}[c].x`, `${R}[c].y`)}
-                            }
-                        ` + '\n';
                     }
-                    if (lathe) d = `${s} * sqrt(${e})`;
+                    let signed = traced ? e : `${s} * sqrt(${e})`;
+                    if (lathe) d = signed;
                     else {
                         out += glsl`
-                            vec2 ${w} = vec2(${s} * sqrt(${e}) + ${k}, abs(${p}.z) - ${depth} * 0.5 + ${k});
+                            vec2 ${w} = vec2(${signed} + ${k}, ${z} + ${k});
                         ` + '\n';
                         d = glsl`min(max(${w}.x, ${w}.y), 0.0) + length(max(${w}, 0.0)) - ${k}`;
                     }
-                    let [x0, y0, x1, y1] = bounds(all.flat()), mid = [(x1 + x0) / 2, (y1 + y0) / 2], half = [(x1 - x0) / 2, (y1 - y0) / 2];
                     ball = lathe ? [0, mid[1], 0, Math.hypot(Math.max(x1, -x0), half[1])] : [...mid, 0, Math.hypot(...half, depth / 2)];
                     if (guarded) {
                         let box = `rect(${q} - vec2(${mid.map(v => float(+v.toFixed(6)))}), vec2(${half.map(v => float(+(2 * v + 2e-5).toFixed(6)))}))`;
-                        return skip(mark, r, lathe ? box : glsl`max(${box}, abs(${p}.z) - ${depth} * 0.5)`, cap, d);
+                        return skip(mark, r, lathe ? box : glsl`max(${box}, ${z})`, cap, d);
                     }
                 }
             }
@@ -684,6 +716,7 @@ export default function drawScene(code, extra, report = () => {}) {
         let result = generate(root, 'p');
         if (dist) return { out, result, loose, open, ball };
         let used = out, size = arrays.size, rows = table.length, shade = [self, shiny];
+        spare = true;
         for (let def of tree.unused) generate(def, 'p');
         out = used;
         [self, shiny] = shade;
@@ -745,8 +778,9 @@ export default function drawScene(code, extra, report = () => {}) {
     let world = ranged && (drags || turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
     let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1);
     let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
-    let emitted = [drawn, fit.out, fit.result, bare.out, bare.result, ...lens].join('\n');
+    let shown = [drawn, bare.out, bare.result, ...lens].join('\n'), emitted = [shown, fit.out, fit.result].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
+    let cols = Math.ceil(Math.sqrt(fields.size)), rows = Math.ceil(fields.size / cols);
     let common = glsl`
     const float PI = 3.1415926535897932;
     float t;
@@ -760,6 +794,13 @@ export default function drawScene(code, extra, report = () => {}) {
     vec3 color = vec3(0.0);
     ${HELPERS}${words(emitted)}
     ${SCENE_HELPERS}
+    ${fields.size ? glsl`
+        float g_sdf(vec2 q, vec3 b, int i) {
+            vec2 o = q - clamp(q, b.xy, b.xy + b.z), uv = clamp((q - b.xy) / b.z, ${float(.5 / TILE)}, ${float(1 - .5 / TILE)});
+            float d = textureLod(u_sdf, (uv + vec2(i % ${cols}, i / ${cols})) / vec2(${cols}, ${rows}), 0.0).r;
+            return sign(d) * length(vec3(o, d));
+        }
+    ` : ''}
     `;
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let turned = drags && (turn != '0.0' || tilt != '0.0');
@@ -782,6 +823,7 @@ export default function drawScene(code, extra, report = () => {}) {
     flat out vec3 g_vhi, g_vlo, g_vc;
     ${drags ? 'flat out vec3 g_rhi, g_rlo;' : ''}
     ${ranged ? 'flat out vec3 g_whi, g_wlo;' : ''}
+    ${fields.size ? 'uniform highp sampler2D u_sdf;' : ''}
     ${common}
     ${consts(fit.out + (fit.loose ? walk.out : '') + turn + tilt)}
     float g_fit(vec3 p) {
@@ -891,7 +933,7 @@ export default function drawScene(code, extra, report = () => {}) {
     ${drags ? 'flat in vec3 g_rhi, g_rlo;' : ''}
     ${ranged ? 'flat in vec3 g_whi, g_wlo;' : ''}
     ${common}
-    ${consts(emitted)}
+    ${consts(shown)}
     float g_dist(vec3 p) {
         ${bare.out}
         return ${bare.result};
@@ -1021,5 +1063,5 @@ export default function drawScene(code, extra, report = () => {}) {
         FragColor = ${sky ? `vec4(${fin(`mix(sky, ${hit}, ${cover})`)}, 1.0)` : `vec4(${fin(hit)}, ${cover})`};
     }
   `;
-    return { vertex, fragment, textures: [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('tilt')] };
+    return { vertex, fragment, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('tilt')] };
 }

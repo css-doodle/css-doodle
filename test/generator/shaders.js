@@ -7,7 +7,7 @@ test('a fragment gets the version, FragColor, the uniforms and its samplers, and
     let fragment = 'precision mediump float; void main() { gl_FragColor = vec4(pos, 0.0, 1.0); }';
     let source = generateFragment(fragment, [{ name: 'tex' }]);
     assert.ok(source.startsWith('#version 300 es\n'));
-    for (let line of ['out vec4 FragColor;', 'uniform vec2 u_resolution;', 'uniform float u_time;', 'uniform vec2 u_seed;', 'uniform sampler2D tex;']) {
+    for (let line of ['out vec4 FragColor;', 'uniform vec2 u_resolution;', 'uniform float u_time;', 'uniform vec2 u_seed;', 'uniform highp sampler2D tex;']) {
         assert.ok(source.includes('\n' + line + '\n'), line);
     }
     assert.ok(source.endsWith('\n' + fragment));

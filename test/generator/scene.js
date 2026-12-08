@@ -10,10 +10,17 @@ const extra = {
 // the compiled scene function and the warnings it produced
 function scene(code) {
     let warnings = [];
-    let { fragment, vertex, seeded } = draw(code, extra, message => warnings.push(message));
+    let { fragment, vertex, seeded, textures } = draw(code, extra, message => warnings.push(message));
     let body = fragment.slice(fragment.indexOf('vec4 g_scene'), fragment.indexOf('void main'));
     let dist = fragment.slice(fragment.indexOf('float g_dist'), fragment.indexOf('vec4 g_scene'));
-    return { body, dist, fragment, vertex, seeded, warnings };
+    return { body, dist, fragment, vertex, seeded, textures, warnings };
+}
+
+// the baked signed distance of a scene's one outline, at the texel under (x, y)
+function field(code) {
+    let { fragment, textures: [{ value: { data } }] } = scene(code);
+    let [x0, y0, S] = fragment.match(/g_sdf\(g_\d+, vec3\(([^)]*)\)/)[1].split(',').map(Number);
+    return (x, y) => data[Math.floor((y0 + S - y) / S * 256) * 256 + Math.floor((x - x0) / S * 256)];
 }
 
 test('a quoted ( or ) inside a body in parentheses does not end it', () => {
@@ -403,7 +410,7 @@ test('polygon takes points and a depth', () => {
 
 test('a polygon behind a nearer part looks for its outline only as far as it could still come nearer', () => {
     let { dist } = scene('sphere { r: .1 } polygon { points: 0 0, 0 .4, .2 0; depth: .1; round: .02 }');
-    let [, h, R] = dist.match(/float (g_\d+) = abs\(p\.z\) - \.1 \* 0\.5 \+ \.02, (g_\d+) = g_\d+ \* 1\.0001 \+ \.02, (g_\d+) = sqrt\(max\(\2 \* \2 - \1 \* \1, 0\.0\)\) - \.02;/).filter((_, i) => i != 2);
+    let [, h, , R] = dist.match(/float (g_\d+) = abs\(p\.z\) - \.1 \* 0\.5 \+ \.02, (g_\d+) = g_\d+ \* 1\.0001 \+ \.02, (g_\d+) = sqrt\(max\(\2 \* \2 - \1 \* \1, 0\.0\)\) - \.02;/);
     assert.match(dist, new RegExp(`float g_\\d+ = ${h} >= 0\\.0 && ${R} > \\.02 \\? ${R} \\* ${R} : 1e30, g_\\d+ = 1\\.0;`));
     for (let code of ['polygon { points: 0 0, 0 .4, .2 0 }', 'sphere { r: .1 } lathe { points: 0 0, .2 .2, 0 .4 }']) {
         assert.match(scene(code).dist, /float g_\d+ = 1e30, g_\d+ = 1\.0;/, code);
@@ -748,20 +755,20 @@ test('a turning view fits at the same times as the model, so the camera holds st
 test('a polygon takes a @shape body as its outline, holes and all', () => {
     let { body, fragment, warnings } = scene('polygon { heart; depth: .2 }');
     assert.deepEqual(warnings, []);
-    assert.match(fragment, /const vec2 g_c0\[\] = vec2\[181\]\(/);
-    assert.match(fragment, /const ivec2 g_c1\[\] = ivec2\[13\]\(ivec2\(0, 14\),ivec2\(14, 28\),/);
-    assert.match(fragment, /const vec3 g_c2\[\] = vec3\[13\]\(/);
-    assert.match(body, /if \(h \* h >= g_\d+\) continue;/);
-    let ring = scene('polygon { subtract { circle; circle { scale: .5 } } depth: .2 }').fragment;
-    assert.match(ring, /ivec2\(168, 171\),ivec2\(172, 182\)/);
-    assert.match(scene('polygon { union { circle*8 { scale: .3; move: 0 .6; rotate: n * 45 } } depth: .1 }').fragment, /vec2\[258\]/);
-    assert.match(scene('polygon { heart; points: 64; depth: .2 }').fragment, /const vec2 g_c0\[\] = vec2\[65\]/);
-    assert.match(scene('polygon { heart; points: 1000 }').fragment, /const vec2 g_c0\[\] = vec2\[257\]/);
+    // a long outline is baked into a distance texture, not walked in the shader
+    assert.match(body, /g_sdf\(g_\d+, vec3\([^)]*\), 0\)/);
+    assert.doesNotMatch(fragment, /vec2\[/);
+    let ring = field('polygon { subtract { circle; circle { scale: .5 } } depth: .2 }');
+    assert.deepEqual([[0, 0], [.75, 0], [0, -.75], [1.05, 0]].map(([x, y]) => Math.sign(ring(x, y))), [1, -1, -1, 1]);
+    assert.ok(Math.abs(ring(.75, 0) + .25) < .01, ring(.75, 0));
+    let circles = field('polygon { union { circle*8 { scale: .3; move: 0 .6; rotate: n * 45 } } depth: .1 }');
+    assert.deepEqual([[0, 0], [0, .6], [.6, 0], [0, 1]].map(([x, y]) => Math.sign(circles(x, y))), [1, -1, -1, 1]);
+    assert.match(scene('polygon { heart; points: 12; depth: .2 }').fragment, /const vec2 g_c0\[\] = vec2\[13\]/);
     assert.deepEqual(scene('polygon { cirle; depth: .2 }').warnings, ['unknown cirle']);
     // a hole too small to keep is left out, not the polygon
     let speck = scene('polygon { subtract { heart; circle { scale: .01 } } }');
     assert.deepEqual(speck.warnings, []);
-    assert.match(speck.fragment, /const vec2 g_c0\[\] = vec2\[255\]/);
+    assert.ok(field('polygon { subtract { heart; circle { scale: .01 } } }')(0, 0) < 0);
     let path = 'M0 0 L10 0 Q14 6 6 10 L0 10 Z';
     let own = scene(`polygon { path: ${path} }`);
     assert.deepEqual(own.warnings, []);
@@ -801,17 +808,22 @@ test('a lathe turns an outline around y', () => {
         return canvas;
     } };
     try {
-        let [l, r] = xs('lathe { text: O }');
-        assert.ok(Math.abs(l) < .01 && Math.abs(r - 1) < .01, `${l} ${r}`);
-        [l, r] = xs('polygon { text: O }');
-        assert.ok(Math.abs(l + 1) < .01 && Math.abs(r - 1) < .01, `${l} ${r}`);
+        let signs = (code, xs) => {
+            let f = field(code);
+            return xs.map(x => Math.sign(f(x, 0)));
+        };
+        assert.deepEqual(signs('lathe { text: O }', [-.02, .02, .98, 1.02]), [1, -1, -1, 1]);
+        assert.deepEqual(signs('polygon { text: O }', [-1.02, -.98, .98, 1.02]), [1, -1, -1, 1]);
     } finally {
         delete globalThis.document;
     }
 });
 
 test('an outline reads the n of its copy', () => {
-    let radii = code => [...scene(code).fragment.matchAll(/g_c\d+\[\] = vec2\[\d+\]\(vec2\(([\d.]+),/g)].map(m => +(+m[1]).toFixed(3));
+    let radii = code => {
+        let tiles = new Map([...scene(code).fragment.matchAll(/g_sdf\(g_\d+, vec3\(([^)]*)\), (\d+)\)/g)].map(([, box, i]) => [i, box]));
+        return [...tiles.values()].map(box => +(box.split(',')[2] / 2.25).toFixed(3));
+    };
     assert.deepEqual(radii('lathe*3 { move: n 0 0; circle { r: .1 + .05n } }'), [.15, .2, .25]);
     assert.deepEqual(radii('polygon*2x2 { circle { r: .1 * ny } }'), [.1, .2]);
     assert.deepEqual(radii('lathe*2 {{ circle { r: .1 } } { circle { r: n * .15 } }}'), [.1, .3]);
