@@ -615,6 +615,9 @@ test('a match block draws its rows where its test holds', () => {
     assert.equal(shape('points: 5; r: 1; match(1 > 0) { r: .5 }'), shape('points: 5; r: .5'));
     assert.equal(shape('points: 5; r: 1; match(1 < 0) { r: .5 }'), shape('points: 5; r: 1'));
     assert.equal(shape('union { circle*2 { scale: .2; match(n > 1) { move: .5 0 } } }'), shape('union { circle { scale: .2 } circle { scale: .2; move: .5 0 } }'));
+    // scale: 0 hides a copy
+    assert.equal(generateShape('circle*2 { scale: .2; move: (n - 1.5) 0; match(n > 1) { scale: 0 } }').points.rings.length, 1);
+    assert.equal(generateShape('square; scale: 0').clip, 'polygon(50% 50%,50% 50%,50% 50%,50% 50%)');
     assert.deepEqual(shapeWarnings('points: 5; match(i > 2) { r: .5 }'), ['unset r']);
     // arms are checked as in @pattern
     assert.deepEqual(shapeWarnings('r: 1; match { else { r: .5 } i > 1 { r: .2 } }'), ['misplaced else']);

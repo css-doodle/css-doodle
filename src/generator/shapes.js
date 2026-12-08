@@ -112,7 +112,10 @@ function faces3(pieces) {
 
 function parsePair(input, fallback, context) {
     let [a, b = a] = partsOf(input);
-    return [a, b].map(v => v === undefined ? fallback : evaluate(v, context) || fallback);
+    return [a, b].map(v => {
+        let x = v === undefined ? NaN : evaluate(v, context);
+        return isNaN(x) ? fallback : x;
+    });
 }
 
 function createPointFunction(props, split) {
