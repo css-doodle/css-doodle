@@ -640,11 +640,11 @@ test('a row that runs into the next row or shape is reported', () => {
     assert.deepEqual(shapeWarnings('text: "a: b"; move: max(.1, .2) 0'), []);
 });
 
-test('a group merges its first 32 shapes and reports the rest', () => {
-    let group = 'union { circle*40 { scale: .02; move: (n * .045 - .9) 0 } }';
-    assert.equal(generateShape(group).points.rings.length, 32);
+test('a group merges its first 64 shapes and reports the rest', () => {
+    let group = 'union { circle*70 { scale: .01; move: (n * .025 - .9) 0 } }';
+    assert.equal(generateShape(group).points.rings.length, 64);
     assert.deepEqual(shapeWarnings(group), ['shape limit']);
-    assert.deepEqual(shapeWarnings('union { circle*4x8 { scale: .1 } }'), []);
+    assert.deepEqual(shapeWarnings('union { circle*8x8 { scale: .1 } }'), []);
 });
 
 test('a curve in t gets as many points as a circle unless points says otherwise; corners at the top are a polygon', () => {

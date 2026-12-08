@@ -165,7 +165,7 @@ const COMMANDS = new Set('points split turn r t x y rotate move scale mirror rou
 export const PAINT = /^(stroke|fill|clip|marker|mask|animate|draw)/;
 const KNOWN = new Set([...COMMANDS, ...'seed direction dir aspect gap density relax spread bound jitter shift edge slide pair op star size'.split(' ')]);
 
-const MAX_MEMBERS = 32;
+const MAX_MEMBERS = 64;
 
 function check(node, warn, visit) {
     let name = node.name.split(' ')[0];
