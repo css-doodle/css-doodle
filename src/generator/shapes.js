@@ -35,33 +35,33 @@ const fit = memo(commands => {
     return `${commands}; move: ${-(x0 + x1) / 2} ${-(y0 + y1) / 2}; scale: ${2 / max(x1 - x0, y1 - y0)}`;
 });
 
+const up = k => `rotate: ${90 % (360 / k)}`;
+
 const presetShapes = {
     __proto__: null,
 
     square:   css`split: 4; ${ngon(4)}; rotate: -45; scale: ${sqrt(2)}`,
-    pentagon: css`split: 5; ${ngon(5)}; rotate: -54`,
+    pentagon: () => fit(css`split: 5; ${ngon(5)}; rotate: -54`),
     circle:   css`split: 180`,
     hexagon:  css`split: 6; ${ngon(6)}; rotate: -30`,
-    octagon:  css`split: 8; ${ngon(8)}; rotate: -22.5`,
+    octagon:  () => fit(css`split: 8; ${ngon(8)}; rotate: -22.5`),
     triangle: () => fit(css`split: 3; ${ngon(3)}; rotate: -30`),
-    bean:     () => fit(css`split: 180; r: sin(t)^3 + cos(t)^3`),
     fish:     css`subtract {union{leaf .6 {rotate: 90; scale: .72; move: .25 0} polygon { points: -.35 0, -.95 .52, -.75 0, -.95 -.52 }} circle {scale: .065; move: .58 .1}} round: .03`,
-    infinity: css`split: 180; x: cos(t) / (sin(t)^2 + 1); y: x * sin(t)`,
     drop:     () => fit(css`split: 180; rotate: -90; x: sin(t); y: (1 + sin(t)) * cos(t) / 1.6`),
     vase:     css`split: 240; x: sign(sin(t)) * (.27 - .2cos(t) - .07cos(2t) + .09cos(3t)); y: cos(t)`,
     windmill: css`split: 18; R: seq(.618, 1, 0); T: seq(t-.55, t, t); x: R * cos(T); y: R * sin(T)`,
     heart:    () => fit(css`split: 180; a: cos(t)*13/18 - cos(2t)*5/18; b: cos(3t)/18 + cos(4t)/18; x: -.9 * sin(t)^3; y: 1.1 * (a - b)`),
     star(k = 5, inner = 1 / PHI ** 2) {
         k = clamp(k, 3, 10);
-        return css`split: ${2 * k}; ${ngon(k, clamp(inner, .05, 1))}; rotate: ${90 % (360 / k)}`;
+        return fit(css`split: ${2 * k}; ${ngon(k, clamp(inner, .05, 1))}; ${up(k)}`);
     },
     clover(k = 3) {
         k = clamp(k, 3, 10);
-        return css`split: 240; r: ${k % 2 ? `cos(${k}t)` : `abs(cos(${k / 2}t))`}`;
+        return fit(css`split: 240; r: ${k % 2 ? `cos(${k}t)` : `abs(cos(${k / 2}t))`}; ${up(k)}`);
     },
     hypocycloid(k = 3) {
         k = clamp(k, 3, 10);
-        return fit(css`split: 240; k: ${k}; x: (k-1)*cos(t) + cos((k-1)*t); y: (k-1)*sin(t) - sin((k-1)*t)`);
+        return fit(css`split: 240; k: ${k}; x: (k-1)*cos(t) + cos((k-1)*t); y: (k-1)*sin(t) - sin((k-1)*t); ${up(k)}`);
     },
     cloud(k = 3) {
         k = clamp(k, 1, 10);
@@ -73,7 +73,7 @@ const presetShapes = {
     },
     bud(k = 3) {
         k = clamp(k, 3, 10);
-        return fit(css`split: 240; r: 1 + .2 * cos(${k}t)`);
+        return fit(css`split: 240; r: 1 + .2 * cos(${k}t); ${up(k)}`);
     },
     cross(k = .3) {
         k = clamp(k, .05, 1);

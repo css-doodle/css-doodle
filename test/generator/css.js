@@ -134,7 +134,7 @@ test('@svg, @svg-filter and @once read the sequence around them', () => {
 test('@shape, @plot and @tile in @svg give plain numbers where the box is 2 across, y down', () => {
     // path data, the same outline as the clip-path one
     let star = svgImage('background: @svg(path { d: @shape(star) })');
-    assert.match(star, /<path d="M0\.951056516295 -0\.309016994375L[^"]*L0 -1L[^"]*Z"\/>/);
+    assert.match(star, /<path d="M1 -0\.22451398829L[^"]*L0 -0\.951056516295L[^"]*Z"\/>/);
     let clip = css('clip-path: @shape(star);').match(/polygon\(([^)]+)\)/)[1].split(',').map(p => p.trim().split(' ').map(parseFloat));
     let path = star.match(/d="M([^"]+)Z"/)[1].split('L').map(p => p.split(' ').map(Number));
     assert.deepEqual(path.map(([x, y]) => [x, y].map(v => +((v + 1) * 50).toFixed(6))), clip.map(p => p.map(v => +v.toFixed(6))));
@@ -169,7 +169,7 @@ test('@shape, @plot and @tile in @svg give plain numbers where the box is 2 acro
     // a read of the cell's piece in the svg still waits for the @tile after it
     assert.match(cells('background: @svg(text { content: @tile.k }); clip-path: @tile.voronoi(points: 3);', '3x1'), /%3Ctext%3E3%3C\/text%3E/);
     // outside @svg nothing changes
-    assert.match(css('clip-path: @shape(star);'), /clip-path:polygon\(97\.5528258148% 34\.5491502813%/);
+    assert.match(css('clip-path: @shape(star);'), /clip-path:polygon\(100% 38\.7743005855%/);
 });
 
 test('random(a, b, …) gives one draw for its arguments across the doodle, under its seed', () => {

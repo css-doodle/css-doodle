@@ -50,13 +50,19 @@ test('fitted presets fill the box, centred', () => {
         }
         return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map(Math.round);
     };
-    for (let shape of ['squircle', 'squircle 1', 'squircle .5', 'bud 4', 'hypocycloid 4']) {
+    for (let shape of ['squircle', 'squircle 1', 'squircle .5', 'bud 4', 'hypocycloid 4', 'octagon']) {
         assert.deepEqual(bounds(shape), [0, 100, 0, 100], shape);
     }
     // the longer side touches, the shorter one is centred
     assert.deepEqual(bounds('cloud 1'), [0, 100, 7, 93]);
     assert.deepEqual(bounds('triangle'), [0, 100, 7, 93]);
-    assert.deepEqual(bounds('hypocycloid 3'), [7, 93, 0, 100]);
+    assert.deepEqual(bounds('hypocycloid 3'), [0, 100, 7, 93]);
+    assert.deepEqual(bounds('star'), [0, 100, 2, 98]);
+    // shapes with k tips put one on top
+    for (let shape of ['star', 'star 6', 'clover', 'clover 4', 'bud', 'hypocycloid 5']) {
+        let top = generateShape(shape).points.map(p => String(p).split(' ').map(parseFloat)).sort((a, b) => a[1] - b[1])[0];
+        assert.equal(Math.round(top[0]), 50, shape);
+    }
 });
 
 test('prototype names are not preset shapes', () => {
