@@ -424,7 +424,7 @@ function border(rings, count) {
 }
 
 function reacher([x0, y0, x1, y1], inside, grow, derived) {
-    let corners = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].filter(c => inside(...c));
+    let e = (x1 - x0) * 1e-9, corners = [[x0 + e, y0 + e], [x1 - e, y0 + e], [x1 - e, y1 - e], [x0 + e, y1 - e]].filter(c => inside(...c));
     let crosses = p => {
         for (let i = 0; i < p.length; i += 2) {
             let ax = p[i], ay = p[i + 1], dx = p[(i + 2) % p.length] - ax, dy = p[(i + 3) % p.length] - ay, t0 = 0, t1 = 1;

@@ -762,7 +762,7 @@ test('lattice tiles stop at the doodle\'s edge, so a border-shape outline meets 
     let tiles = (fn, shape) => Array.from({ length: 49 }, (_, i) => fn(cell(49, i + 1), env)(exact(shape)));
     let coords = list => list.flatMap(t => [...String(t).matchAll(/(-?[\d.]+)%/g)].map(m => +m[1]));
     for (let [fn, shape] of [[Function.tile.grid, 'square; jitter: .3'], [Function.tile.hex, 'square'], [Function.tile.triangle, 'square; edge: .1 * sin(t)'],
-        [Function.tile.penrose, 'square'], [Function.tile.grid, 'square; op: k']]) {
+        [Function.tile.penrose, 'square'], [Function.tile.penrose, 'points: -1 -1, 1 -1, 1 1, -1 1'], [Function.tile.grid, 'square; op: k']]) {
         let list = tiles(fn, shape);
         assert.ok(coords(list).every(v => v >= 0 && v <= 100) && covered(list), shape);
     }
