@@ -666,8 +666,9 @@ function drawsMarks(tokens) {
     return tokens.some(t => t.type === 'statement' ? t.name === 'place' : t.name !== 'repeat' && (t.arms || [t]).some(a => Array.isArray(a.value) && drawsMarks(a.value)));
 }
 
-export default function drawPattern(code, extra, warn = () => {}) {
+export default function drawPattern(code, extra, warn = () => {}, filter) {
     let tokens = parsePattern(code);
+    if (filter) tokens.unshift({ type: 'texture', name: 'source' });
     let ctx = {
         extra, warn, id: 0, sites: 0, types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2' }, counts: new Map(), readonly: new Set(), declared: new Set(),
         unknown: colorReader(extra, name => warn(name == 'grid' ? 'use X,Y' : `${/^(fill|shape)$/.test(name) ? 'invalid' : 'unknown'} ${name}`), BUILTINS),

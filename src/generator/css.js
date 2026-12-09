@@ -629,14 +629,20 @@ class Rules {
                 return;
             }
         }
-        let id = this.nextId('pattern');
         let special = isSpecialSelector(selector);
+        let filter = property === 'filter' && /^(paint|pattern)$/.test(fname);
+        if (filter && selector !== ':host') {
+            this.warn('filter unsupported', node);
+            return;
+        }
+        if (filter) this.props.hasFilter = true;
+        let id = this.nextId('pattern');
         this.patterns[id] = {
             source,
             target: {
                 selector: special ? (isHostSelector(selector) ? ':host' : ':container') : (property === '@grid') ? ':host' : cell.id,
                 pseudo: isPseudoSelector(selector),
-                type: (!special && property === '@content') ? 'content' : 'background',
+                type: filter ? 'filter' : (!special && property === '@content') ? 'content' : 'background',
             },
             arg: node.size,
             id: '--' + id,
@@ -1205,6 +1211,9 @@ class Rules {
         if (this.uniforms.time) {
             styles.container += `:host,.host {animation:${timePrefix.animation};}`;
             keyframes = timeKeyframes + keyframes;
+        }
+        if (this.props.hasFilter) {
+            styles.container += 'canvas[content] {gap:inherit;background:inherit;}:where(canvas[content] > grid) {background:inherit;}';
         }
 
         let { host, container, cells, backdrop } = styles;

@@ -1105,6 +1105,21 @@ test('@pattern is @paint', () => {
     assert.equal(Object.values(wrapped)[0].source, 'fill: @p(red, #00f), @p(red, #00f);');
 });
 
+test('filter: @paint() works on :doodle only', () => {
+    let compiled = compile(':doodle { filter: @paint(fill: texture(source, uv)) blur(2px); }');
+    let [pattern] = Object.values(compiled.patterns);
+    assert.equal(pattern.target.type, 'filter');
+    assert.ok(compiled.props.hasFilter);
+    assert.match(compiled.styles.all, /canvas\[content\] \{gap:inherit;background:inherit;\}/);
+    assert.match(compiled.styles.all, /filter:\$\{pattern-1\} blur\(2px\)/);
+    for (let code of ['filter: @paint(fill: 1);', ':doodle:hover { filter: @paint(fill: 1); }']) {
+        let { patterns, props, warnings } = compile(code);
+        assert.deepEqual(Object.keys(patterns), [], code);
+        assert.ok(!props.hasFilter, code);
+        assert.equal(warnings[0]?.message, 'filter unsupported', code);
+    }
+});
+
 test('@scene bodies evaluate their @ functions per cell, like @svg', () => {
     let { patterns } = compile('--k: 2; background: @scene(/* @r(9) */ fill: @p(#f00); box { size: @i * $k; rotate: π });', '2x1');
     assert.deepEqual(Object.values(patterns).map(p => p.source), [

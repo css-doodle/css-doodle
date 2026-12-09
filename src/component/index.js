@@ -23,7 +23,7 @@ import { utime, UTime } from '../core/uniforms.js';
 import { compile } from '../generator/glsl-math-transformer.js';
 import { stampSvgImages, hasImageClock, TRANSITION_NONE } from './clock.js';
 import { createReplacer } from './doodle-image.js';
-import { draw } from './embedded.js';
+import { draw, drawChildren } from './embedded.js';
 import { getBasicStyles, createGrid } from './markup.js';
 
 const propertyRules = new Map();
@@ -703,6 +703,7 @@ if (typeof HTMLElement !== 'undefined') {
             if (cells) {
                 this.shadowRoot.replaceChildren();
                 if (hasEntries(compiled.content)) warn('@content unsupported');
+                if (compiled.props.hasFilter) warn('filter unsupported');
                 this.mount(compiled);
                 this.pauseCells();
             } else if (rebuild) {
@@ -734,7 +735,8 @@ if (typeof HTMLElement !== 'undefined') {
             return !!cells || grid.x !== x || grid.y !== y || grid.z !== z
                 || JSON.stringify(old.content) !== JSON.stringify(compiled.content)
                 || !old.styles.cells || !compiled.styles.cells
-                || old.styles.backdrop !== compiled.styles.backdrop;
+                || old.styles.backdrop !== compiled.styles.backdrop
+                || old.props.hasFilter !== compiled.props.hasFilter;
         }
 
         buildGrid(compiled, grid) {
@@ -743,10 +745,17 @@ if (typeof HTMLElement !== 'undefined') {
             let sheet = hasTransition || !hasPlaceholder(styles.all)
                 ? getBasicStyles(grid) + styles.main
                 : (styles.top + getBasicStyles(grid) + styles.all).replace(RE_PLACEHOLDER, '');
+            let filter = compiled.props.hasFilter && CanvasRenderingContext2D.prototype.drawElementImage;
+            let cells = (styles.cells || styles.container || hasEntries(content)) ? createGrid(grid, compiled) : '';
             this.shadowRoot.innerHTML = css`
                 <style>${sheet.replace(/<\/(style)/gi, '<\\/$1')}</style>
-                ${(styles.cells || styles.container || hasEntries(content)) ? createGrid(grid, compiled) : ''}
+                ${filter ? `<canvas content="drawable">${cells}</canvas>` : cells}
             `;
+            if (filter) {
+                let canvas = this.shadowRoot.querySelector('canvas');
+                for (let el of canvas.children) el.setAttribute('drawable', '');
+                canvas.onpaint = () => drawChildren(canvas);
+            }
             if (hasTransition) {
                 this.reflow();
             }

@@ -93,11 +93,15 @@ export function generateFragment(fragment, textures) {
     ].join('\n');
 }
 
-function loadTexture(gl, image, i) {
+function loadTexture(gl, { name, value: image }, i) {
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + i);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    if (name === 'source') {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
     uploadTexture(gl, image);
     return texture;
 }
@@ -265,7 +269,7 @@ export default function drawShader(shaders, seed, onLost) {
     const vertex = fill(shaders.vertex?.trim() || DEFAULT_VERTEX_SHADER);
     const fragment = generateFragment(fill(shaders.fragment), textures);
     const stride = marks && marks.record.length * 16;
-    const uploaded = textures.map(t => t.value);
+    const uploaded = [...textures];
     const raster = size => Math.min(size * dpr, MAX_TEXTURE_SIZE) | 0;
     const atlas = transfer && raster(shaders.width) * raster(shaders.height) <= 3e6;
 
@@ -280,7 +284,7 @@ export default function drawShader(shaders, seed, onLost) {
         entries = [acquireProgram(surface, vertex, fragment, marks?.record)];
         program = entries[0].program;
         drawing.canvas = surface.canvas;
-        textureList = uploaded.map((image, i) => loadTexture(gl, image, i));
+        textureList = uploaded.map((t, i) => loadTexture(gl, t, i));
         uniforms = null;
         if (marks) {
             entries.push(acquireProgram(surface, marks.vertex, generateFragment(marks.fragment, [])));
@@ -379,9 +383,9 @@ export default function drawShader(shaders, seed, onLost) {
         images.forEach((n, i) => {
             gl.activeTexture(gl.TEXTURE0 + i);
             gl.bindTexture(gl.TEXTURE_2D, textureList[i]);
-            if (n.value !== uploaded[i]) {
+            if (n !== uploaded[i]) {
                 uploadTexture(gl, n.value);
-                uploaded[i] = n.value;
+                uploaded[i] = n;
             }
         });
 

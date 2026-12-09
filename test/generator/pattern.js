@@ -1019,6 +1019,15 @@ test('texture blocks: the last of a name wins, only at the top level', () => {
     assert.deepEqual(messages, ['misplaced texture']);
 });
 
+test('a filter reads the doodle as the source texture', () => {
+    let messages = [];
+    let { fragment, textures } = draw('fill: texture(source, uv + .1)', extra, m => messages.push(m), true);
+    assert.deepEqual(messages, []);
+    assert.deepEqual(textures.map(t => t.name), ['source']);
+    assert.match(fragment, /g_color = texture\(source, \(uv \+ \.1\)\);/);
+    assert.deepEqual(warnings('fill: texture(source, uv)'), ['unknown source']);
+});
+
 test('rect() and segment() are floats a fill or shape can read', () => {
     let warned = [];
     let { fragment: out } = draw('d: rect(pos, .6); e: segment(pos, vec2(0), vec2(.3, .3)); shape: rect(du, dv, .4); fill: hsl(d + e, .5, .5);', extra, m => warned.push(m));

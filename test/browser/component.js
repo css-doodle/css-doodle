@@ -581,6 +581,15 @@ describe('component', { concurrency: 4 }, () => {
         assertColor(image, 115, 60, '#fff');
     }));
 
+    test('filter: @paint() draws the doodle through its shader, then the CSS filters after it', () => chrome.withPage(async page => {
+        let el = await mount(page, ':doodle { @grid: 2 / 120px; gap: 20px; background: #00f; filter: @paint(fill: texture(source, uv).bgra) opacity(.5); } background: #f00;');
+        let live = await page.evaluate(() => !!CanvasRenderingContext2D.prototype.drawElementImage);
+        let { image } = await shot(page, el);
+        assertColor(image, 20, 20, live ? '#8080ff' : '#ff8080');
+        assertColor(image, 60, 60, live ? '#ff8080' : '#8080ff');
+        assert.deepEqual(await el.evaluate(el => el.warnings), []);
+    }));
+
     test('a still pattern reads the pointer over the doodle as mouse, from each cell, and from the center until it moves', () => chrome.withPage(async page => {
         // red within 10px of mouse, green while mouse is right of the cell
         let el = await mount(page, '@grid: 2x1 / 120px 60px; background: @pattern(fill: 1 - step(10px, length(pos - mouse)), step(.5, mouse.x), 0);');

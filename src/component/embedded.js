@@ -76,13 +76,27 @@ function canvasUrl(canvas, fit) {
     return `url("${url}")`;
 }
 
+export function drawChildren(canvas) {
+    let paper = canvas.getContext('2d'), w = canvas.offsetWidth * devicePixelRatio | 0, h = canvas.offsetHeight * devicePixelRatio | 0;
+    if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+    } else {
+        paper.clearRect(0, 0, w, h);
+    }
+    for (let el of canvas.children) paper.drawElementImage(el, 0, 0, w, h);
+}
+
 async function patternToImage(host, pattern) {
+    let filter = pattern.target.type === 'filter';
+    if (filter && !pattern.inside) host.vars.setProperty(pattern.id, ' ');
+    if (filter && (pattern.inside || !host.shadowRoot.querySelector('canvas[content]'))) return;
     let addon = pattern.fname?.split('.').reduce((fn, key) => fn?.[key], Func);
     let generate = pattern.fname === 'scene' ? generateScene : addon?.shader || generatePattern;
     let warn = message => host.report([{ message }]);
     let source;
     try {
-        source = generate(pattern.source, host.extra, warn);
+        source = generate(pattern.source, host.extra, warn, filter);
     } catch (err) {
         warn(err.message);
         return;
@@ -100,11 +114,12 @@ async function patternToImage(host, pattern) {
 
 async function shaderToImage(host, { source: parsed, cell, id, arg, target, compiled, inside }) {
     let fixed = arg && parseGrid(arg, Infinity);
-    let width = fixed?.x, height = fixed?.y, textures = [];
+    let width = fixed?.x, height = fixed?.y, textures = [], filter = target.type === 'filter';
     const loadTextures = () => {
         let dpr = devicePixelRatio;
-        return Promise.all(parsed.textures.map(async ({ name, value }) => {
-            if (typeof value !== 'string') return { name, value };
+        return Promise.all(parsed.textures.map(async t => {
+            let { name, value } = t;
+            if (typeof value !== 'string') return t;
             let options = { width, height, instance: `${id.slice(2)}-${name}`, compiled };
             let src = await doodleToImage(host, value, options);
             if (!src) {
@@ -146,7 +161,9 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     let renders = host.shaderRenders;
     if (renders.has(id)) return;
     let elements;
-    if (target.selector === ':host' || (target.selector === ':container' && host._cells)) {
+    if (filter) {
+        elements = [host.shadowRoot.querySelector('canvas[content]')];
+    } else if (target.selector === ':host' || (target.selector === ':container' && host._cells)) {
         elements = [host.frame];
     } else if (target.selector === ':container') {
         elements = [host.shadowRoot.querySelector('grid')];
@@ -176,10 +193,23 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     }
     if (!fixed) ({ width, height } = measure());
     let turned = [0, 0], pointer, queued, redraw;
+    if (filter) element.onpaint = () => {
+        drawChildren(element);
+        if (!fixed) ({ width, height } = measure());
+        textures = textures.map(t => t.name === 'source' ? { name: 'source', value: element } : t);
+        redraw?.();
+    };
 
     const tick = drawing => {
-        let present, live = drawing.animated || parsed.drag || drawing.mouse;
-        if (content) {
+        let present, live = drawing.animated || parsed.drag || drawing.mouse || filter;
+        if (filter) {
+            let paper = element.getContext('2d');
+            present = () => {
+                let { canvas, rect: [x, y, w, h] } = drawing;
+                paper.clearRect(0, 0, element.width, element.height);
+                paper.drawImage(canvas, x, y, w, h, 0, 0, element.width, element.height);
+            }
+        } else if (content) {
             let views, out;
             present = () => {
                 if (!views) {
@@ -223,7 +253,8 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         };
 
         let painted = !live && drawing.paint(width, height, textures, present).finally(drawing.dispose);
-        if (live) frame(now)?.();
+        if (filter) element.requestPaint();
+        else if (live) frame(now)?.();
         redraw = drawing.redraw = () => frame(now)?.();
 
         if (drawing.animated) {
@@ -236,7 +267,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         renders.get(id)?.dispose();
         renders.set(id, drawing);
 
-        if (!fixed && !host.observers.has(id)) {
+        if (!fixed && !filter && !host.observers.has(id)) {
             watch();
         }
         if (parsed.drag && !host.observers.has(id + '-drag')) {
@@ -310,7 +341,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             textures = result;
         }
         try {
-            let drawing = generateShaders({ ...parsed, textures, width, height, transfer: content }, host.seed, () => {
+            let drawing = generateShaders({ ...parsed, textures, width, height, transfer: content || filter }, host.seed, () => {
                 host.report([{ message: 'WebGL lost' }]);
             });
             await drawing.ready;
