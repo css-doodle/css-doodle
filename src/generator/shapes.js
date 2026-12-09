@@ -38,7 +38,7 @@ const fit = memo(commands => {
 const presetShapes = {
     __proto__: null,
 
-    square:   css`split: 4; ${ngon(4)}; rotate: -45; scale: 1.42`,
+    square:   css`split: 4; ${ngon(4)}; rotate: -45; scale: ${sqrt(2)}`,
     pentagon: css`split: 5; ${ngon(5)}; rotate: -54`,
     circle:   css`split: 180`,
     hexagon:  css`split: 6; ${ngon(6)}; rotate: -30`,

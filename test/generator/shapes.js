@@ -502,7 +502,7 @@ test('move, rotate, scale, grow and frame run in the order written', () => {
     assert.equal(points('points: 3; rotate: .25turn'), points('points: 3; rotate: 90'));
     assert.equal(points('points: 3; rotate: 30deg'), points('points: 3; rotate: 30'));
     // a preset's own steps come first
-    assert.equal(points('square; scale: .5'), points('points: 4; rotate: -45; scale: 1.42; scale: .5'));
+    assert.equal(points('square; scale: .5'), points('points: 4; rotate: -45; scale: sqrt(2); scale: .5'));
     // grow after scale is not scaled
     let radii = s => generateShape(s).points.map(p => Math.hypot(...String(p).split(' ').map(v => parseFloat(v) - 50)));
     assert.ok(radii('circle; scale: .5; grow: .1').every(r => Math.abs(r - 30) < .01));
