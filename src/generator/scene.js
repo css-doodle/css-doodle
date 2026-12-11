@@ -531,6 +531,10 @@ export default function drawScene(code, extra, report = () => {}) {
                 if (new RegExp(`\\b${cv}\\b`).test(out)) out = `vec3 ${cv} = ${vec3(s)} * ${id};\n` + out;
                 let axes = xyz(s, 0).map(v => v !== 0), j = 0;
                 let one = !fit && axes.every((a, i) => !a || sym >> i & 1) && !new RegExp(`\\b${id}\\b`).test(out);
+                if (!fit && !one && ball.every(isFinite) && !DERIVATIVES.test(out)) {
+                    let [x, y, z, b] = ball.map(v => float(+v.toFixed(6)));
+                    out = `if (length(${q} - vec3(${x}, ${y}, ${z})) - ${b} - 1e-4 >= ${below(r)}) continue;\n` + out;
+                }
                 let bits = axes.map(a => a ? `(${k} >> ${j++}) & 1` : '0');
                 out = head + glsl`
                     vec3 ${on} = step(1e-6, ${vec3(s)});
