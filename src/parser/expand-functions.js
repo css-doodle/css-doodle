@@ -418,12 +418,12 @@ function valueCall(name, def, args, defs, ctx, chain) {
     let last = (def.tokens ??= tokensOf(def.body, true)).at(-1);
     let source = last ? def.body.slice(0, tokenEnd(last)).trim() : '';
     source = expandCalls((/[;}]$/.test(source) ? source : source + ';') + '\n', defs, ctx, [...chain, name], BODY);
-    let { text, targets, count } = renameLocals(source, ret);
+    let { text, targets, nested, count } = renameLocals(source, ret);
     let bound = [], prelude = '';
     params.forEach((param, k) => {
         let arg = (args[k] || defaults[k] && bindParams(defaults[k], params.slice(0, k), bound, defs, true) || '').trim();
         if (targets.has(param)) warn(ctx, `read-only $${param}`);
-        if (!arg || !targets.has(param) && RE_SIMPLE_ARG.test(arg)) {
+        if (!arg || !targets.has(param) && !nested.has(param) && RE_SIMPLE_ARG.test(arg)) {
             bound.push(arg);
         } else {
             prelude += `${ret}_${param}: ${arg};\n`;
@@ -436,7 +436,7 @@ function valueCall(name, def, args, defs, ctx, chain) {
 
 function renameLocals(text, prefix) {
     let tokens = tokensOf(text, true);
-    let declared = new Set(), waiting = [], targets = new Set(), arms = [];
+    let declared = new Set(), waiting = [], targets = new Set(), nested = new Set(), arms = [];
     let out = '', from = 0, depth = 0, atStart = true, quote = false, prev = null, item = 0, count = 1, head = 0, list = -1, row = 0;
     let named = t => t.isWord() && t.value[0] !== '.' || t.isSymbol('_');
     for (let i = 0; i < tokens.length; i++) {
@@ -496,6 +496,7 @@ function renameLocals(text, prefix) {
             let loop = before?.isWord() && before.value === 'as';
             let call = after?.isSymbol('(') && adjacent(tokens[end], after);
             if (target) waiting.push(local);
+            if (target && arms.length && !declared.has(local)) nested.add(local);
             if (target && whole === 'result') item = 1;
             if (loop) declared.add(local);
             if (!call && (target || loop || declared.has(local))) {
@@ -509,7 +510,7 @@ function renameLocals(text, prefix) {
         }
         atStart = false;
     }
-    return { text: out + text.slice(from), targets, count };
+    return { text: out + text.slice(from), targets, nested, count };
 }
 
 function listColon(tokens, i) {
