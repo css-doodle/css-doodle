@@ -80,6 +80,7 @@ const UNIFORM_KEYS = {
 };
 
 const RE_UNIT_HEAD = /^([a-z]+|%)/i;
+const RE_POWER_HEAD = /^\s*(\^|\*\*)/;
 const RE_PAINT_VAR = new RegExp(String.raw`//[^\n]*|/\*[\s\S]*?\*/|\$(${NAME_CHAR}+)`, 'g');
 const RE_TEXTURE_OPEN = new RegExp(String.raw`\btexture\w*\s*\{(?!\s*\$${NAME_CHAR}+\s*\})`, 'g');
 
@@ -265,12 +266,13 @@ function compileArgument(argument, parent) {
                 };
             } else {
                 let units = segments.map(s => RE_UNIT_HEAD.exec(s)?.[0] ?? '');
+                let powers = segments.map(s => RE_POWER_HEAD.test(s));
                 compiled = (frame, extra) => {
                     frame.env.extra.push(extra);
                     let value = segments[0];
                     for (let i = 0; i < holes.length; i++) {
                         let v = holes[i](frame, extra), next = segments[i + 1], unit = units[i + 1];
-                        value += v == null ? next : (unit ? withUnit(v, unit) : operand(v, next)) + next.slice(unit.length);
+                        value += v == null ? next : (unit ? withUnit(v, unit) : operand(v, powers[i + 1])) + next.slice(unit.length);
                     }
                     frame.env.extra.pop();
                     return value;
@@ -342,7 +344,7 @@ function spliceTemplateInput({ segments, singlePart }, values) {
     } else {
         let joined = segments[0];
         for (let i = 0; i < values.length; i++) {
-            joined += operand(values[i], segments[i + 1]) + segments[i + 1];
+            joined += operand(values[i], RE_POWER_HEAD.test(segments[i + 1])) + segments[i + 1];
         }
         input.push(joined);
     }

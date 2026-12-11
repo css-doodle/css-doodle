@@ -755,8 +755,8 @@ export function isSignLeading(v) {
     return /^[+-]/.test(String(v).trim());
 }
 
-export function operand(v, after) {
-    return /^\s*(\^|\*\*)/.test(after) && isSignLeading(v) ? `(${v})` : v;
+export function operand(v, power) {
+    return power && isSignLeading(v) ? `(${v})` : v;
 }
 
 export function compileTemplate(segments) {
