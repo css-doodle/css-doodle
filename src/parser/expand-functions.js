@@ -159,10 +159,9 @@ const RE_LOOP = /@(m|M|rep|repeat)\d*\(|\{(?<=\w\*[^{};]*\{)|\brepeat\s*\(/;
 const RE_SIMPLE_ARG = /^(#[\da-f]+|[a-z_][\w.]*|(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?)$/i;
 
 function paintBodyAt(tokens, i, text) {
-    let t = tokens[i], j = i - 1;
+    let t = tokens[i], j;
     if (t.isSymbol('(')) {
-        while (tokens[j]?.isSpace()) j--;
-        let close = tokens[j]?.isSymbol(':') ? closing(tokens, i) : -1;
+        let close = tokens[i - 1]?.isSymbol(':') ? closing(tokens, i) : -1;
         return close > 0 && isStatements(text.slice(tokenEnd(t), tokens[close].index)) ? i : -1;
     }
     if (!t.isSymbol('@') || !tokens[i + 1] || !adjacent(t, tokens[i + 1]) || (j = callEnd(tokens, i + 1)) < 0) return -1;
@@ -522,7 +521,7 @@ function loopNames(tokens, i) {
     let j = i;
     for (let depth = 0; j < tokens.length; j++) {
         depth += tokens[j].isSymbol('(') - tokens[j].isSymbol(')');
-        if (!depth && tokens[j].isSymbol(';', '{', '}', ':')) break;
+        if (!depth && tokens[j].isSymbol(';', '{', '}')) break;
     }
     return tokens[j]?.isSymbol('{') ? loopHeads(tokens.slice(i, j)).map(([word]) => word) : [];
 }
