@@ -509,7 +509,7 @@ export function outline(polygon, warn, at) {
     let rings = lathe && commands.text ? glyphs(removeQuotes(commands.text), commands.font || '', 'start')
         : lathe && commands.path ? pathRings(removeQuotes(commands.path), true)
         : createShapePoints(commands, 3, 3600, true);
-    return rings.flat().length > 256 ? resample(rings, [256]).filter(ring => ring.length > 2) : rings;
+    return rings.flat().length > 3600 ? resample(rings, [3600]).filter(ring => ring.length > 2) : rings;
 }
 
 export const shapeWarnings = memo((input, paint) => {

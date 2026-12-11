@@ -778,13 +778,17 @@ test('a polygon takes a @shape body as its outline, holes and all', () => {
     assert.match(scene('polygon { heart; points: 12; depth: .2 }').fragment, /const vec2 g_c0\[\] = vec2\[13\]/);
     assert.deepEqual(scene('polygon { cirle; depth: .2 }').warnings, ['unknown cirle']);
     // a hole too small to keep is left out, not the polygon
-    let speck = scene('polygon { subtract { heart; circle { scale: .01 } } }');
+    let speck = scene('polygon { subtract { heart { points: 3600 } circle { scale: .0005 } } }');
     assert.deepEqual(speck.warnings, []);
-    assert.ok(field('polygon { subtract { heart; circle { scale: .01 } } }')(0, 0) < 0);
+    assert.ok(field('polygon { subtract { heart { points: 3600 } circle { scale: .0005 } } }')(0, 0) < 0);
     let path = 'M0 0 L10 0 Q14 6 6 10 L0 10 Z';
     let own = scene(`polygon { path: ${path} }`);
     assert.deepEqual(own.warnings, []);
     assert.equal(own.fragment, scene(`polygon { shape { path: ${path} } }`).fragment);
+    // the camera fits an outline by its convex hull: the dent at 5 5 is drawn, not walked
+    let dent = scene('polygon { path: M0 0 L10 0 L10 10 L5 5 L0 10 Z }');
+    assert.match(dent.vertex, /vec2\[5\]/);
+    assert.match(dent.fragment, /vec2\[6\]/);
     assert.deepEqual(scene('polygon { text: light; font: normal serif }').warnings, ['missing points']);
 });
 

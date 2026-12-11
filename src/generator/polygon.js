@@ -270,6 +270,16 @@ function keepers(n, error, tol) {
     return keep;
 }
 
+// the convex hull of points, counter-clockwise, by Andrew's monotone chain
+function hull(points) {
+    let ps = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    let half = list => list.reduce((h, p) => {
+        while (h.length > 1 && cross(h.at(-2), h.at(-1), p) <= 0) h.pop();
+        return h.push(p), h;
+    }, []).slice(0, -1);
+    return half(ps).concat(half(ps.reverse()));
+}
+
 function thin(p, tol) {
     let n = p.length, keep = keepers(n, (i, j) => {
         let [ax, ay] = p[i], [bx, by] = p[j % n], dx = bx - ax, dy = by - ay, len = hypot(dx, dy);
@@ -326,5 +336,5 @@ function area(p) {
 
 export {
     mix, dist, angle, lists, sum, perimeter, turn, insideTest, toPairs, bridge, overlay, offset, corners,
-    resample, recount, flatten, keepers, thin, wave, scale, bounds, signed, area,
+    resample, recount, flatten, keepers, thin, hull, wave, scale, bounds, signed, area,
 };

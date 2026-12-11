@@ -3,7 +3,7 @@ import { textOf, itemsOf } from '../parser/tokenizer.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
 import { outline } from './shapes.js';
 import { away } from './tiling.js';
-import { bounds, lists } from './polygon.js';
+import { bounds, lists, hull } from './polygon.js';
 import { HELPERS, DERIVATIVES, NAME, cssColor, colorReader, compileValue, words } from './pattern.js';
 import { reads, used } from '../parser/parse-body.js';
 import { glsl } from '../lib/tagged-template.js';
@@ -661,6 +661,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 }
             } else {
                 let rings = node.rings || [itemsOf(row(node, 'points')).map(g => numbers(g, p))], lathe = name === 'lathe';
+                if (fit && node.rings) rings = [hull(rings.flat())];
                 if (!rings.length || rings.some(ring => ring.length < 3)) {
                     warn('missing points');
                     d = '1e5';
