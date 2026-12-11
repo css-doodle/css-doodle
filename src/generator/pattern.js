@@ -605,6 +605,7 @@ const MARKS = {
     out vec4 color;
     flat out vec2 kind;
     out vec2 uv;
+    out float cover;
     vec2 miter(vec2 a, vec2 b) {
         vec2 n = vec2(-b.y, b.x), m = vec2(-a.y, a.x) + n;
         float l = length(m);
@@ -625,7 +626,7 @@ const MARKS = {
             at = (end ? b : a) + miter(end ? d : d0, end ? d2 : d) * (max(w, 1.0) + 1.0) * corner.y;
             hide = distance(a, b) < 1e-4 || max(fill.a, nextFill.a) <= 0.0;
             color = end ? nextFill : fill;
-            color.a *= min(w, 1.0);
+            cover = w;
             uv = vec2(0.0, -corner.y);
             kind = vec2(2.0, 0.0);
         } else {
@@ -638,7 +639,7 @@ const MARKS = {
             at = ends.xy * res + dir * along + vec2(-dir.y, dir.x) * corner.y * side;
             hide = fill.a <= 0.0 || mark.z < 0.0;
             color = fill;
-            color.a *= c * (len + c) / (len + 1.0);
+            cover = c * (len + c) / (len + 1.0);
             uv = vec2((along - 0.5 * len) / side, -corner.y);
             kind = vec2(k, 0.5 * len / side);
         }
@@ -649,6 +650,7 @@ const MARKS = {
     in vec4 color;
     flat in vec2 kind;
     in vec2 uv;
+    in float cover;
     float e;
     float g_edge(float d) {
         return 1.0 - smoothstep(0.5 - e, 0.5, d);
@@ -657,7 +659,7 @@ const MARKS = {
         float du = max(abs(uv.x) - kind.y, 0.0), dv = abs(uv.y), k = kind.x;
         e = length(vec2(dFdx(uv.y), dFdy(uv.y)));
         float a = k < 0.5 ? 1.0 : k < 1.5 ? g_edge(length(vec2(du, dv))) : k < 2.5 ? g_edge(du) * g_edge(dv) : g_edge(du + dv);
-        FragColor = vec4(color.rgb, color.a * a);
+        FragColor = vec4(color.rgb, color.a * a * min(cover, 1.0));
     }
     `,
 };

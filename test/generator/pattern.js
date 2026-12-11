@@ -1093,7 +1093,7 @@ test('a mark is size across in pos units, the cell side until set, with a named 
     // a quad, not a point, so no GPU caps the size; one pixel at least, fainter when thinner,
     // and a pixel more when masked so the antialiased edge is centred on the mark's own
     assert.match(MARKS.vertex, /float side = max\(w, 1\.0\) \+ step\(0\.5, k\);/);
-    assert.match(MARKS.vertex, /color\.a \*= c \* \(len \+ c\) \/ \(len \+ 1\.0\);/);
+    assert.match(MARKS.vertex, /cover = c \* \(len \+ c\) \/ \(len \+ 1\.0\);/);
     assert.doesNotMatch(MARKS.vertex, /gl_PointSize/);
     assert.doesNotMatch(draw('marks: 8x8; size: 2px; fill: red;', extra).vertex, /g_masked = true/);
 });
@@ -1122,6 +1122,9 @@ test('place: a, next joins a mark to the next cell of its row, which the quads r
     // the last of a row ends the line and draws nothing
     assert.match(vertex, /g_mark = vec4\(size, 0\.0, g_line > 1\.0 \? \(x < X \? 1\.0 : -1\.0\) : 0\.0, 0\.0\);/);
     assert.match(MARKS.vertex, /in vec4 next;/);
+    // a width tapering to 0 fades only where it is under a pixel, not along the whole segment
+    assert.match(MARKS.vertex, /cover = w;/);
+    assert.match(MARKS.fragment, /color\.a \* a \* min\(cover, 1\.0\)/);
     // only the plain word, and only when no variable takes the name; a later place wins
     assert.match(draw('marks: 4; next: vec2(.1); place: pos, next;', extra).vertex, /g_to = g_\d+;\s*g_line = 1\.0;/);
     assert.match(draw('marks: 4; place: pos, next; place: pos, pos;', extra).vertex, /g_line = 2\.0;[\s\S]*g_line = 1\.0;/);
