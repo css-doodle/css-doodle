@@ -489,8 +489,8 @@ class Rules {
         if (name) this.fonts.add(name);
     }
 
-    scopedVars(count) {
-        return this.vars[count] || this.vars.container;
+    scopedVars(uid) {
+        return this.vars[uid] || this.vars.container;
     }
 
     isRef(name, value) {
@@ -568,8 +568,8 @@ class Rules {
         return selector.replaceAll('&', this.cellPrefix + cell.id);
     }
 
-    readVar(name, count, contextVariable, css) {
-        let value = contextVariable?.[name] ?? this.groupVar(name, this.scopedVars(count), css);
+    readVar(name, uid, contextVariable, css) {
+        let value = contextVariable?.[name] ?? this.groupVar(name, this.scopedVars(uid), css);
         if (value === undefined) return name;
         return removeParens(String(value).trim()).replace(/;+$/, '');
     }
@@ -656,9 +656,9 @@ class Rules {
         return compileArgument(argument)({ cell, env, contextVariable: {} }, extra);
     }
 
-    injectVariables(value, count, inherit) {
+    injectVariables(value, uid, inherit) {
         let variables = '';
-        let group = this.scopedVars(count);
+        let group = this.scopedVars(uid);
         for (let name in group) {
             let text = String(group[name]);
             let bare = text.replace(/"[^"]*"|'[^']*'/g, '');
@@ -869,9 +869,9 @@ class Rules {
         return rule;
     }
 
-    composeVars(count, selector, prop, value) {
+    composeVars(uid, selector, prop, value) {
         let key = isHostSelector(selector) ? 'host'
-            : isParentSelector(selector) ? 'container' : count;
+            : isParentSelector(selector) ? 'container' : uid;
         let group = this.vars[key] ??= Object.create(this.vars.container), shared = this.shared;
         group[prop] = value;
         if (shared?.cell.uid === key && !this.isRef(prop, value)) {
@@ -1161,7 +1161,7 @@ class Rules {
                             for (let arg of args) {
                                 let compiled = compileArgument(arg);
                                 if (compiled.split) input.push(...compiled.split);
-                                else pushInput(input, compiled({ cell, env, contextVariable: {} }, EMPTY_EXTRA), compiled.composed || compiled.cluster);
+                                else pushInput(input, this.composeArgument(arg, cell, env), compiled.composed || compiled.cluster);
                             }
                             let hit = this.callFunc(fn, { cell, env }, token.position + '.' + i + (j ? '.' + j : ''), removeEmptyValues(input));
                             if (not ? hit : !hit) break;
