@@ -396,18 +396,18 @@ export default function drawScene(code, extra, report = () => {}) {
                 kept = o.every(isFinite) && o.reduce((m, v, i) => v ? m & ~(1 << i) : m, 7);
             } else if (m.name === 'scale') {
                 let s = next(), v = args(), k = xyz(v, 1);
+                let f = glsl`min(abs(${s}.x), min(abs(${s}.y), abs(${s}.z)))`;
                 out += `vec3 ${s} = ${vec3(v, '1.0')};\n`;
                 if (fit) {
                     let w = next();
                     out += glsl`vec3 ${w} = ${p} * ${s};\nvec3 ${q} = normalize(${w}) * length(${p});` + '\n';
                     r = chain(node, inner, q);
-                    out += glsl`${r} = length(${p}) - length(${w}) + ${r} * length(${w}) / length(${p});` + '\n';
+                    out += glsl`${r} = ${f} > 0.0 ? length(${p}) - length(${w}) + ${r} * length(${w}) / length(${p}) : 1e5;` + '\n';
                     return r;
                 }
                 out += `vec3 ${q} = ${p} / ${s};\n`;
-                let f = glsl`min(abs(${s}.x), min(abs(${s}.y), abs(${s}.z)))`;
                 r = within(cap && `${cap} / ${f}`, () => chain(node, inner, q), scaled + ` / ${f}`);
-                out += `${r}${W} *= ${f};\n`;
+                out += `${r}${W} = ${f} > 0.0 ? ${r}${W} * ${f} : 1e5;\n`;
                 ball = k.map((v, i) => ball[i] && ball[i] * v).concat(ball[3] * Math.max(...k.map(Math.abs)));
                 if (!k.every(isFinite)) sym = 0;
                 return r;

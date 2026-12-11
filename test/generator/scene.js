@@ -666,7 +666,8 @@ test('drag lets the pointer turn the view, which then fits a ball around the mod
 
 test('the fit reads a scaled shape at its full size', () => {
     let { vertex, dist } = scene('sphere { r: .2; scale: 2 1 1 }');
-    assert.match(dist, /= p \/ (g_\d+);[^]*\*= min\(abs\(\1\.x\), min\(abs\(\1\.y\), abs\(\1\.z\)\)\);/);
+    assert.match(dist, /= p \/ (g_\d+);[^]*(g_\d+) = min\(abs\(\1\.x\), min\(abs\(\1\.y\), abs\(\1\.z\)\)\) > 0\.0 \? \2 \* min\(abs\(\1\.x\)[^;]* : 1e5;/);
+    assert.match(vertex, /(g_\d+) = min\(abs\((g_\d+)\.x\)[^?]* \? length\(p\) - length\(g_\d+\) \+ \1 \* [^:]* : 1e5;/);
     assert.match(vertex, /= p \* g_\d+;\nvec3 g_\d+ = normalize\(g_\d+\) \* length\(p\);/);
     assert.doesNotMatch(vertex, /g_dist/);
 });
