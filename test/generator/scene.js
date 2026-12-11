@@ -672,6 +672,17 @@ test('the fit reads a scaled shape at its full size', () => {
     assert.doesNotMatch(vertex, /g_dist/);
 });
 
+test('the fit scales endless copies as they are, so a shrunk repeat is not read as one small shape', () => {
+    let fit = code => scene(code).vertex.match(/float g_fit[^]*?return/)[0];
+    for (let code of ['box { size: .1; repeat: .5 0 .5; scale: .5 }', 'union { box { size: .1; repeat: .5 0 .5 } scale: .5 }']) {
+        assert.match(fit(code), /vec3 g_\d+ = p \/ g_\d+;/, code);
+        assert.doesNotMatch(fit(code), /normalize/, code);
+    }
+    // copies cut by a bounded shape still have a size
+    assert.match(fit('intersect { box { size: .1; repeat: .5 0 .5 } sphere { r: 2 } scale: .5 }'), /normalize/);
+    assert.match(fit('box { size: .1; repeat: .5 0 .5 } sphere { r: .2; scale: .5 }'), /normalize/);
+});
+
 test('the fit reads an sdf at full strength, except inside an intersect', () => {
     let fit = code => scene(code).vertex.match(/float g_fit[^]*?return/)[0];
     let union = fit('sdf { d: (length(p) - .2 - .1 * random()) * .5 } box { size: .2 }');

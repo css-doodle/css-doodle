@@ -248,7 +248,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return `g_r[${index ? `${base} + ${index}` : base}]`;
     };
     let build = (dist, warn, fit, drop = fit) => {
-        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, cut, held, open, loose, ball, sym, spare;
+        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, cut, held, open, loose, ball, sym, spare, endless;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
@@ -399,10 +399,15 @@ export default function drawScene(code, extra, report = () => {}) {
                 let f = glsl`min(abs(${s}.x), min(abs(${s}.y), abs(${s}.z)))`;
                 out += `vec3 ${s} = ${vec3(v, '1.0')};\n`;
                 if (fit) {
-                    let w = next();
-                    out += glsl`vec3 ${w} = ${p} * ${s};\nvec3 ${q} = normalize(${w}) * length(${p});` + '\n';
+                    let w = next(), head = out, outer = endless;
+                    out = '';
+                    endless = false;
                     r = chain(node, inner, q);
-                    out += glsl`${r} = ${f} > 0.0 ? length(${p}) - length(${w}) + ${r} * length(${w}) / length(${p}) : 1e5;` + '\n';
+                    out = head + (endless
+                        ? `vec3 ${q} = ${p} / ${s};\n${out}${r} = ${f} > 0.0 ? ${r} * ${f} : 1e5;\n`
+                        : glsl`vec3 ${w} = ${p} * ${s};\nvec3 ${q} = normalize(${w}) * length(${p});` + '\n' + out
+                            + glsl`${r} = ${f} > 0.0 ? length(${p}) - length(${w}) + ${r} * length(${w}) / length(${p}) : 1e5;` + '\n');
+                    endless ||= outer;
                     return r;
                 }
                 out += `vec3 ${q} = ${p} / ${s};\n`;
@@ -530,6 +535,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 each(node, inner, q, r, cv, glsl`(${key} + dot(${id}, vec3(1.0, 57.0, 113.0)))`);
                 if (new RegExp(`\\b${cv}\\b`).test(out)) out = `vec3 ${cv} = ${vec3(s)} * ${id};\n` + out;
                 let axes = xyz(s, 0).map(v => v !== 0), j = 0;
+                endless ||= !held && axes.some(Boolean);
                 let one = !fit && axes.every((a, i) => !a || sym >> i & 1) && !new RegExp(`\\b${id}\\b`).test(out);
                 if (!fit && !one && ball.every(isFinite) && !DERIVATIVES.test(out)) {
                     let [x, y, z, b] = ball.map(v => float(+v.toFixed(6)));
