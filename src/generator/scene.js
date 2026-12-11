@@ -395,24 +395,16 @@ export default function drawScene(code, extra, report = () => {}) {
                 moved = b => o.map((v, i) => b[i] + v).concat(b[3]);
                 kept = o.every(isFinite) && o.reduce((m, v, i) => v ? m & ~(1 << i) : m, 7);
             } else if (m.name === 'scale') {
-                let s = next(), v = args(), k = xyz(v, 1);
+                let s = next(), w = next(), v = args(), k = xyz(v, 1), head = out + `vec3 ${s} = ${vec3(v, '1.0')};\n`, outer = endless;
                 let f = glsl`min(abs(${s}.x), min(abs(${s}.y), abs(${s}.z)))`;
-                out += `vec3 ${s} = ${vec3(v, '1.0')};\n`;
-                if (fit) {
-                    let w = next(), head = out, outer = endless;
-                    out = '';
-                    endless = false;
-                    r = chain(node, inner, q);
-                    out = head + (endless
-                        ? `vec3 ${q} = ${p} / ${s};\n${out}${r} = ${f} > 0.0 ? ${r} * ${f} : 1e5;\n`
-                        : glsl`vec3 ${w} = ${p} * ${s};\nvec3 ${q} = normalize(${w}) * length(${p});` + '\n' + out
-                            + glsl`${r} = ${f} > 0.0 ? length(${p}) - length(${w}) + ${r} * length(${w}) / length(${p}) : 1e5;` + '\n');
-                    endless ||= outer;
-                    return r;
-                }
-                out += `vec3 ${q} = ${p} / ${s};\n`;
+                out = '';
+                endless = false;
                 r = within(cap && `${cap} / ${f}`, () => chain(node, inner, q), scaled + ` / ${f}`);
-                out += `${r}${W} = ${f} > 0.0 ? ${r}${W} * ${f} : 1e5;\n`;
+                out = head + (fit && !endless
+                    ? glsl`vec3 ${w} = ${p} * ${s};\nvec3 ${q} = normalize(${w}) * length(${p});` + '\n' + out
+                        + glsl`${r} = ${f} > 0.0 ? length(${p}) - length(${w}) + ${r} * length(${w}) / length(${p}) : 1e5;` + '\n'
+                    : `vec3 ${q} = ${p} / ${s};\n${out}${r}${W} = ${f} > 0.0 ? ${r}${W} * ${f} : 1e5;\n`);
+                endless ||= outer;
                 ball = k.map((v, i) => ball[i] && ball[i] * v).concat(ball[3] * Math.max(...k.map(Math.abs)));
                 if (!k.every(isFinite)) sym = 0;
                 return r;
