@@ -717,6 +717,32 @@ describe('component', { concurrency: 4 }, () => {
         assertColor((await shot(page, el)).image, 550, 20, '#c00');
     }, { viewport: { width: 1100, height: 2000 } }));
 
+    test('an orbit shader whose frame throws draws again on the next move', () => chrome.withPage(async page => {
+        let el = await mount(page, '@grid: 1 / 300px; @content: @scene(orbit: turn; sky: vec3(.8, 0., 0.); sphere { r: .3 });');
+        await settle(page, el);
+        await page.evaluate(() => {
+            let P = WebGL2RenderingContext.prototype, draw = P.drawArrays;
+            window.fail = true;
+            window.draws = 0;
+            P.drawArrays = function (...a) {
+                if (window.fail) {
+                    window.fail = false;
+                    throw new Error('boom');
+                }
+                window.draws++;
+                return draw.apply(this, a);
+            };
+        });
+        let box = await el.boundingBox(), x = box.x + 150, y = box.y + 150;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 10, y);
+        await page.waitForFunction(() => !window.fail);
+        await page.mouse.move(x + 20, y);
+        await page.waitForFunction(() => window.draws, null, { timeout: 5000 });
+        assert.deepEqual(page.errors.splice(0), ['boom']);
+    }));
+
     test('animated shaders of more sizes than the browser has contexts share surfaces, and none is lost', () => chrome.withPage(async page => {
         // u_time keeps each one animated, so it holds on to its surface
         await stripes(page);

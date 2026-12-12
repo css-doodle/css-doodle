@@ -275,7 +275,7 @@ export default function drawShader(shaders, seed, onLost) {
 
     let surface, gl, entries, program, textureList, uniforms, size, records, quads, resolution;
 
-    const drawing = { onLost, draw, paint, dispose, atlas };
+    const drawing = { onLost, draw, paint, dispose, idle, atlas };
 
     function setup(width, height) {
         size = { width, height };
@@ -347,19 +347,19 @@ export default function drawShader(shaders, seed, onLost) {
         gl.disable(gl.RASTERIZER_DISCARD);
     }
 
-    function draw(t, w, h, images, drag, [x = w / 2, y = h / 2] = [], band) {
+    function draw(t, w, h, images, drag, [x = w / 2, y = h / 2] = [], scale, band) {
         if (!surface) return false;
         if (surface.painter && surface.painter !== drawing) {
             surface.waiting.add(drawing);
             return false;
         }
-        const width = raster(w);
-        const height = raster(h);
-        if (surface.disposed || width !== size.width || height !== size.height) {
+        if (surface.disposed || raster(w) !== size.width || raster(h) !== size.height) {
             teardown();
-            setup(width, height);
+            setup(raster(w), raster(h));
         }
         if (!uniforms) bind();
+        const width = Math.ceil(size.width * scale);
+        const height = Math.ceil(size.height * scale);
 
         const { canvas } = surface, { slot } = drawing, [from, rows] = band || [0, height];
         if (slot) {
@@ -418,7 +418,7 @@ export default function drawShader(shaders, seed, onLost) {
             try {
                 for (let from = 0, band; from < rows; from += band) {
                     band = Math.min(step, rows - from);
-                    draw(0, w, h, images, [0, 0, 1], undefined, band < rows && [from, band]);
+                    draw(0, w, h, images, [0, 0, 1], undefined, 1, band < rows && [from, band]);
                     if (band === rows) break;
                     const sync = fence(gl);
                     if (last) {
@@ -438,6 +438,10 @@ export default function drawShader(shaders, seed, onLost) {
         });
         painting = turn.catch(() => {});
         return turn;
+    }
+
+    function idle() {
+        return surface && finish(surface, fence(gl));
     }
 
     function dispose() {

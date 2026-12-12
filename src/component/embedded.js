@@ -193,7 +193,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         if (host._generation !== generation || renders.has(id)) return;
     }
     if (!fixed) ({ width, height } = measure());
-    let turned = [0, 0, 1], pointer, queued, redraw;
+    let turned = [0, 0, 1], pointer, queued, asked, redraw, scale = 1, soft = 1, quick, rest;
     if (filter) element.onpaint = () => {
         drawChildren(element);
         if (!fixed) ({ width, height } = measure());
@@ -248,7 +248,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
 
         let now = host.clockNow();
         const frame = t => {
-            if (!width || !height || !drawing.draw(now = t, width, height, textures, turned, pointer)) return;
+            if (!width || !height || !drawing.draw(now = t, width, height, textures, turned, pointer, scale)) return;
             if (drawing.slot) return present;
             present();
         };
@@ -280,13 +280,31 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         return painted;
     }
 
-    const queue = () => {
-        if (!renders.get(id).animated || host.hasAttribute('cssd-paused')) {
-            queued ||= requestAnimationFrame(() => {
-                queued = 0;
-                if (host._generation === generation) redraw();
-            });
+    const queue = async () => {
+        if (host._generation !== generation || renders.get(id).animated && !host.hasAttribute('cssd-paused')) return;
+        clearTimeout(rest);
+        asked = true;
+        if (queued) return;
+        queued = true;
+        try {
+            while (asked) {
+                await new Promise(requestAnimationFrame);
+                if (host._generation !== generation) return;
+                asked = false;
+                scale = quick ? soft : 1;
+                let t = performance.now();
+                redraw();
+                await renders.get(id).idle?.();
+                soft = clamp(Math.round(scale * Math.sqrt(30 / (performance.now() - t)) * 20) / 20, .2, 1);
+            }
+        } finally {
+            queued = false;
         }
+        if (scale < 1) rest = setTimeout(() => {
+            quick = false;
+            scale = 1;
+            queue();
+        }, 150);
     }
 
     const follow = () => {
@@ -326,12 +344,14 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                 turned[0] += (e.clientX - from.clientX) * rate;
                 turned[1] = Math.min(Math.max(turned[1] + (e.clientY - from.clientY) * rate, -half - base), half - base);
                 from = e;
+                quick = true;
                 queue();
             }, { signal });
             if (zooms) el.addEventListener('wheel', e => {
                 if (!e.ctrlKey && !e.metaKey) return;
                 e.preventDefault();
                 turned[2] = clamp(turned[2] * .99 ** clamp(e.deltaY, -25, 25), .5, 8);
+                quick = true;
                 queue();
             }, { signal });
         }
