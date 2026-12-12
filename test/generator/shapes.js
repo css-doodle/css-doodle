@@ -333,7 +333,7 @@ test('a list in points, r, t, x, y, rotate or grow draws one contour per item', 
     let { clip, points } = generateShape('points: 4, 3; r: 1, .5; fill-rule: evenodd');
     assert.equal(points.length, 8);
     assert.equal(clip, 'polygon(evenodd,100% 50%,50% 0%,0% 50%,50% 100%,100% 50%,'
-        + '75% 50%,37.5% 28.3493649054%,37.5% 71.6506350946%,75% 50%,100% 50%)');
+        + '75% 50%,37.5% 28.3494%,37.5% 71.6506%,75% 50%,100% 50%)');
     // the shorter lists repeat, `points: 0` leaves one out, commas inside a call are no list
     assert.equal(generateShape('points: 6; r: 1, .5, .25').points.length, 18);
     assert.equal(generateShape('points: 6, 0, 4; r: 1, .7, .5').points.length, 10);

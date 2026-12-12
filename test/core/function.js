@@ -378,10 +378,10 @@ test('@plot: the shape follows the grid count', () => {
     // a preset's own split is its outline, not a point count
     let points = [1, 2, 3, 4].map(n => xy(Function.plot(cell(9, n), env)('triangle')));
     assert.equal(new Set(points.map(String)).size, 4);
-    // the cells between two corners sit on the edge of the triangle
-    let [[ax, ay], [bx, by], [cx, cy], [dx, dy]] = points;
-    assert.ok(Math.abs((bx - ax) * (dy - ay) - (by - ay) * (dx - ax)) < 1e-6);
-    assert.ok(Math.abs((cx - ax) * (dy - ay) - (cy - ay) * (dx - ax)) < 1e-6);
+    // the cells between two corners sit on the edge of the triangle, to a ten-thousandth of a percent
+    let [[ax, ay], [bx, by], [cx, cy], [dx, dy]] = points, side = Math.hypot(dx - ax, dy - ay);
+    assert.ok(Math.abs((bx - ax) * (dy - ay) - (by - ay) * (dx - ax)) / side < 1e-4);
+    assert.ok(Math.abs((cx - ax) * (dy - ay) - (cy - ay) * (dx - ax)) / side < 1e-4);
     assert.notEqual(String(Function.plot(cell(9, 1), env)('circle')), String(Function.plot(cell(9, 2), env)('circle')));
     // @Plot keeps the units, @plot outputs percentages
     assert.match(String(Function.plot(cell(4), env)('r: 1')), /%/);

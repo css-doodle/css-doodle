@@ -137,7 +137,7 @@ test('@shape, @plot and @tile in @svg give plain numbers where the box is 2 acro
     assert.match(star, /<path d="M1 -0\.22451398829L[^"]*L0 -0\.951056516295L[^"]*Z"\/>/);
     let clip = css('clip-path: @shape(star);').match(/polygon\(([^)]+)\)/)[1].split(',').map(p => p.trim().split(' ').map(parseFloat));
     let path = star.match(/d="M([^"]+)Z"/)[1].split('L').map(p => p.split(' ').map(Number));
-    assert.deepEqual(path.map(([x, y]) => [x, y].map(v => +((v + 1) * 50).toFixed(6))), clip.map(p => p.map(v => +v.toFixed(6))));
+    assert.deepEqual(path.map(([x, y]) => [x, y].map(v => +((v + 1) * 50).toFixed(4))), clip);
     // every outline is a subpath; in points: they are bridged into one, as polygon() does
     assert.match(svgImage('background: @svg(path { d: @shape(points: 4, 4; r: 1, .5) })'), /d="M1 0L0 -1L-1 0L0 1ZM0\.5 0L0 -0\.5L-0\.5 0L0 0\.5Z"/);
     assert.match(svgImage('background: @svg(polygon { points: @shape(points: 4, 4; r: 1, .5) })'), /points="1 0,0 -1,-1 0,0 1,1 0,0\.5 0,0 -0\.5,-0\.5 0,0 0\.5,0\.5 0,1 0"/);
@@ -169,7 +169,7 @@ test('@shape, @plot and @tile in @svg give plain numbers where the box is 2 acro
     // a read of the cell's piece in the svg still waits for the @tile after it
     assert.match(cells('background: @svg(text { content: @tile.k }); clip-path: @tile.voronoi(points: 3);', '3x1'), /%3Ctext%3E3%3C\/text%3E/);
     // outside @svg nothing changes
-    assert.match(css('clip-path: @shape(star);'), /clip-path:polygon\(100% 38\.7743005855%/);
+    assert.match(css('clip-path: @shape(star);'), /clip-path:polygon\(100% 38\.7743%/);
 });
 
 test('random(a, b, …) gives one draw for its arguments across the doodle, under its seed', () => {
