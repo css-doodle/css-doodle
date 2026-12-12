@@ -661,7 +661,13 @@ test('orbit lets the pointer turn the view from where it starts without orbit, a
     assert.doesNotMatch(scene('view: 30 20; sphere').fragment, /g_rhi/);
     // the pointer turns only the angles named, and its tilt stops straight up or down from the view's
     assert.doesNotMatch(scene('orbit: turn; sphere').fragment, /u_drag\.y/);
-    assert.deepEqual(draw('view: 30 20; orbit: turn; sphere', extra).drag, [20 * Math.PI / 180]);
+    assert.deepEqual(draw('view: 30 20; orbit: turn; sphere', extra).drag, [20 * Math.PI / 180, false]);
+    // zoom lets the wheel scale the view too, on top of the zoom row
+    let zoomed = scene('zoom: 1.2; orbit: turn zoom; sphere');
+    assert.deepEqual(zoomed.warnings, []);
+    assert.match(zoomed.fragment, /g_px = g_m \* \(1\.2 \* u_drag\.z\);[^]*\/ \(1\.2 \* u_drag\.z\);/);
+    assert.doesNotMatch(scene('orbit: turn tilt; sphere').fragment, /u_drag\.z/);
+    assert.deepEqual(draw('orbit: zoom; sphere', extra).drag, [0, true]);
     assert.equal(draw('orbit: none; sphere', extra).drag, 0);
     assert.doesNotMatch(scene('sphere').fragment, /u_drag\.x/);
     assert.deepEqual(scene('orbit: spin; sphere').warnings, ['invalid spin']);

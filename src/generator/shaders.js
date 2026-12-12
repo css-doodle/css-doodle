@@ -392,7 +392,7 @@ export default function drawShader(shaders, seed, onLost) {
         gl.clear(gl.COLOR_BUFFER_BIT);
         if (uniforms.seed) gl.uniform2f(uniforms.seed, seeds[0], seeds[1]);
         if (uniforms.time) gl.uniform1f(uniforms.time, t * 0.001);
-        if (uniforms.drag) gl.uniform2f(uniforms.drag, ...drag);
+        if (uniforms.drag) gl.uniform3f(uniforms.drag, ...drag);
         if (uniforms.mouse) gl.uniform2f(uniforms.mouse, x / w * width, (1 - y / h) * height);
         if (uniforms.px) gl.uniform1f(uniforms.px, 1 / Math.min(w, h));
         if (uniforms.vary) gl.uniform1fv(uniforms.vary, shaders.values);
@@ -418,7 +418,7 @@ export default function drawShader(shaders, seed, onLost) {
             try {
                 for (let from = 0, band; from < rows; from += band) {
                     band = Math.min(step, rows - from);
-                    draw(0, w, h, images, [0, 0], undefined, band < rows && [from, band]);
+                    draw(0, w, h, images, [0, 0, 1], undefined, band < rows && [from, band]);
                     if (band === rows) break;
                     const sync = fence(gl);
                     if (last) {

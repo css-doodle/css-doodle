@@ -7,6 +7,7 @@ import Func from '../core/function.js';
 
 import createAnimation from './animation.js';
 import { cacheImage, isSafari } from '../lib/browser.js';
+import { clamp } from '../lib/math.js';
 import { NSXHtml } from '../lib/svg.js';
 import { doodleToImage, svgUrl } from './doodle-image.js';
 
@@ -192,7 +193,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         if (host._generation !== generation || renders.has(id)) return;
     }
     if (!fixed) ({ width, height } = measure());
-    let turned = [0, 0], pointer, queued, redraw;
+    let turned = [0, 0, 1], pointer, queued, redraw;
     if (filter) element.onpaint = () => {
         drawChildren(element);
         if (!fixed) ({ width, height } = measure());
@@ -300,7 +301,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     }
 
     const grab = () => {
-        let [base] = parsed.drag, controller = new AbortController(), { signal } = controller;
+        let [base, zooms] = parsed.drag, controller = new AbortController(), { signal } = controller;
         host.observers.set(id + '-drag', {
             disconnect() {
                 controller.abort();
@@ -325,6 +326,12 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                 turned[0] += (e.clientX - from.clientX) * rate;
                 turned[1] = Math.min(Math.max(turned[1] + (e.clientY - from.clientY) * rate, -half - base), half - base);
                 from = e;
+                queue();
+            }, { signal });
+            if (zooms) el.addEventListener('wheel', e => {
+                if (!e.ctrlKey && !e.metaKey) return;
+                e.preventDefault();
+                turned[2] = clamp(turned[2] * .99 ** clamp(e.deltaY, -25, 25), .5, 8);
                 queue();
             }, { signal });
         }

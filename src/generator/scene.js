@@ -224,7 +224,7 @@ export default function drawScene(code, extra, report = () => {}) {
         else root.rows.push(r);
     }
     let drag = textOf(camera.orbit || []).split(/[\s,]+/).filter(w => w && w !== 'none');
-    for (let w of drag) if (!/^(turn|tilt)$/.test(w)) warn(`invalid ${w}`);
+    for (let w of drag) if (!/^(turn|tilt|zoom)$/.test(w)) warn(`invalid ${w}`);
     let drags = drag.length;
     let unread = new Set();
     for (let node of [root, ...tree.unused]) checkAll(node, warn, unread, code);
@@ -733,6 +733,7 @@ export default function drawScene(code, extra, report = () => {}) {
         [turn = '0.0', tilt = '0.0'] = angles.map(v => `radians(${v})`);
         depth = !camera.perspective ? '2.0' : off(camera.perspective) ? '0.0' : first(camera.perspective, 'p');
         zoom = camera.zoom ? first(camera.zoom, 'p') : '1.0';
+        if (drag.includes('zoom')) zoom = `(${zoom} * u_drag.z)`;
         shadow = camera.shadow && !off(camera.shadow) && first(camera.shadow, 'p');
         wide = shadow && numbers(camera.shadow, 'p')[1];
         eye = camera.eye && vec3(numbers(camera.eye, 'p'));
@@ -931,7 +932,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let blocked = shadow ? ` * mix(1.0, g_shadow(g_h + n * g_e, g_l, ${fit.open ? 'g_lf' : '2.0 * g_s'}, g_e), g_sh)` : '';
     let fragment = glsl`
     precision highp int;
-    uniform vec2 u_drag;
+    uniform vec3 u_drag;
     flat in vec3 g_vhi, g_vlo, g_vc;
     ${drags ? 'flat in vec3 g_rhi, g_rlo;' : ''}
     ${ranged ? 'flat in vec3 g_whi, g_wlo;' : ''}
@@ -1066,5 +1067,5 @@ export default function drawScene(code, extra, report = () => {}) {
         FragColor = ${sky ? `vec4(${fin(`mix(sky, ${hit}, ${cover})`)}, 1.0)` : `vec4(${fin(hit)}, ${cover})`};
     }
   `;
-    return { vertex, fragment, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], seeded: table, drag: drags && [full.base * Math.PI / 180] };
+    return { vertex, fragment, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
 }

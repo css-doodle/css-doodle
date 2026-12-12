@@ -361,8 +361,10 @@ scales the view about its center. `orbit: turn tilt` lets the pointer
 turn the view too, half a turn across the drawing's shorter side, and
 tilt it as far as straight down or up; `orbit: turn` only turns it. It
 starts from the same view as without `orbit` and turns around the middle
-of the model, so a turned view may run past the edges. An animated scene,
-or one with `orbit`, draws best in `@content`.
+of the model, so a turned view may run past the edges. With `zoom` in
+the list, a pinch or the wheel with ctrl or ⌘ held scales the view too,
+from half to eight times; the wheel alone still scrolls the page. An
+animated scene, or one with `orbit`, draws best in `@content`.
 
 `eye: x y z` puts the camera at a point instead, facing `look: x y z`,
 the origin by default, so it can stand inside the model. It does not
