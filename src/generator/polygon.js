@@ -198,7 +198,7 @@ function corners(ring, joints, r) {
 
 function hermite(ring, tol) {
     let n = ring.length;
-    if (n < 6 || n % 2) return;
+    if (n < 6 || n % 2) return ring;
     let at = i => ring[i % n], out = [ring[0]];
     let third = (i, k) => (8 * (at(i + 1)[k] - at(i + n - 1)[k]) - at(i + 2)[k] + at(i + n - 2)[k]) / 18;
     let px = third(0, 0), py = third(0, 1);

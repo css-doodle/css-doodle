@@ -316,6 +316,12 @@ test('a formula without points prints as cubic curves through every other sample
     // the open end of a spiral and the corners of a square stay straight
     assert.match(generateShape('r: t / 6.3').clip, /^shape\(.*,line to /);
     assert.ok(generateShape('r: 1 / max(abs(cos(t)), abs(sin(t)))').clip.match(/line to/g).length >= 8);
+    // a constant contour beside a formula one stays a straight triangle, first or last
+    for (let r of ['1 + .2 * cos(5t), .5', '.5, 1 + .2 * cos(5t)']) {
+        let clip = generateShape('r: ' + r).clip;
+        assert.match(clip, /smooth to/);
+        assert.match(clip, /(from|move to) 75% 50%,line to 37.5% 28.3\d+%,line to 37.5% 71.6\d+%,close/);
+    }
     // a point count is a polygon, and so is an outline that is mirrored, waved, framed or unitless
     for (let s of ['points: 180; ', 'mirror: x; ', 'grow: .01 * sin(9t); ', 'frame: .05; ', 'unit: none; ']) {
         assert.match(generateShape(s + logo).clip, /^polygon\(/, s);
