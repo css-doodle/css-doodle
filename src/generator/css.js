@@ -519,15 +519,6 @@ class Rules {
         return context;
     }
 
-    condContext(cell, contextVariable, extra) {
-        let context = Object.assign(this.calcContext(cell, contextVariable), cell.vars ??= cellVariables(cell));
-        let e = extra.at(-1);
-        if (e?.length) {
-            for (let name in SEQ_INDEX) context[name] = e[SEQ_INDEX[name]];
-        }
-        return context;
-    }
-
     frameContext(frame) {
         let { cell, contextVariable, byRef, env } = frame, shared = this.shared;
         if (!frame.calcContext) {
@@ -556,7 +547,7 @@ class Rules {
                 return String(_fn(input, context));
             }
             if (fn.vars) {
-                return _fn(() => this.condContext(cell, contextVariable, env.extra), ...input);
+                return _fn(() => this.calcContext(cell, contextVariable, env.extra), ...input);
             }
             if (fn === MathFunc[fname]) {
                 return _fn(this.frameContext(frame), ...input);
