@@ -590,6 +590,17 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await el.evaluate(el => el.warnings), []);
     }));
 
+    test('filter: @paint() below the fold waits for its cells to paint, then draws once scrolled to', () => chrome.withPage(async page => {
+        await page.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' })));
+        let el = await mount(page, ':doodle { @grid: 2 / 120px; filter: @paint(fill: texture(source, uv).bgra); } background: #f00;');
+        let live = await page.evaluate(() => !!CanvasRenderingContext2D.prototype.drawElementImage);
+        await frames(page, 10);
+        assert.deepEqual(page.errors, []);
+        await el.scrollIntoViewIfNeeded();
+        let { image } = await shot(page, el);
+        assertColor(image, 30, 30, live ? '#00f' : '#f00');
+    }));
+
     test('a still pattern reads the pointer over the doodle as mouse, from each cell, and from the center until it moves', () => chrome.withPage(async page => {
         // red within 10px of mouse, green while mouse is right of the cell
         let el = await mount(page, '@grid: 2x1 / 120px 60px; background: @pattern(fill: 1 - step(10px, length(pos - mouse)), step(.5, mouse.x), 0);');

@@ -85,7 +85,11 @@ export function drawChildren(canvas) {
     } else {
         paper.clearRect(0, 0, w, h);
     }
-    for (let el of canvas.children) paper.drawElementImage(el, 0, 0, w, h);
+    try {
+        for (let el of canvas.children) paper.drawElementImage(el, 0, 0, w, h);
+        return true;
+    } catch {
+    }
 }
 
 async function patternToImage(host, pattern) {
@@ -195,7 +199,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     if (!fixed) ({ width, height } = measure());
     let turned = [0, 0, 1], pointer, queued, asked, redraw, scale = 1, soft = 1, quick, rest;
     if (filter) element.onpaint = () => {
-        drawChildren(element);
+        if (!drawChildren(element)) return;
         if (!fixed) ({ width, height } = measure());
         textures = textures.map(t => t.name === 'source' ? { name: 'source', value: element } : t);
         redraw?.();
