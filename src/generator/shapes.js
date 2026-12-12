@@ -12,7 +12,7 @@ import { memo } from '../lib/cache.js';
 import calc, { defaultContext, evaluate, useRandom, randomOf } from '../core/calc.js';
 import { css } from '../lib/tagged-template.js';
 import {
-    insideTest, corners, wave, bounds, flatten, bridge, overlay, offset, recount, resample, toPairs,
+    insideTest, corners, hermite, wave, bounds, flatten, bridge, overlay, offset, recount, resample, toPairs,
 } from './polygon.js';
 import {
     conway, reacher, scatter, voronoi, colors, lattice, penrose, delaunay, border, tiles, shake, bend, inset, shrink, nearest, halfplane, contains, pack, slice, centre, edges, noiseOf, PHI,
@@ -197,6 +197,7 @@ function createShapePoints(props, lo, hi, raw) {
     let pairs = pairsOf(props.points);
     let vertices = pairs && pairs.map(p => p.map(v => evaluate(v, props) || 0));
     if (vertices) props = { ...props, points: String(vertices.length) };
+    let sampled = !raw && isEmpty(props.points || props.split) && !props.blocks && !props.text && !props.path;
     let lists = {}, count = 1, contours = [], index = [], counts = [];
     for (let k of ['points', 't', 'r', 'x', 'y', 'rotate', 'grow']) {
         let v = props.steps?.find(([s, t]) => s == k && t.includes(','))?.[1] ?? props[k];
@@ -256,9 +257,9 @@ function createShapePoints(props, lo, hi, raw) {
     if (props.blocks && !isEmpty(props.points)) rings = resample(rings, counts);
     if (!rings.length) rings = [[[0, 0]]];
     let run = (rings, rounding = radius) => {
-        let paths = rings.map(ring => rounding && corners(ring, null, rounding));
+        let paths = rings.map(ring => rounding ? corners(ring, null, rounding) : sampled && hermite(ring, .001));
         let os = rings.map(() => [0, 0]), units = rings.map((_, c) => props.blocks ? 0 : c);
-        rings = rings.map((ring, c) => paths[c] ? flatten(paths[c], .002) : ring);
+        if (rounding) rings = paths.map(path => flatten(path, .002));
         for (let [name, text] of steps) {
             if (name == 'mirror') {
                 for (let axis of new Set(text.split(/[\s,]+/))) {
@@ -299,7 +300,11 @@ function createShapePoints(props, lo, hi, raw) {
                     let [a, b] = parsePair(value, name == 'move' ? 0 : 1, p);
                     fn = ([x, y]) => name == 'move' ? [x + a, y + b] : [x * a, y * b];
                 }
-                paths[c] &&= paths[c].map(([x, y, bx, by]) => bx === undefined ? fn([x, y]) : [...fn([x, y]), ...fn([bx, by])]);
+                paths[c] &&= paths[c].map(e => {
+                    let out = [];
+                    for (let i = 0; i < e.length; i += 2) out.push(...fn([e[i], e[i + 1]]));
+                    return out;
+                });
                 os[c] = fn(os[c]);
                 return ring.map(fn);
             });
@@ -344,12 +349,16 @@ function createShapePoints(props, lo, hi, raw) {
     let toPath = (paths, map = p => p, rule) => {
         let out = [];
         for (let path of paths) {
-            let last, start = out.length, head = start ? 'move to ' : 'from ';
-            for (let [x, y, bx, by] of path) {
-                let at = fmt(...map([x, y]));
-                if (bx !== undefined) out.push(`curve to ${at} with ${fmt(...map([bx, by]))}`);
+            let last, prev = [], start = out.length, head = start ? 'move to ' : 'from ';
+            for (let e of path) {
+                let [x, y, bx, by, cx, cy] = e, [px, py, , , qx, qy] = prev, at = fmt(...map([x, y]));
+                if (cx !== undefined) out.push(abs(2 * px - qx - bx) + abs(2 * py - qy - by) < 1e-9
+                    ? `smooth to ${at} with ${fmt(...map([cx, cy]))}`
+                    : `curve to ${at} with ${fmt(...map([bx, by]))} / ${fmt(...map([cx, cy]))}`);
+                else if (bx !== undefined) out.push(`curve to ${at} with ${fmt(...map([bx, by]))}`);
                 else if (at != last) out.push((out.length > start ? 'line to ' : head) + at);
                 last = at;
+                prev = e;
             }
             out.push('close');
         }

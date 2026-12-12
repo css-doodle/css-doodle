@@ -290,6 +290,38 @@ test('round: corners print as curves in CSS shape(), unless the outline is waved
     assert.match(generateShape('square; round: .5; frame: .1').clip, /^polygon\(/);
 });
 
+test('a formula without points prints as cubic curves through every other sample, straight where a piece misses the one between', () => {
+    let logo = 'x: sin(t) * cos(5t)^2; y: cos(5t) * sin(2t)^2';
+    let smooth = /^shape\((evenodd )?from [^,]+,curve to [^,]+ with [^,]+ \/ [^,]+(,smooth to [^,]+ with [^,]+){89},close\)$/;
+    let { clip, points } = generateShape(logo);
+    assert.equal(points.length, 180);
+    assert.match(clip, smooth);
+    // each piece ends on every other sample, and a quarter of the way along each end
+    // it is within .02% of the curve (tangents from three samples are .045% off)
+    let curve = t => [(Math.sin(t) * Math.cos(5 * t) ** 2 + 1) * 50, (1 - Math.cos(5 * t) * Math.sin(2 * t) ** 2) * 50];
+    let num = s => s.match(/-?[\d.]+(?=%)/g).map(Number), [from, ...pieces] = clip.slice(6, -7).split(',');
+    let a = num(from), last, miss = 0;
+    pieces.forEach((piece, k) => {
+        let v = num(piece), b = v.slice(0, 2), c = v.length > 4 ? v.slice(2, 4) : [2 * a[0] - last[0], 2 * a[1] - last[1]], d = v.slice(-2);
+        assert.ok(piece.includes(' to ' + points[(2 * k + 2) % 180] + ' with '));
+        for (let u of [.25, .75]) {
+            let w = 1 - u, at = [0, 1].map(i => w ** 3 * a[i] + 3 * w * u * (w * c[i] + u * d[i]) + u ** 3 * b[i]);
+            miss = Math.max(miss, Math.hypot(...curve(Math.PI * (k + u) / 45).map((v, i) => v - at[i])));
+        }
+        a = b, last = d;
+    });
+    assert.ok(miss < .02, miss);
+    // turned, moved or even-odd, it stays smooth
+    assert.match(generateShape(logo + '; rotate: 30; move: .1 0; fill-rule: evenodd').clip, smooth);
+    // the open end of a spiral and the corners of a square stay straight
+    assert.match(generateShape('r: t / 6.3').clip, /^shape\(.*,line to /);
+    assert.ok(generateShape('r: 1 / max(abs(cos(t)), abs(sin(t)))').clip.match(/line to/g).length >= 8);
+    // a point count is a polygon, and so is an outline that is mirrored, waved, framed or unitless
+    for (let s of ['points: 180; ', 'mirror: x; ', 'grow: .01 * sin(9t); ', 'frame: .05; ', 'unit: none; ']) {
+        assert.match(generateShape(s + logo).clip, /^polygon\(/, s);
+    }
+});
+
 test('a list in points, r, t, x, y, rotate or grow draws one contour per item', () => {
     // the polygon goes out from the first point to each contour and back
     let { clip, points } = generateShape('points: 4, 3; r: 1, .5; fill-rule: evenodd');

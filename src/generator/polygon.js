@@ -196,6 +196,22 @@ function corners(ring, joints, r) {
     return out;
 }
 
+function hermite(ring, tol) {
+    let n = ring.length;
+    if (n < 6 || n % 2) return;
+    let at = i => ring[i % n], out = [ring[0]];
+    let third = (i, k) => (8 * (at(i + 1)[k] - at(i + n - 1)[k]) - at(i + 2)[k] + at(i + n - 2)[k]) / 18;
+    let px = third(0, 0), py = third(0, 1);
+    for (let i = 0; i < n; i += 2) {
+        let a = at(i), m = at(i + 1), b = at(i + 2), qx = third(i + 2, 0), qy = third(i + 2, 1);
+        let c = [a[0] + px, a[1] + py, b[0] - qx, b[1] - qy];
+        let miss = hypot((a[0] + 3 * (c[0] + c[2]) + b[0]) / 8 - m[0], (a[1] + 3 * (c[1] + c[3]) + b[1]) / 8 - m[1]);
+        miss < tol ? out.push([...b, ...c]) : out.push(m, b);
+        px = qx, py = qy;
+    }
+    return out;
+}
+
 function resample(rings, counts) {
     let sides = rings.map(ring => ring.map((p, i) => dist(ring[(i + 1) % ring.length], p)));
     let lens = sides.map(sum), total = sum(lens), run = 0, done = 0;
@@ -335,6 +351,6 @@ function area(p) {
 }
 
 export {
-    mix, dist, angle, lists, sum, perimeter, turn, insideTest, toPairs, bridge, overlay, offset, corners,
+    mix, dist, angle, lists, sum, perimeter, turn, insideTest, toPairs, bridge, overlay, offset, corners, hermite,
     resample, recount, flatten, keepers, thin, hull, wave, scale, bounds, signed, area,
 };
