@@ -300,7 +300,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     }
 
     const grab = () => {
-        let [base, tilts] = parsed.drag, controller = new AbortController(), { signal } = controller;
+        let [base] = parsed.drag, controller = new AbortController(), { signal } = controller;
         host.observers.set(id + '-drag', {
             disconnect() {
                 controller.abort();
@@ -321,9 +321,9 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             el.addEventListener('pointermove', e => {
                 if (!el.hasPointerCapture(e.pointerId)) return;
                 if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 3) host._dragged = true;
-                let rate = Math.PI / Math.min(width, height);
-                turned[0] += (e.clientX - from.clientX) * rate * (Math.cos(turned[1] + base) < 0 ? -1 : 1);
-                if (tilts) turned[1] += (e.clientY - from.clientY) * rate;
+                let rate = Math.PI / Math.min(width, height), half = Math.PI / 2;
+                turned[0] += (e.clientX - from.clientX) * rate;
+                turned[1] = Math.min(Math.max(turned[1] + (e.clientY - from.clientY) * rate, -half - base), half - base);
                 from = e;
                 queue();
             }, { signal });
