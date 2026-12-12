@@ -291,7 +291,7 @@ function transformTokens(input, spans, lists) {
         }
 
         if (value === '%' && !spaced && raw[i - 1]?.type === 'Number'
-                && !(next && (next.type === 'Number' ? next.value[0] !== '-'
+                && !(next && !(lists && next.spaced) && (next.type === 'Number' ? next.value[0] !== '-'
                     : next.type === 'Word' || next.value === '_' ? !isOperator(readName(raw, i + 1)[0])
                     : next.value === '(' || next.value === 'π'))) {
             pushValue(tokens, value, false);

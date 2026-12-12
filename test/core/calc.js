@@ -560,8 +560,11 @@ test('deref: a lone variable name acts as a generation-time var()', () => {
     assert.equal(deref('p', { p: '3 - 2' }), 1);
     assert.equal(deref('p', { p: '3 -x', x: 2 }), 1);
     assert.equal(deref('p', { p: '-1 -2' }), '-1 -2');
+    assert.equal(deref('p', { p: '50% 50%' }), '50% 50%');
+    assert.equal(deref('p', { p: '7 % 3' }), 1);
     // in an expression `3 -2` is still a subtraction
     assert.equal(calc('3 -2'), 1);
+    assert.equal(calc('7% 3'), 1);
     // operations and unknown names are not references
     assert.equal(deref('n + 2', ctx), undefined);
     assert.equal(deref('x', ctx), undefined);
