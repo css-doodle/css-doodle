@@ -357,12 +357,12 @@ and tilts it, in degrees, and `perspective: d` sets its distance, 2 by
 default or `none` for a parallel view. The camera fits the model, a
 moving one over its first 2π seconds, so it holds still while the
 model or view moves: `view: 30t` spins it in place. `zoom: k` then
-scales the view about its center. `drag: turn tilt` lets the pointer
+scales the view about its center. `orbit: turn tilt` lets the pointer
 turn the view too, half a turn across the drawing's shorter side, and
-tilt it as far as straight down or up; `drag: turn` only turns it. It
-starts from the same view as without `drag` and turns around the middle
-of the model, so a turned view may run past the edges. An animated or
-dragged scene draws best in `@content`.
+tilt it as far as straight down or up; `orbit: turn` only turns it. It
+starts from the same view as without `orbit` and turns around the middle
+of the model, so a turned view may run past the edges. An animated scene,
+or one with `orbit`, draws best in `@content`.
 
 `eye: x y z` puts the camera at a point instead, facing `look: x y z`,
 the origin by default, so it can stand inside the model. It does not

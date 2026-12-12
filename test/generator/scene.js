@@ -515,7 +515,7 @@ test('eye places the camera, which faces look instead of fitting the model', () 
     // it faces the origin without look
     assert.match(scene('eye: 0 0 3; sphere').fragment, /vec3 g_ez = vec3\(0\.0, 0\.0, 3\.0\) - vec3\(0\.0\),/);
     // the view and the pointer still turn the model in front of it, and the lens stays
-    let dragged = scene('eye: 0 0 3; view: 30 0; drag: turn; sphere').fragment;
+    let dragged = scene('eye: 0 0 3; view: 30 0; orbit: turn; sphere').fragment;
     assert.match(dragged, /radians\(30\.0\) \+ u_drag\.x/);
     assert.match(dragged, /vec3 g_hi = g_vhi, g_lo = g_vlo;/);
     assert.doesNotMatch(dragged, /g_o -= g_vc/);
@@ -639,8 +639,8 @@ test('the fit probes three distances, so a shape off the probe line keeps its fu
     assert.match(scene('sphere { r: 2; move: 15 0 (90. * random()) }').vertex, /g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
 });
 
-test('drag lets the pointer turn the view from where it starts without drag, around the middle of the model', () => {
-    let { vertex, fragment, warnings } = scene('view: 30 20; drag: turn tilt; sphere');
+test('orbit lets the pointer turn the view from where it starts without orbit, around the middle of the model', () => {
+    let { vertex, fragment, warnings } = scene('view: 30 20; orbit: turn tilt; sphere');
     assert.deepEqual(warnings, []);
     assert.match(fragment, /radians\(30\.0\) \+ u_drag\.x/);
     assert.match(fragment, /radians\(20\.0\) \+ u_drag\.y/);
@@ -651,20 +651,22 @@ test('drag lets the pointer turn the view from where it starts without drag, aro
     assert.doesNotMatch(scene('view: 30 20; sphere').vertex, /g_dhi|g_far/);
     assert.match(vertex, /radians\(30\.0\)[^]*g_reach6\(mat3\(g_x, g_y, g_z\), g_rhi, g_rlo\);/);
     assert.match(fragment, /flat in vec3 g_rhi, g_rlo;/);
-    // it starts framed as the view is without drag, and the ball only bounds the rays
+    // it starts framed as the view is without orbit, and the ball only bounds the rays
     assert.match(fragment, /vec3 g_hi = g_rhi, g_lo = g_rlo;/);
     assert.match(fragment, /radians\(30\.0\)[^]*g_o -= g_vc \* mat3\(g_x, g_y, g_z\);\s*\}\s*if \(g_b\) \{ g_hi = g_vhi; g_lo = g_vlo; \}/);
-    assert.match(scene('drag: turn; shadow: .5; sphere').fragment, /g_s = g_b \? length\(g_rhi - g_rlo\)/);
-    let still = scene('drag: turn tilt; sphere').vertex;
+    assert.match(scene('orbit: turn; shadow: .5; sphere').fragment, /g_s = g_b \? length\(g_rhi - g_rlo\)/);
+    let still = scene('orbit: turn tilt; sphere').vertex;
     assert.doesNotMatch(still, /g_reach6\(mat3\(g_x, g_y, g_z\), g_rhi/);
     assert.match(still, /g_rhi = g_vhi;\s*g_rlo = g_vlo;\s*vec3 a = /);
     assert.doesNotMatch(scene('view: 30 20; sphere').fragment, /g_rhi/);
     // the pointer turns only the angles named, and its tilt stops straight up or down from the view's
-    assert.doesNotMatch(scene('drag: turn; sphere').fragment, /u_drag\.y/);
-    assert.deepEqual(draw('view: 30 20; drag: turn; sphere', extra).drag, [20 * Math.PI / 180]);
-    assert.equal(draw('drag: none; sphere', extra).drag, 0);
+    assert.doesNotMatch(scene('orbit: turn; sphere').fragment, /u_drag\.y/);
+    assert.deepEqual(draw('view: 30 20; orbit: turn; sphere', extra).drag, [20 * Math.PI / 180]);
+    assert.equal(draw('orbit: none; sphere', extra).drag, 0);
     assert.doesNotMatch(scene('sphere').fragment, /u_drag\.x/);
-    assert.deepEqual(scene('drag: orbit; sphere').warnings, ['invalid orbit']);
+    assert.deepEqual(scene('orbit: spin; sphere').warnings, ['invalid spin']);
+    // drag was its old name
+    assert.deepEqual(scene('drag: turn; sphere').warnings, ['unused drag']);
 });
 
 test('the fit reads a scaled shape at its full size', () => {

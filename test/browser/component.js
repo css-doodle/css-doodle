@@ -688,10 +688,10 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(await page.evaluate(() => window.draws) > 2);
     }, { viewport: { width: 1100, height: 1000 } }));
 
-    test('a drag shader turned away while a still paints in bands draws when the paint ends', () => chrome.withPage(async page => {
-        let el = await mount(page, '@grid: 1 / 1100px 1000px; @content: @scene(drag: turn; sky: vec3(.8, 0., 0.); sphere { r: .01 });');
+    test('an orbit shader turned away while a still paints in bands draws when the paint ends', () => chrome.withPage(async page => {
+        let el = await mount(page, '@grid: 1 / 1100px 1000px; @content: @scene(orbit: turn; sky: vec3(.8, 0., 0.); sphere { r: .01 });');
         await shot(page, el);
-        // the still's first band holds every fence a while, and the drag one renders again then with its program ready
+        // the still's first band holds every fence a while, and the orbit one renders again then with its program ready
         await el.evaluate(el => {
             let P = WebGL2RenderingContext.prototype, scissor = P.scissor, sync = P.getSyncParameter, hold = false;
             el.shadowRoot.querySelector('canvas').old = true;

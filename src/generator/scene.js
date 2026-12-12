@@ -220,10 +220,10 @@ export default function drawScene(code, extra, report = () => {}) {
     let tree = readShapes(code, warn, { ignoreInlineComment: true, parens: true });
     let root = { name: 'union', rows: [], children: tree.children }, camera = {};
     for (let r of tree.rows) {
-        if (/^(view|perspective|zoom|light|shadow|ambient|drag|eye|look|sky|finish)$/.test(r.name)) camera[r.name] = r.value;
+        if (/^(view|perspective|zoom|light|shadow|ambient|orbit|eye|look|sky|finish)$/.test(r.name)) camera[r.name] = r.value;
         else root.rows.push(r);
     }
-    let drag = textOf(camera.drag || []).split(/[\s,]+/).filter(w => w && w !== 'none');
+    let drag = textOf(camera.orbit || []).split(/[\s,]+/).filter(w => w && w !== 'none');
     for (let w of drag) if (!/^(turn|tilt)$/.test(w)) warn(`invalid ${w}`);
     let drags = drag.length;
     let unread = new Set();
