@@ -140,7 +140,7 @@ function readShapes(input, warn = () => {}, options) {
             return [];
         },
     };
-    let root = shapeOf('', parseBody(iterator(scan(input, options)), null, reader), lower);
+    let root = shapeOf('', parseBody(iterator(scan(input)), null, reader), lower);
 
     let defs = {}, used = new Set();
     let define = nodes => nodes.filter(n => {

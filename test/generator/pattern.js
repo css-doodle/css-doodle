@@ -395,9 +395,9 @@ test('a list with an empty item is reported, not shifted', () => {
     assert.doesNotMatch(s, /g_color = vec4\(vec/);
 });
 
-test('line comments are whitespace', () => {
+test('comments are whitespace', () => {
     let messages = [];
-    let s = draw('fill: red; // a note\n size: .5; /* block */ shape: circle', extra, m => messages.push(m)).fragment;
+    let s = draw('fill: red; /* a note */\n size: .5; /* block */ shape: circle', extra, m => messages.push(m)).fragment;
     assert.match(s, /size = \.5;\s*g_dist = length\(vec2\(du, dv\)\);/);
     assert.deepEqual(messages, []);
 });

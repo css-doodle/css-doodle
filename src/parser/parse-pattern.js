@@ -60,7 +60,7 @@ const pattern = {
 };
 
 function parse(source) {
-    return parseBody(iterator(scan(source, { ignoreInlineComment: true })), null, pattern);
+    return parseBody(iterator(scan(source)), null, pattern);
 }
 
 export default parse;

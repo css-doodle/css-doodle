@@ -138,7 +138,7 @@ export default [
     },
     {
         name: 'pattern-lines',
-        code: `background: @pattern(\n  // grid lines\n  grid: 10;\n  match(gx % 2 == 0) {\n    fill: #000;\n  }\n);`
+        code: `background: @pattern(\n  /* grid lines */\n  grid: 10;\n  match(gx % 2 == 0) {\n    fill: #000;\n  }\n);`
     },
     { name: 'pattern-match-gt', code: `background: @pattern(grid: 8; shape: circle; size: .9; match(x > y) { fill: #333; } match(x <= y) { fill: #eee; });` },
     { name: 'pattern-match-and', code: `background: @pattern(grid: 6; match(mod(x, 2) == 0 and y > 3) { fill: red; });` },

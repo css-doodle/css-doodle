@@ -138,13 +138,12 @@ function readNumber(input, i) {
     return j;
 }
 
-function scan(source, options = {}) {
+function scan(source) {
     let input = String(source);
     let len = input.length;
     let tokens = [];
     let quote = '';
     let i = 0, row = 0, lineStart = 0;
-    let body = 0;
 
     while (i < len) {
         let curr = input.charCodeAt(i);
@@ -170,11 +169,6 @@ function scan(source, options = {}) {
                 tokens.push(new Token('Space', ' ', pos, index));
             }
             i = end;
-        }
-        else if ((options.ignoreInlineComment || body) && !quote && curr === 47 && next === 47
-                && !lastToken?.isSymbol(':') && !(lastToken?.isSymbol('(') && tokens.at(-2)?.value === 'url')) {
-            let found = input.indexOf('\n', i + 1);
-            i = found === -1 ? len : found;
         }
         else if (curr === 48 && (next === 120 || next === 88) && isHexCode(input.charCodeAt(i + 2))) {
             let end = i + 3;
@@ -216,17 +210,6 @@ function scan(source, options = {}) {
                 } else if (!quote) {
                     quote = ch;
                     token.status = 'open';
-                }
-            }
-            if (options.lineCommentsIn && !quote) {
-                let k = tokens.length - 1;
-                while (curr === 40 && !body && (tokens[k]?.isNumber() || tokens[k]?.value === 'x')) k--;
-                while (curr === 40 && !body && tokens[k - 1]?.isSymbol('-') && tokens[k - 2]?.isWord()) k -= 2;
-                if (curr === 40 && (body || (tokens[k - 1]?.isSymbol('@')
-                        && tokens[k].isWord() && options.lineCommentsIn.test(tokens[k].value)))) {
-                    body++;
-                } else if (curr === 41 && body) {
-                    body--;
                 }
             }
             tokens.push(token);

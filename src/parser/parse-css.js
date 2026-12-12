@@ -638,9 +638,6 @@ function parseBlockBody(cur, top) {
             skipTag(cur);
             continue;
         }
-        if (tok.isSymbol('/') && cur.peek(1)?.isSymbol('/')) {
-            warn(cur.ctx, 'no //', tok.pos);
-        }
         let name = tok.isSymbol('@') ? atRuleName(cur) : '';
         let brace = probe(cur, '{', ';', '}');
         let opensBlock = brace >= 0 && cur.tokens[brace].isSymbol('{');
@@ -842,7 +839,15 @@ function skipTag(cur) {
 
 export default function parse(input, extra) {
     let ctx = { extra, position: 0, warnings: [], selectors: ['&'], using: [], expanded: 0, calls: 0, addons: [] };
-    let result = parseBlockBody(new Cursor(expandFunctions(String(input ?? ''), ctx), ctx), true);
+    let cur = new Cursor(expandFunctions(String(input ?? ''), ctx), ctx), prev;
+    for (let [k, t] of cur.tokens.entries()) {
+        if (t.isSymbol('/') && cur.tokens[k + 1]?.isSymbol('/')
+                && (!prev || prev.pos[1] < t.pos[1] || prev.isSymbol(';', '{', '}'))) {
+            warn(ctx, 'no //', t.pos);
+        }
+        if (!t.isSpace()) prev = t;
+    }
+    let result = parseBlockBody(cur, true);
     result.warnings = ctx.warnings;
     result.addons = ctx.addons;
     return result;

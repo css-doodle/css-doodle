@@ -65,8 +65,8 @@ word   = run of characters that are not whitespace, digits or symbols
 - Whitespace collapses to one space. It is dropped around `;` `,` `{`
   `}`, after `:` `(` `[` and before `)` `]`, but kept before `:` `(`
   `[` and after `)` `]`, so `a (b)` and `a(b)` differ.
-- `/* … */` is whitespace. `//` comments exist only in `@paint`,
-  `@scene`, `@shape`, `@plot`, `@tile` and `@svg…` bodies.
+- `/* … */` is whitespace and the only comment. A `//` that starts a
+  line or follows `;`, `{` or `}` is reported as `no //`.
 
 ## 2. Statements
 

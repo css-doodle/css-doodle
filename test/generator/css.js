@@ -1783,7 +1783,7 @@ test('$name in a pattern body reads the cell variable, texture blocks included',
         --ring-count: 2;
         @content: @pattern(
             texture_0 { :doodle { width: $k; } }
-            // $nope is not read
+            /* $nope is not read */
             repeat($n as j) { a: j; }
             fill: $k / 4, ($n-1) / 4, $ring-count / 4;
         );
@@ -1791,7 +1791,7 @@ test('$name in a pattern body reads the cell variable, texture blocks included',
     assert.deepEqual(warnings, []);
     let sources = Object.values(patterns).map(p => p.source.replace(/\s+/g, ' ').trim());
     assert.deepEqual(sources, [1, 2, 3, 4].map(k =>
-        `texture_0 {:doodle {--k: ${k};--n: 3;--ring-count: 2;} :doodle { width: ${k}; } } // $nope is not read repeat(3 as j) { a: j; } fill: ${k} / 4, (3-1) / 4, 2 / 4;`));
+        `texture_0 {:doodle {--k: ${k};--n: 3;--ring-count: 2;} :doodle { width: ${k}; } } /* $nope is not read */ repeat(3 as j) { a: j; } fill: ${k} / 4, (3-1) / 4, 2 / 4;`));
     // a texture block whose whole body is $name draws the stored doodle
     let bound = compile('--t: @doodle(@grid: 2; background: red;); background: @pattern(texture_0 { $t } fill: texture(texture_0, uv))');
     assert.equal(Object.values(bound.patterns)[0].source, 'texture_0 { @grid: 2; background: red; } fill: texture(texture_0, uv)');

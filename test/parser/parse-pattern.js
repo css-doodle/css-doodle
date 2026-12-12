@@ -56,8 +56,8 @@ test('a comma list of selectors is no block', () => {
     assert.deepEqual(parsePattern('match(x > 1), repeat(3) { fill: red }'), [{ type: 'text', value: 'match(x > 1),repeat(3) {}' }]);
 });
 
-test('line comments are whitespace, a head without a colon is text', () => {
-    assert.deepEqual(parsePattern('fill: red; // a note\n size: .5'), [statement('fill', 'red'), statement('size', '.5')]);
+test('comments are whitespace, a head without a colon is text', () => {
+    assert.deepEqual(parsePattern('fill: red; /* a note */\n size: .5'), [statement('fill', 'red'), statement('size', '.5')]);
     assert.deepEqual(parsePattern('texture { background: url(https://a/b.png) }'), [{ type: 'texture', name: 'texture', value: 'background:url(https://a/b.png)' }]);
     // a texture written as @doodle(…) holds its CSS, after any declarations before it
     assert.deepEqual(parsePattern('texture_0 { @doodle(@grid: 2; background: hsl(calc(1 * 120) 70% 50%)) }'), [{ type: 'texture', name: 'texture_0', value: parsePattern('texture_0 { @grid: 2; background: hsl(calc(1 * 120) 70% 50%) }')[0].value }]);

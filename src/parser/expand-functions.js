@@ -171,7 +171,7 @@ function paintBodyAt(tokens, i, text) {
 
 function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
     if (!CALLS.get(defs).test(text) && !/@svg/i.test(text)) return text;
-    let paint = mode !== CSS, tokens = tokensOf(text, paint);
+    let paint = mode !== CSS, tokens = tokensOf(text);
     let out = '', from = 0, quote = false, maths = [];
     let start = 0, head = 0, pending = mode === BODY ? [] : hoist, depth = 0, blocks = [];
     let flush = end => {
@@ -300,7 +300,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 if (id) lets.push([id, arg.trim()]);
                 bound.push(!id ? arg : paint ? id : `@--(${id})`);
             });
-            let tokens = paint ? def.tokens ??= tokensOf(source, true) : def.resultTokens ??= tokensOf(source);
+            let tokens = paint ? def.tokens ??= tokensOf(source) : def.resultTokens ??= tokensOf(source);
             body = bindParams(source, params, bound, defs, paint, inMath, tokens);
             if (lets.length) {
                 ctx.calls++;
@@ -364,7 +364,7 @@ function colonAt(tokens, j) {
 function kindOf(def, defs) {
     if (def.kind) return def.kind;
     def.kind = INCLUDE;
-    let tokens = def.tokens ??= tokensOf(def.body, true);
+    let tokens = def.tokens ??= tokensOf(def.body);
     let statements = 0, depth = 0, parens = 0, quote = false, start = true, declares = false;
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i];
@@ -414,8 +414,7 @@ function resultOf(body) {
 function valueCall(name, def, args, defs, ctx, chain) {
     let { params, defaults } = def;
     let ret = `${name.replace(/\W/g, '_')}_${++ctx.calls}`;
-    let last = (def.tokens ??= tokensOf(def.body, true)).at(-1);
-    let source = last ? def.body.slice(0, tokenEnd(last)).trim() : '';
+    let source = def.body.trim();
     source = expandCalls((/[;}]$/.test(source) ? source : source + ';') + '\n', defs, ctx, [...chain, name], BODY);
     let { text, targets, nested, count } = renameLocals(source, ret);
     let bound = [], prelude = '';
@@ -434,7 +433,7 @@ function valueCall(name, def, args, defs, ctx, chain) {
 }
 
 function renameLocals(text, prefix) {
-    let tokens = tokensOf(text, true);
+    let tokens = tokensOf(text);
     let declared = new Set(), waiting = [], targets = new Set(), nested = new Set(), arms = [];
     let out = '', from = 0, depth = 0, atStart = true, quote = false, prev = null, item = 0, count = 1, head = 0, list = -1, row = 0;
     let named = t => t.isWord() && t.value[0] !== '.' || t.isSymbol('_');
@@ -552,7 +551,7 @@ function mathOpen(tokens, i, defs) {
     return close > 0 && solidAt(tokens, close + 1)?.isSymbol('{') ? MATH : PLAIN;
 }
 
-function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(body, paint)) {
+function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(body)) {
     let out = '', from = 0, quote = false;
     let parens = math || math === ARGS ? [math] : [], blocks = [], head = 0;
     for (let i = 0; i < tokens.length; i++) {

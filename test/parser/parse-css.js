@@ -268,45 +268,47 @@ test('@pattern bodies are kept verbatim like @doodle', () => {
     assert.equal(arg.values[0].value, 'grid: 2; fill: @p(red, blue);');
 });
 
-test('a quote or paren in a // comment does not end a @pattern or @scene body', () => {
+test('a quote or paren in a comment does not end a @pattern or @scene body', () => {
     for (let name of ['paint', 'pattern', 'scene', 'scene400', 'paint2x3', 'pattern2x3']) {
-        let rules = parseCss(`background: @${name}(\n  // don't (fill\n  fill: #fff;\n); color: red;`);
+        let rules = parseCss(`background: @${name}(\n  /* don't (fill */\n  fill: #fff;\n); color: red;`);
         assert.deepEqual(rules.map(r => r.property), ['background', 'color'], name);
-        assert.equal(rules[0].value[0][0].arguments[0].values[0].value, "// don't (fill\n  fill: #fff;");
+        assert.equal(rules[0].value[0][0].arguments[0].values[0].value, "/* don't (fill */\n  fill: #fff;");
     }
-    // a nested doodle has no // comments; a url keeps its //
+    // a url keeps its //
     let [doodle] = parseCss(`background: @doodle(background: url(//a.b/c.png));`);
     assert.equal(doodle.value[0][0].arguments[0].values[0].value, 'background: url(//a.b/c.png)');
 });
 
-test('a // comment is dropped from a @shape, @plot, @tile or @svg body', () => {
+test('a comment is dropped from a @shape, @plot, @tile or @svg body', () => {
     for (let name of ['shape', 'plot', 'Plot', 'tile', 'svg', 'svg-filter', 'svg-polygon']) {
-        let rules = parseCss(`clip-path: @${name}(\n  // don't (r: .1\n  r: .5;\n); color: red;`);
+        let rules = parseCss(`clip-path: @${name}(\n  /* don't (r: .1 */\n  r: .5;\n); color: red;`);
         assert.deepEqual(rules.map(r => r.property), ['clip-path', 'color'], name);
         assert.equal(rules[0].value[0][0].arguments[0].values[0].value, 'r: .5;');
     }
-    // a // right after : or url( starts a url
-    let rules = parseCss('background: @svg(a { href: //a.b/c } image { href: url(//a.b/c.png) } // note\n); color: red;');
+    // a url keeps its //
+    let rules = parseCss('background: @svg(a { href: //a.b/c } image { href: url(//a.b/c.png) }); color: red;');
     assert.deepEqual(rules.map(r => r.property), ['background', 'color']);
     assert.equal(rules[0].value[0][0].arguments[0].values[0].value, 'a { href: //a.b/c } image { href: url(//a.b/c.png) }');
     // a body with copies is written out again from the parsed svg
-    rules = parseCss('background: @svg(\n  // two dots: a, b\n  circle*2 { r: 1 }\n); color: red;');
+    rules = parseCss('background: @svg(\n  /* two dots: a, b */\n  circle*2 { r: 1 }\n); color: red;');
     assert.doesNotMatch(JSON.stringify(rules[0].value), /dots/);
 });
 
-test('a // line outside those bodies is reported, since it eats the next statement', () => {
+test('a // line is reported, in CSS and in every body', () => {
     for (let code of [
         '// helper\n--f(a): a * 2;\ncolor: red;',
         '// header\n@grid: 3;',
         'width: 1px; // note\nheight: 1px;',
         ':doodle {\n  // gap\n  gap: 1px;\n}',
+        'background: @pattern(\n  // fill\n  fill: red;\n);',
+        'background: @svg(circle { r: 1 } // dot\n);',
     ]) {
         assert.deepEqual(parseCss(code).warnings.map(w => w.message), ['no //'], code);
     }
     for (let code of [
         'background: url(//a.b/c.png);',
         '@content: "//";',
-        'background: @pattern(\n  // fill\n  fill: red;\n);',
+        '@grid: 1 // #fff;',
         '/* note */ color: red;',
     ]) {
         assert.deepEqual(parseCss(code).warnings, [], code);
@@ -1106,10 +1108,8 @@ test('a value function gives several results to as many names', () => {
     let more = `--f(): { result: 1; }; @content: @pattern(a, b: $f(); fill: a, b, 0;);`;
     assert.equal(paintOf(more), 'f_1_result: 1; a: f_1_result; fill: a, b, 0;');
     assert.deepEqual(parseCss(more).warnings.map(w => w.message), ['extra names']);
-    for (let note of ['/* c */', '// c\n']) {
-        assert.equal(paintOf(`--f(): { result: 1, 2; }; @content: @pattern(x: 0; ${note} a, b: $f(); fill: a, b, 0;);`),
-            'x: 0;f_1_result: 1; f_1_result_2: 2; a: f_1_result; b: f_1_result_2; fill: a, b, 0;', note);
-    }
+    assert.equal(paintOf(`--f(): { result: 1, 2; }; @content: @pattern(x: 0; /* c */ a, b: $f(); fill: a, b, 0;);`),
+        'x: 0;f_1_result: 1; f_1_result_2: 2; a: f_1_result; b: f_1_result_2; fill: a, b, 0;');
 });
 
 test('a value function reads the caller until it assigns a name, and never writes it', () => {
@@ -1209,13 +1209,9 @@ test('a body of statements alone still writes the caller\'s names, and comments 
         'c: 5;w_1_s: 0; repeat(2 as w_1_j) { w_1_c: w_1_j;; w_1_s: w_1_s + w_1_c; } w_1_result: w_1_s; fill: w_1_result, c, 0;');
     assert.equal(paintOf(`--g(a): a * k; --f(x): { k: 2; result: $g(x); }; @content: @pattern(k: 10; fill: $f(.1););`),
         'k: 10;f_1_k: 2; f_1_result: .1 * f_1_k; fill: f_1_result;');
-    // // starts a comment in a body, quotes and all
-    assert.equal(paintOf(`--f(): { a: 1; result: a; }; @content: @pattern(// don't call $f()
-        fill: $f(););`), "f_1_a: 1; f_1_result: f_1_a; // don't call $f() fill: f_1_result;");
+    // a string keeps its //
     assert.equal(paintOf(`--f(): { a: 'http://x'; result: 1; }; @content: @pattern(fill: $f(););`),
         "f_1_a: 'http://x'; f_1_result: 1; fill: f_1_result;");
-    assert.equal(paintOf(`--f(): { result: 1 // tail\n}; @content: @pattern(fill: $f() + 1;);`),
-        'f_1_result: 1; fill: f_1_result + 1;');
     // a texture holds a doodle, where calls are CSS
     assert.equal(paintOf(`--f(a, b): $a * $b; @content: @pattern(texture_0 { width: $f(1 + 1, 2)px; } fill: 1;);`),
         'texture_0 { width: 1 + 1 * 2px; } fill: 1;');

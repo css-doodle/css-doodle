@@ -310,9 +310,12 @@ test('block comments are dropped and separate tokens like a space', () => {
     ]);
 });
 
-test('inline comments under ignoreInlineComment', () => {
-    assert.deepEqual(tokens('a // hi\nb', { ignoreInlineComment: true }), [
+test('// is two slashes, not a comment', () => {
+    assert.deepEqual(tokens('a // b'), [
         ['Word', 'a'],
+        ['Space', ' '],
+        ['Symbol', '/'],
+        ['Symbol', '/'],
         ['Space', ' '],
         ['Word', 'b'],
     ]);

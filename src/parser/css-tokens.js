@@ -51,7 +51,7 @@ function splitDollars(tokens) {
     return result;
 }
 
-export function tokensOf(text, paint) {
-    let tokens = scan(text, { lineCommentsIn: /^(paint|pattern|scene|shape|plot|tile|svg)/i, ignoreInlineComment: paint });
+export function tokensOf(text) {
+    let tokens = scan(text);
     return text.includes('$') ? splitDollars(tokens) : tokens;
 }
