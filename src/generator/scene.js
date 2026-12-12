@@ -967,22 +967,22 @@ export default function drawScene(code, extra, report = () => {}) {
         mat3 g_v = mat3(g_x, g_y, g_z);
         float g_d = ${depth}, g_f = g_d > 0.0 ? 1.0 / g_d : 0.0;
         vec2 g_w = 0.5 * u_resolution.xy / g_m;
-        vec3 g_hi = g_vhi, g_lo = g_vlo;
+        vec3 g_hi = ${drags && !eye ? 'g_rhi' : 'g_vhi'}, g_lo = ${drags && !eye ? 'g_rlo' : 'g_vlo'};
         vec2 g_n = (g_hi.xy - g_lo.xy) * 0.5 / g_w + g_hi.z * g_f;
         float g_k = max(1.0, max(g_n.x, g_n.y));
         bool g_b = g_n.x + g_n.y < 1e3;
         if (!g_b) { g_k = 1.0; g_hi = g_lo = vec3(0.0); }
-        ${drags && !eye ? glsl`
-            vec2 g_rn = (g_rhi.xy - g_rlo.xy) * 0.5 / g_w + g_rhi.z * g_f;
-            if (g_b && g_d > 0.0 && g_rn.x + g_rn.y < 1e3) {
-                float g_ra = max(g_d * max(1.0, max(g_rn.x, g_rn.y)) - 0.5 * (g_rhi.z + g_rlo.z), 1.25 * g_hi.x);
-                g_d = min(min(min(g_w.x, g_w.y) * sqrt(g_ra * g_ra - g_hi.x * g_hi.x) / max(g_hi.x, 1e-6), g_d), g_ra);
-                g_k = g_ra / g_d;
-                g_f = 1.0 / g_d;
-            }
-        ` : glsl`g_w *= g_k - g_hi.z * g_f;`}
+        g_w *= g_k - g_hi.z * g_f;
         float g_z0 = g_d > 0.0 ? g_d * g_k : max(g_hi.z, 0.0) + g_k;
-        vec3 g_o = vec3(${drags ? 'vec2(0.0)' : glsl`clamp(vec2(0.0), g_hi.xy - g_w, g_lo.xy + g_w)`} + (g_d > 0.0 ? vec2(0.0) : g_q * g_k), g_z0);
+        vec3 g_o = vec3(clamp(vec2(0.0), g_hi.xy - g_w, g_lo.xy + g_w) + (g_d > 0.0 ? vec2(0.0) : g_q * g_k), g_z0);
+        ${drags && !eye ? glsl`
+            {
+                ${view(turn, tilt)}
+                g_o -= g_vc * mat3(g_x, g_y, g_z);
+            }
+            if (g_b) { g_hi = g_vhi; g_lo = g_vlo; }
+            if (g_d <= 0.0) g_o.z = g_hi.z + g_k;
+        ` : ''}
         vec3 g_r = normalize(vec3(g_d > 0.0 ? g_q : vec2(0.0), -(g_d > 0.0 ? g_d : 1.0)));
         ${eye ? glsl`
             vec3 g_ez = ${eye} - ${look}, g_ex = normalize(cross(vec3(0.0, 1.0, -1e-5), g_ez));
@@ -1037,7 +1037,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ${lights.length ? glsl`
             vec3 g_lit = vec3(0.0);
             ${shadow ? glsl`
-                float g_e = (g_d > 0.0 ? g_tn * g_f : g_k) / g_px, g_s = g_b ? length(g_hi - g_lo) : g_k, g_sh = ${shadow};
+                float g_e = (g_d > 0.0 ? g_tn * g_f : g_k) / g_px, g_s = g_b ? length(${drags && !eye ? 'g_rhi - g_rlo' : 'g_hi - g_lo'}) : g_k, g_sh = ${shadow};
             ` : ''}
             vec3 g_ld[] = vec3[](${lights.map(l => l[0])}), g_lc[] = vec3[](${lights.map(l => l[1])});
             for (int i = 0; i < ${lights.length}; i++) {

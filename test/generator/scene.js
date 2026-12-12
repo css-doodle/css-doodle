@@ -517,7 +517,8 @@ test('eye places the camera, which faces look instead of fitting the model', () 
     // the view and the pointer still turn the model in front of it, and the lens stays
     let dragged = scene('eye: 0 0 3; view: 30 0; drag: turn; sphere').fragment;
     assert.match(dragged, /radians\(30\.0\) \+ u_drag\.x/);
-    assert.doesNotMatch(dragged, /g_ra/);
+    assert.match(dragged, /vec3 g_hi = g_vhi, g_lo = g_vlo;/);
+    assert.doesNotMatch(dragged, /g_o -= g_vc/);
     // a moving eye runs the clock
     assert.match(scene('eye: 3 * sin(t), 1, 3 * cos(t); sphere').fragment, /t = u_time;/);
     assert.match(scene('eye: 0 0 3; sphere').fragment, /t = 0\.0;/);
@@ -638,7 +639,7 @@ test('the fit probes three distances, so a shape off the probe line keeps its fu
     assert.match(scene('sphere { r: 2; move: 15 0 (90. * random()) }').vertex, /g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
 });
 
-test('drag lets the pointer turn the view, which then fits a ball around the model', () => {
+test('drag lets the pointer turn the view from where it starts without drag, around the middle of the model', () => {
     let { vertex, fragment, warnings } = scene('view: 30 20; drag: turn tilt; sphere');
     assert.deepEqual(warnings, []);
     assert.match(fragment, /radians\(30\.0\) \+ u_drag\.x/);
@@ -650,7 +651,10 @@ test('drag lets the pointer turn the view, which then fits a ball around the mod
     assert.doesNotMatch(scene('view: 30 20; sphere').vertex, /g_dhi|g_far/);
     assert.match(vertex, /radians\(30\.0\)[^]*g_reach6\(mat3\(g_x, g_y, g_z\), g_rhi, g_rlo\);/);
     assert.match(fragment, /flat in vec3 g_rhi, g_rlo;/);
-    assert.match(fragment, /g_d = min\(min\(min\(g_w\.x, g_w\.y\) \* sqrt\(g_ra \* g_ra - g_hi\.x \* g_hi\.x\) \/ max\(g_hi\.x, 1e-6\), g_d\), g_ra\);/);
+    // it starts framed as the view is without drag, and the ball only bounds the rays
+    assert.match(fragment, /vec3 g_hi = g_rhi, g_lo = g_rlo;/);
+    assert.match(fragment, /radians\(30\.0\)[^]*g_o -= g_vc \* mat3\(g_x, g_y, g_z\);\s*\}\s*if \(g_b\) \{ g_hi = g_vhi; g_lo = g_vlo; \}/);
+    assert.match(scene('drag: turn; shadow: .5; sphere').fragment, /g_s = g_b \? length\(g_rhi - g_rlo\)/);
     let still = scene('drag: turn tilt; sphere').vertex;
     assert.doesNotMatch(still, /g_reach6\(mat3\(g_x, g_y, g_z\), g_rhi/);
     assert.match(still, /g_rhi = g_vhi;\s*g_rlo = g_vlo;\s*vec3 a = /);
