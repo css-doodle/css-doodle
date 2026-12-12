@@ -94,6 +94,17 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(left, []);
     }));
 
+    test('two update() calls in one task draw the second shader', () => chrome.withPage(async page => {
+        let el = await mount(page, '@grid: 1 / 120px; background: #0c0;');
+        await next(el, 'update');
+        await el.evaluate(el => {
+            el.update('@grid: 1 / 120px; background: @paint(fill: #f00);');
+            el.update('@grid: 1 / 120px; background: @paint(fill: #00f);');
+        });
+        await arrived(el);
+        assertColor((await shot(page, el)).image, 30, 30, '#00f');
+    }));
+
     test('an addon that loads late redraws the doodles that call it, with the same seed', () => chrome.withPage(async page => {
         let el = await mount(page, '@grid: 1 / 120px; background: @addon-split(1, 0, 0);', {});
         let other = await mount(page, '@grid: 1 / 120px; background: #0c0;');

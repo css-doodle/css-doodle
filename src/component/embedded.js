@@ -107,6 +107,7 @@ async function patternToImage(host, pattern) {
         return;
     }
     let parsed = typeof source === 'string' ? { fragment: source, textures: [] } : source;
+    let generation = host._generation;
     if (generate !== addon?.shader) (batch ||= []).push(parsed);
     await null;
     if (batch) {
@@ -114,10 +115,10 @@ async function patternToImage(host, pattern) {
         batch = null;
         share(list);
     }
-    return shaderToImage(host, { ...pattern, source: parsed });
+    return shaderToImage(host, { ...pattern, source: parsed, generation });
 }
 
-async function shaderToImage(host, { source: parsed, cell, id, arg, target, compiled, inside }) {
+async function shaderToImage(host, { source: parsed, cell, id, arg, target, compiled, inside, generation }) {
     let fixed = arg && parseGrid(arg, Infinity);
     let width = fixed?.x, height = fixed?.y, textures = [], filter = target.type === 'filter';
     const loadTextures = () => {
@@ -191,7 +192,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         return { width: element.offsetWidth, height: element.offsetHeight };
     };
 
-    let generation = host._generation, content = target.type === 'content';
+    let content = target.type === 'content';
     if (content && !fixed) {
         await host._styleReady;
         if (host._generation !== generation || renders.has(id)) return;
