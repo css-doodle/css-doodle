@@ -1293,6 +1293,7 @@ export default function generateCss(tokens, gridSize, seedValue, maxGrid, seedRa
         useMathStream(R.random, seed);
         let tree = isTreeGrid(gridSize);
         let rules = new Rules(tokens, instance);
+        Object.assign(rules.vars.host, pre.vars.host);
         rules.aspect = rules.cover && pre.aspect;
         rules.seed = seed;
         rules.random = R.random;

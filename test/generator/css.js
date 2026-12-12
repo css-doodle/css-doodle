@@ -1467,6 +1467,11 @@ test('host rules inside a group compose once', () => {
     assert.ok(all.endsWith('@media (a) {:host,.host {color:red;}:is(cell,#_) {color:blue;}}'), all);
 });
 
+test('a :doodle variable declared below its use reaches the first cell too', () => {
+    assert.equal(css('width: $(s)px; :doodle { --s: 50 }', '3'), ':host,.host {--s:50;}:is(cell,#_) {width:50px;}');
+    assert.match(css(':doodle { width: $(s)px; } :doodle { --s: 50 }', '2'), /width:50px;/);
+});
+
 test('host and container selectors in a mixed list compose once', () => {
     let all = css(':doodle, :hover { color: red; span { color: blue } }', '2');
     assert.equal(all, ':host,.host {color:red;}:host span,.host span {color:blue;}:is(cell,#_):hover {color:red;}:is(cell,#_):hover span {color:blue;}');
