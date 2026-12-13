@@ -332,7 +332,9 @@ a distance written in `p`; far from the shape it should still grow as
 the distance does, since the scene's bounds are found from it, and one
 that does not can cut off the other shapes. `polygon` takes `points`,
 or a `@shape` body as its outline, holes and all:
-`polygon { heart; depth: .2 }`.
+`polygon { heart; depth: .2 }`. The box is 2 scene units across, so a
+`path` or `text`, fitted to it, is 2 units on its longer side: scale
+it to match the other shapes.
 Rows inside the body move the outline in 2D and the polygon's own rows
 move it in 3D, except `points: n`, which resamples the outline.
 `lathe` turns the right half of the same outline, where `x` is 0 or
