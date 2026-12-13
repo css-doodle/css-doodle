@@ -815,21 +815,47 @@ export default function drawScene(code, extra, report = () => {}) {
         vec3 g_y = g_rotate(g_rotate(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), ${tilt}), vec3(0.0, 1.0, 0.0), ${turn});
         vec3 g_z = cross(g_x, g_y);
     `;
-    let vertex = glsl`#version 300 es
+    let head = glsl`#version 300 es
     precision highp float;
     precision highp int;
     #define fwidth(x) (0.0 * (x))
     #define dFdx(x) (0.0 * (x))
     #define dFdy(x) (0.0 * (x))
-    in vec4 position;
     uniform float u_time;
     uniform vec2 u_seed;
-    flat out vec3 g_vhi, g_vlo, g_vc;
-    ${drags ? 'flat out vec3 g_rhi, g_rlo;' : ''}
-    ${ranged ? 'flat out vec3 g_whi, g_wlo;' : ''}
     ${fields.size ? 'uniform highp sampler2D u_sdf;' : ''}
     ${common}
+    `;
+    let probes = glsl`
+    ${drags ? glsl`
+        vec3 g_corner(int k) {
+            return vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+        }
+    ` : ''}
+    void g_reach6(mat3 v, inout vec3 hi, inout vec3 lo) {
+        for (int i = 0; i < 6; i++) {
+            float r = g_probe(i < 3 ? v[i] : -v[i - 3]);
+            if (i < 3) hi[i] = max(hi[i], r);
+            else lo[i - 3] = min(lo[i - 3], -r);
+        }
+    }
+    `;
+    let sample = glsl`
+        if (i > 0) t = float(i - 1) * PI / 16.0;
+        ${drags ? view('0.0', '0.0') : view(turn, tilt)}
+        g_reach6(mat3(g_x, g_y, g_z), g_vhi, g_vlo);
+        ${turned ? glsl`{
+            ${view(turn, tilt)}
+            g_reach6(mat3(g_x, g_y, g_z), g_rhi, g_rlo);
+        }` : ''}
+        ${drags ? glsl`for (int k = 0; k < 8; k++) g_dhi[k] = max(g_dhi[k], g_probe(normalize(g_corner(k) * 2.0 - 1.0)));` : ''}
+        ${world == 'g_b' ? 'g_reach6(mat3(1.0), g_bhi, g_blo);' : ''}
+    `;
+    let reaches = { width: 6 + 6 * turned + 8 * !!drags + 6 * (world == 'g_b'), height: timed([fit.out, walk.out, turn, tilt]) ? 33 : 1 };
+    let probe = glsl`
+    ${head}
     ${consts(fit.out + (fit.loose ? walk.out : '') + turn + tilt)}
+    out uint g_put;
     float g_fit(vec3 p) {
         ${fit.out}
         return ${fit.result};
@@ -860,17 +886,36 @@ export default function drawScene(code, extra, report = () => {}) {
         float g = (u.y - u.x) / 300.0, s = ((u.z - u.y) / 1600.0 - g) / 1900.0;
         return s < 0.9 ? ${fit.loose ? glsl`max(g_walk(e), ${shrink} * (g - 500.0 * s) / (1.0 - s))` : glsl`${shrink} * (g - 500.0 * s) / (1.0 - s)`} : 1e9;
     }
-    void g_reach6(mat3 v, inout vec3 hi, inout vec3 lo) {
-        for (int i = 0; i < 6; i++) {
-            float r = g_reach(i < 3 ? v[i] : -v[i - 3]);
-            if (i < 3) hi[i] = max(hi[i], r);
-            else lo[i - 3] = min(lo[i - 3], -r);
-        }
+    int g_col = 0;
+    vec3 g_aim;
+    float g_probe(vec3 e) {
+        if (g_col++ == int(gl_FragCoord.x)) g_aim = e;
+        return 0.0;
     }
+    ${probes}
+    void main() {
+        ${now}
+        int i = int(gl_FragCoord.y);
+        vec3 g_vhi, g_vlo${turned ? ', g_rhi, g_rlo' : ''}${world == 'g_b' ? ', g_bhi, g_blo' : ''};
+        ${drags ? 'float g_dhi[8];' : ''}
+        ${sample}
+        g_put = floatBitsToUint(g_reach(g_aim));
+    }
+    `;
+    let vertex = glsl`
+    ${head}
+    in vec4 position;
+    flat out vec3 g_vhi, g_vlo, g_vc;
+    ${drags ? 'flat out vec3 g_rhi, g_rlo;' : ''}
+    ${ranged ? 'flat out vec3 g_whi, g_wlo;' : ''}
+    uniform highp usampler2D u_fit;
+    ${consts(turn + tilt)}
+    int g_row, g_col;
+    float g_probe(vec3 e) {
+        return uintBitsToFloat(texelFetch(u_fit, ivec2(g_col++, g_row), 0).r);
+    }
+    ${probes}
     ${drags ? glsl`
-        vec3 g_corner(int k) {
-            return vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
-        }
         float g_far(vec3 a, float h) {
             float m = 0.0;
             for (int k = 0; k < 8; k++) {
@@ -897,16 +942,10 @@ export default function drawScene(code, extra, report = () => {}) {
         ${drags ? glsl`float g_dhi[8];\nfor (int k = 0; k < 8; k++) g_dhi[k] = -1e9;` : ''}
         ${ranged ? glsl`g_whi = vec3(1e9);\ng_wlo = -g_whi;` : ''}
         ${world == 'g_b' ? 'vec3 g_bhi = g_wlo, g_blo = g_whi;' : ''}
-        for (int i = 0; i <= ${timed([fit.out, walk.out, turn, tilt]) ? 32 : 0}; i++) {
-            if (i > 0) t = float(i - 1) * PI / 16.0;
-            ${drags ? view('0.0', '0.0') : view(turn, tilt)}
-            g_reach6(mat3(g_x, g_y, g_z), g_vhi, g_vlo);
-            ${turned ? glsl`{
-                ${view(turn, tilt)}
-                g_reach6(mat3(g_x, g_y, g_z), g_rhi, g_rlo);
-            }` : ''}
-            ${drags ? glsl`for (int k = 0; k < 8; k++) g_dhi[k] = max(g_dhi[k], g_reach(normalize(g_corner(k) * 2.0 - 1.0)));` : ''}
-            ${world == 'g_b' ? `${usesTime && !timed([fit.out, walk.out]) ? 'if (i == 0) ' : ''}g_reach6(mat3(1.0), g_bhi, g_blo);` : ''}
+        for (int i = 0; i < ${reaches.height}; i++) {
+            g_row = i;
+            g_col = 0;
+            ${sample}
         }
         ${world == 'g_v' ? glsl`g_whi = g_vhi;\ng_wlo = g_vlo;` : world ? glsl`g_whi = g_bhi;\ng_wlo = g_blo;` : ''}
         g_vc = vec3(0.0);
@@ -1067,5 +1106,5 @@ export default function drawScene(code, extra, report = () => {}) {
         FragColor = ${sky ? `vec4(${fin(`mix(sky, ${hit}, ${cover})`)}, 1.0)` : `vec4(${fin(hit)}, ${cover})`};
     }
   `;
-    return { vertex, fragment, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
+    return { vertex, fragment, probe, reaches, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
 }

@@ -10,10 +10,10 @@ const extra = {
 // the compiled scene function and the warnings it produced
 function scene(code) {
     let warnings = [];
-    let { fragment, vertex, seeded, textures } = draw(code, extra, message => warnings.push(message));
+    let { fragment, vertex, probe, reaches, seeded, textures } = draw(code, extra, message => warnings.push(message));
     let body = fragment.slice(fragment.indexOf('vec4 g_scene'), fragment.indexOf('void main'));
     let dist = fragment.slice(fragment.indexOf('float g_dist'), fragment.indexOf('vec4 g_scene'));
-    return { body, dist, fragment, vertex, seeded, textures, warnings };
+    return { body, dist, fragment, vertex, probe, reaches, seeded, textures, warnings };
 }
 
 // the baked signed distance of a scene's one outline, at the texel under (x, y)
@@ -365,21 +365,18 @@ test('place puts a copy at each point on the ground, found through bins', () => 
         assert.match(fragment, new RegExp(`vec2\\[${points.split(',').length}\\]\\(`), points);
     }
     // skip wraps each point's shapes, and random() differs from point to point
-    let { dist: kept, vertex, seeded } = scene('sphere { r: .1 + .1 * random(); skip: random() > .5; place: 0 0, 1 0, 0 1 }');
+    let { dist: kept, vertex, probe, seeded } = scene('sphere { r: .1 + .1 * random(); skip: random() > .5; place: 0 0, 1 0, 0 1 }');
     assert.match(kept, /for \(int (g_\d+) = g_\d+; \1 < g_\d+; \1\+\+\) \{[\s\S]*if \(!\(\(g_r\[0 \+ \1\] > \.5\)\)\)/);
     assert.deepEqual(seeded.map(([k, site]) => [+k.toFixed(4), site]), [[0, 1], [7.31, 1], [14.62, 1], [0, 2], [7.31, 2], [14.62, 2]]);
     // the view is fit to every point's own copy, not one random() for all
-    let fit = vertex.slice(vertex.indexOf('float g_fit'), vertex.indexOf('float g_reach'));
+    let fit = probe.slice(probe.indexOf('float g_fit'), probe.indexOf('float g_reach'));
     assert.match(fit, /for \(int (g_\d+) = 0; \1 < 3; \1\+\+\) \{[\s\S]*if \(!\(\(g_r\[0 \+ \1\] > \.5\)\)\)/);
     // the distance never passes the points it did not look at: the 3x3 bins around, the corner table, the world box
     assert.match(kept, /if \((g_\d+) == 4 && (g_\d+) <= (g_\d+)\.x\) break;[\s\S]*\2 = min\(\2, \3\.y\);/);
     assert.match(kept, /length\(max\(max\(g_wlo - p, p - g_whi\), 0\.0\)\)/);
     assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_whi = g_vhi;/);
     assert.doesNotMatch(vertex, /const float g_c/);
-    // a turned view finds the world box on its own, once when the shapes do not move
     assert.match(scene('view: 30 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /\n *g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);[\s\S]*g_whi = g_bhi;/);
-    assert.match(scene('view: t 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /if \(i == 0\) g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);/);
-    assert.match(scene('view: t 20; sphere { r: .1 + .1 * sin(t); place: 0 0, 1 0, 0 1 }').vertex, /\n *g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);/);
     // inside a scale the world box is divided by it, as the distance is multiplied after
     assert.match(scene('union { sphere { r: .1; place: 0 0, 1 0, 0 1 } scale: 2 }').dist, /g_whi\), 0\.0\)\) \/ min\(abs\(g_\d+\.x\)/);
     assert.match(scene('sphere { r: .1; move: 2 0 1; place: 0 0, 1 0, 0 1 }').dist, /vec2 g_\d+ = \(\(p\.xz - vec2\(2\.0, 1\.0\)\) - vec2\(/);
@@ -447,7 +444,7 @@ test('random() in copies reads a table the seed fills, by copy number and call',
     let [outer, inner] = [2, 3].map(n => nested.body.match(new RegExp(`for \\(int (g_\\d+) = 0; \\1 < ${n};`))[1]);
     assert.ok(nested.body.includes(`g_r[0 + (${outer}) * 3 + ${inner}]`));
     assert.deepEqual(nested.seeded, [[32, 1], [33, 1], [34, 1], [63, 1], [64, 1], [65, 1]]);
-    assert.match(nested.vertex, /const float g_r\[\] = float\[\]\(g_seeded\);/);
+    assert.match(nested.probe, /const float g_r\[\] = float\[\]\(g_seeded\);/);
     // keys that are not copy numbers, and tables too big, hash in the shader
     assert.deepEqual(scene('sphere { repeat: 1; r: random() }').seeded, []);
     assert.match(scene('sphere*70x70 { r: random() }').body, /rand\(vec2\(\(0\.0 \* 31\.0 \+ g_\d+\), 1\.0\)/);
@@ -619,24 +616,30 @@ test('shine adds the lights\' highlight on top of the lit fill, shapes taking th
     assert.equal(site(random.dist), site(random.body));
 });
 
-test('the model is measured once per vertex, not per pixel', () => {
-    let { vertex, fragment } = scene('sphere { r: .2 }');
+test('the model is measured in a pass of its own, one probe per pixel, and the vertices read the probes', () => {
+    let { vertex, probe, reaches, fragment } = scene('sphere { r: .2 }');
     assert.match(vertex, /g_reach6\(mat3\(g_x, g_y, g_z\), g_vhi, g_vlo\);/);
-    assert.equal(vertex.match(/g_reach\(/g).length, 2);
+    assert.match(vertex, /texelFetch\(u_fit, ivec2\(g_col\+\+, g_row\), 0\)\.r/);
+    assert.doesNotMatch(vertex, /g_reach\(|g_fit/);
+    assert.match(probe, /if \(g_col\+\+ == int\(gl_FragCoord\.x\)\) g_aim = e;[^]*g_put = floatBitsToUint\(g_reach\(g_aim\)\);/);
+    assert.equal(probe.match(/g_reach\(/g).length, 2);
+    assert.deepEqual([reaches.width, reaches.height], [6, 1]);
+    assert.equal(scene('view: 30 20; orbit: turn tilt; sphere').reaches.width, 20);
+    assert.equal(scene('view: 30 20; sphere { r: .1; place: 0 0, 1 0 }').reaches.width, 12);
     assert.match(fragment, /flat in vec3 g_vhi, g_vlo, g_vc;/);
     assert.doesNotMatch(fragment, /g_reach/);
 });
 
 test('the fit probes three distances, so a shape off the probe line keeps its full reach', () => {
-    let { vertex } = scene('sphere { r: .5; move: 3 0 0 }');
-    assert.match(vertex, /vec3 t = vec3\(100\.0, 400\.0, 2e3\), u;\s*for \(int i = 0; i < 3; i\+\+\) u\[i\] = t\[i\] \* \(t\[i\] - g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
-    assert.match(vertex, /return s < 0\.9 \? 1\.0 \* \(g - 500\.0 \* s\) \/ \(1\.0 - s\) : 1e9;/);
+    let { probe } = scene('sphere { r: .5; move: 3 0 0 }');
+    assert.match(probe, /vec3 t = vec3\(100\.0, 400\.0, 2e3\), u;\s*for \(int i = 0; i < 3; i\+\+\) u\[i\] = t\[i\] \* \(t\[i\] - g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
+    assert.match(probe, /return s < 0\.9 \? 1\.0 \* \(g - 500\.0 \* s\) \/ \(1\.0 - s\) : 1e9;/);
     // a model reaching past 10 units is probed shrunk by its reach squared over 100, at most 10 times, so a far shape keeps its reach too
-    assert.match(scene('sphere { r: 1 } sphere { r: 2; move: 15 0 20 }').vertex, /g_fit\(e \* t\[i\] \* 7\.508\) \/ 7\.508\);/);
-    assert.match(scene('sphere { r: 2; move: 15 0 90 }').vertex, /g_fit\(e \* t\[i\] \* 10\.0\) \/ 10\.0\);/);
+    assert.match(scene('sphere { r: 1 } sphere { r: 2; move: 15 0 20 }').probe, /g_fit\(e \* t\[i\] \* 7\.508\) \/ 7\.508\);/);
+    assert.match(scene('sphere { r: 2; move: 15 0 90 }').probe, /g_fit\(e \* t\[i\] \* 10\.0\) \/ 10\.0\);/);
     // a model without a known size, a plane or an sdf, is probed as it is
-    assert.match(scene('plane {} sphere { r: 2; move: 15 0 90 }').vertex, /g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
-    assert.match(scene('sphere { r: 2; move: 15 0 (90. * random()) }').vertex, /g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
+    assert.match(scene('plane {} sphere { r: 2; move: 15 0 90 }').probe, /g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
+    assert.match(scene('sphere { r: 2; move: 15 0 (90. * random()) }').probe, /g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);
 });
 
 test('orbit lets the pointer turn the view from where it starts without orbit, around the middle of the model', () => {
@@ -646,7 +649,7 @@ test('orbit lets the pointer turn the view from where it starts without orbit, a
     assert.match(fragment, /radians\(20\.0\) \+ u_drag\.y/);
     assert.match(vertex, /vec3\(0\.0, 1\.0, 0\.0\), 0\.0\);[^]*g_reach6\(mat3\(g_x, g_y, g_z\), g_vhi, g_vlo\);/);
     assert.match(vertex, /vec3 a = \(g_vhi - g_vlo\) \* 0\.5, c = \(g_vhi \+ g_vlo\) \* 0\.5;[^]*g_vc = c;/);
-    assert.match(vertex, /g_dhi\[k\] = max\(g_dhi\[k\], g_reach\(normalize\(g_corner\(k\) \* 2\.0 - 1\.0\)\)\);/);
+    assert.match(vertex, /g_dhi\[k\] = max\(g_dhi\[k\], g_probe\(normalize\(g_corner\(k\) \* 2\.0 - 1\.0\)\)\);/);
     assert.match(vertex, /r = min\(1\.02 \* sqrt\(m\), r\);/);
     assert.doesNotMatch(scene('view: 30 20; sphere').vertex, /g_dhi|g_far/);
     assert.match(vertex, /radians\(30\.0\)[^]*g_reach6\(mat3\(g_x, g_y, g_z\), g_rhi, g_rlo\);/);
@@ -676,15 +679,15 @@ test('orbit lets the pointer turn the view from where it starts without orbit, a
 });
 
 test('the fit reads a scaled shape at its full size', () => {
-    let { vertex, dist } = scene('sphere { r: .2; scale: 2 1 1 }');
+    let { probe, dist } = scene('sphere { r: .2; scale: 2 1 1 }');
     assert.match(dist, /= p \/ (g_\d+);[^]*(g_\d+) = min\(abs\(\1\.x\), min\(abs\(\1\.y\), abs\(\1\.z\)\)\) > 0\.0 \? \2 \* min\(abs\(\1\.x\)[^;]* : 1e5;/);
-    assert.match(vertex, /(g_\d+) = min\(abs\((g_\d+)\.x\)[^?]* \? length\(p\) - length\(g_\d+\) \+ \1 \* [^:]* : 1e5;/);
-    assert.match(vertex, /= p \* g_\d+;\nvec3 g_\d+ = normalize\(g_\d+\) \* length\(p\);/);
-    assert.doesNotMatch(vertex, /g_dist/);
+    assert.match(probe, /(g_\d+) = min\(abs\((g_\d+)\.x\)[^?]* \? length\(p\) - length\(g_\d+\) \+ \1 \* [^:]* : 1e5;/);
+    assert.match(probe, /= p \* g_\d+;\nvec3 g_\d+ = normalize\(g_\d+\) \* length\(p\);/);
+    assert.doesNotMatch(probe, /g_dist/);
 });
 
 test('the fit scales endless copies as they are, so a shrunk repeat is not read as one small shape', () => {
-    let fit = code => scene(code).vertex.match(/float g_fit[^]*?return/)[0];
+    let fit = code => scene(code).probe.match(/float g_fit[^]*?return/)[0];
     for (let code of ['box { size: .1; repeat: .5 0 .5; scale: .5 }', 'union { box { size: .1; repeat: .5 0 .5 } scale: .5 }']) {
         assert.match(fit(code), /vec3 g_\d+ = p \/ g_\d+;/, code);
         assert.doesNotMatch(fit(code), /normalize/, code);
@@ -695,7 +698,7 @@ test('the fit scales endless copies as they are, so a shrunk repeat is not read 
 });
 
 test('the fit reads an sdf at full strength, except inside an intersect', () => {
-    let fit = code => scene(code).vertex.match(/float g_fit[^]*?return/)[0];
+    let fit = code => scene(code).probe.match(/float g_fit[^]*?return/)[0];
     let union = fit('sdf { d: (length(p) - .2 - .1 * random()) * .5 } box { size: .2 }');
     assert.equal(union.match(/g_r\[0\]/g).length, 2);
     assert.match(union, /= g_\d+ > 0\.1 \? g_\d+ \/ g_\d+ : g_\d+;/);
@@ -704,18 +707,18 @@ test('the fit reads an sdf at full strength, except inside an intersect', () => 
 });
 
 test('the fit walks onto the surface of an sdf or an intersect, whose far line may meet zero too near', () => {
-    assert.match(scene('sdf { d: max(length(p.xz) - .02, abs(p.y) - .9) }').vertex, /float g_dist[^]*float g_walk[^]*max\(g_walk\(e\)/);
-    assert.match(scene('intersect { box; sphere { r: .6 } }').vertex, /g_walk/);
-    assert.doesNotMatch(scene('box { size: .2 } sphere { r: .1 }').vertex, /g_walk|g_dist/);
+    assert.match(scene('sdf { d: max(length(p.xz) - .02, abs(p.y) - .9) }').probe, /float g_dist[^]*float g_walk[^]*max\(g_walk\(e\)/);
+    assert.match(scene('intersect { box; sphere { r: .6 } }').probe, /g_walk/);
+    assert.doesNotMatch(scene('box { size: .2 } sphere { r: .1 }').probe, /g_walk|g_dist/);
 });
 
 test('the fit leaves out a plane that adds to the model, and the march then has no box', () => {
-    let fit = code => scene(code).vertex.match(/float g_fit[^]*?return/)[0];
+    let fit = code => scene(code).probe.match(/float g_fit[^]*?return/)[0];
     assert.match(fit('plane { move: 0 -.5 0 } sphere'), /= 1e5;/);
     assert.match(scene('plane { move: 0 -.5 0 } sphere').fragment, /float g_t = max\(false \?/);
     assert.match(scene('sphere').fragment, /float g_t = max\(g_b \?/);
     // the walk onto the surface leaves it out too
-    assert.match(scene('plane { move: 0 -.5 0 } intersect { box; sphere { r: .6 } }').vertex, /float g_dist[^]*= 1e5;[^]*float g_walk/);
+    assert.match(scene('plane { move: 0 -.5 0 } intersect { box; sphere { r: .6 } }').probe, /float g_dist[^]*= 1e5;[^]*float g_walk/);
     // inside an intersect or cutting a subtract it bounds the model
     assert.match(fit('intersect { sphere; plane }'), /= p\.y;/);
     assert.match(fit('subtract { box; plane }'), /= p\.y;/);
@@ -734,8 +737,8 @@ test('a part\'s variables read p after its own commands, which read them before'
 });
 
 test('the fit reads a twisted shape turned all the way round y, since far probes would turn by any angle', () => {
-    let { vertex, dist } = scene('box { size: .2; move: .8 0 0; twist: 10 }');
-    let fit = vertex.match(/float g_fit[^]*?return/)[0];
+    let { probe, dist } = scene('box { size: .2; move: .8 0 0; twist: 10 }');
+    let fit = probe.match(/float g_fit[^]*?return/)[0];
     assert.match(fit, /for \(int (g_\d+) = 0; \1 < 16; \1\+\+\) \{\nvec3 (g_\d+) = p;\n\2\.xz = rotate\(p\.xz, float\(\1\) \* PI \/ 8\.0\);/);
     assert.match(fit, /g_box\(/);
     assert.match(dist, /\.xz = rotate\(p\.xz, -radians\(10\.0\) \* p\.y\);/);
@@ -756,9 +759,12 @@ test('a march that lands more than a pixel inside a surface goes back half its l
 });
 
 test('a moving model fits over its first 2π seconds and where it is now', () => {
-    assert.match(scene('sphere { r: .2; move: sin(t) 0 0 }').vertex, /i <= 32; i\+\+\) \{\n\s*if \(i > 0\) t = float\(i - 1\) \* PI \/ 16\.0;/);
-    assert.match(scene('sphere { r: .2 }').vertex, /i <= 0; i\+\+/);
-    assert.match(scene('sky: white * sin(t); sphere { r: .2; fill: hsl(t, .5, .5) }').vertex, /i <= 0; i\+\+/);
+    let { reaches, probe, vertex } = scene('sphere { r: .2; move: sin(t) 0 0 }');
+    assert.equal(reaches.height, 33);
+    assert.match(probe, /int i = int\(gl_FragCoord\.y\);[^]*if \(i > 0\) t = float\(i - 1\) \* PI \/ 16\.0;/);
+    assert.match(vertex, /i < 33; i\+\+\) \{\n\s*g_row = i;/);
+    assert.equal(scene('sphere { r: .2 }').reaches.height, 1);
+    assert.equal(scene('sky: white * sin(t); sphere { r: .2; fill: hsl(t, .5, .5) }').reaches.height, 1);
 });
 
 test('copies that read none of n, nx and ny and do not blend are drawn once', () => {
@@ -798,7 +804,7 @@ test('a polygon takes a @shape body as its outline, holes and all', () => {
     assert.equal(own.fragment, scene(`polygon { shape { path: ${path} } }`).fragment);
     // the camera fits an outline by its convex hull: the dent at 5 5 is drawn, not walked
     let dent = scene('polygon { path: M0 0 L10 0 L10 10 L5 5 L0 10 Z }');
-    assert.match(dent.vertex, /vec2\[5\]/);
+    assert.match(dent.probe, /vec2\[5\]/);
     assert.match(dent.fragment, /vec2\[6\]/);
     assert.deepEqual(scene('polygon { text: light; font: normal serif }').warnings, ['missing points']);
 });

@@ -39,11 +39,11 @@ const FLOAT = /(?<![\w.])(?:(?<=[(,=]\s*)-)?(?:(?:\d+\.\d*|\.\d+)(?:e[+-]?\d+)?|
 let batch = null;
 
 function share(list) {
-    let texts = list.map(parsed => [parsed, ((parsed.vertex || '') + '\0' + parsed.fragment).replaceAll(HELPERS, '\x01')]);
+    let texts = list.map(parsed => [parsed, [parsed.vertex || '', parsed.fragment, parsed.probe || ''].join('\0').replaceAll(HELPERS, '\x01')]);
     let groups = Map.groupBy(texts.filter(([, t]) => !/\b(rand|noise|fbm|voronoi)\(/.test(t)), ([, t]) => t.replace(FLOAT, '#'));
     for (let group of groups.values()) {
         let [[, text]] = group, found = group.map(([, t]) => t.match(FLOAT)), slots = new Map(), i = 0, fixed;
-        let [vertex, fragment] = text.replace(FLOAT, (m, index) => {
+        let [vertex, fragment, probe] = text.replace(FLOAT, (m, index) => {
             let j = i++, column = found.map(f => f[j]);
             if (column.every(v => v === m)) return m;
             let before = text.slice(0, index), key = column.join();
@@ -52,10 +52,10 @@ function share(list) {
             return `u_vary[${slots.get(key)}]`;
         }).replaceAll('\x01', HELPERS).split('\0');
         if (fixed || !slots.size || slots.size > 64) continue;
-        let decl = `uniform float u_vary[${slots.size}];\n`;
-        [vertex, fragment] = [vertex, fragment].map(s => s.includes('u_vary') ? s.replace(/^(#version.*\n)?/, '$1' + decl) : s);
+        let decl = `uniform highp float u_vary[${slots.size}];\n`;
+        [vertex, fragment, probe] = [vertex, fragment, probe].map(s => s.includes('u_vary') ? s.replace(/^(#version.*\n)?/, '$1' + decl) : s);
         let columns = [...slots.keys()].map(c => c.split(','));
-        group.forEach(([parsed], k) => Object.assign(parsed, { vertex, fragment, values: new Float32Array(columns.map(c => c[k])) }));
+        group.forEach(([parsed], k) => Object.assign(parsed, { vertex, fragment, probe, values: new Float32Array(columns.map(c => c[k])) }));
     }
 }
 
