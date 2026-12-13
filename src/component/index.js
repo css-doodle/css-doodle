@@ -244,9 +244,9 @@ if (typeof HTMLElement !== 'undefined') {
             owner[key] = doodle ? (code, api) => guard(() => doodle(code, {
                 ...api, stream: key => createRandom([name, api.seed, key]).rand, split, words,
             }), api.warn) : shader ? Object.assign(() => {}, {
-                shader: (code, extra, warn) => guard(() => shader(code, {
+                shader: (code, extra, warn) => shader(code, {
                     color: extra.getRgbaColor, expr: text => expr(text, warn), split, words, warn,
-                }), warn),
+                }),
             }) : ({ count, x, y, grid }, { rand, rules, seed, host, context }, position) => (...args) => {
                 let warn = message => rules.warn(message);
                 return guard(() => value(args, {

@@ -183,6 +183,15 @@ describe('component', { concurrency: 4 }, () => {
         assertColor((await shot(page, el)).image, 60, 60, '#00f');
     }));
 
+    test('a shader addon that throws warns once, with its own message', () => chrome.withPage(async page => {
+        await page.evaluate(() => customElements.get('css-doodle').use('addon-throws', {
+            shader: () => { throw new Error('bad input'); },
+        }));
+        let el = await mount(page, '@grid: 1 / 120px; background: @addon-throws(1);');
+        await settle(page, el);
+        assert.deepEqual(await el.evaluate(el => el.warnings), ['bad input']);
+    }));
+
     test('@use: name loads an addon once, before the first render', () => chrome.withPage(async page => {
         let asked = await serveAddons(page);
         let code = '@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);';
