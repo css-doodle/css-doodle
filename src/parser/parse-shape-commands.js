@@ -58,7 +58,14 @@ function degrees(text) {
         : calls.includes(true) ? m : m.replace(/(\d)(deg|turn)$/, (_, d, unit) => unit == 'deg' ? d : d + '*360'));
 }
 
-let split = head => textOf(head).trim().split(/ (?=#)(?![^(]*\))/);
+let bare = text => Object.assign(shapeOf(text, []), { bare: true });
+
+function heads(text, last) {
+    let [, group, rest] = text.trim().match(/^(\w+)\s+([a-z_#(][^]*)/i) || [];
+    if (GROUPS.includes(group)) return [Object.assign(shapeOf(group, []), { children: heads(rest, last) })];
+    let parts = text.trim().split(/ (?=#)(?![^(]*\))/);
+    return [...parts.slice(0, -1).map(bare), last(parts.at(-1))];
+}
 
 function groupsOf(head) {
     let groups = [], depth = 0, from = 0, quote = false;
@@ -74,7 +81,6 @@ function groupsOf(head) {
 
 function readShapes(input, warn = () => {}, options) {
     let last, blocks = 0, outer = [];
-    let bare = head => Object.assign(shapeOf(head, []), { bare: true });
     let lower = (node, m) => {
         let valid = armsOf(m.arms, warn), id = `match_${++blocks}_`;
         outer.push(node.rows);
@@ -105,10 +111,10 @@ function readShapes(input, warn = () => {}, options) {
     let reader = {
         readBlocks(iter, head) {
             last = null;
-            let match = readMatch(iter, head, reader), parts = match ? [] : split(head);
-            let node = match || shapeOf(parts.pop(), parseBody(iter, {}, reader).value, lower);
+            let match = readMatch(iter, head, reader);
+            let nodes = match ? [match] : heads(textOf(head), text => shapeOf(text, parseBody(iter, {}, reader).value, lower));
             last = null;
-            return [...parts.map(bare), node];
+            return nodes;
         },
         readStatement(iter, head) {
             let value = readValue(iter), depth = 0, quote = false;
@@ -135,7 +141,7 @@ function readShapes(input, warn = () => {}, options) {
                 last = null;
                 return nodes;
             }
-            if (/^[a-z_#(]/i.test(textOf(head).trim())) return split(head).map(bare);
+            if (/^[a-z_#(]/i.test(textOf(head).trim())) return heads(textOf(head), bare);
             last?.value.push(SEMICOLON, ...head);
             return [];
         },

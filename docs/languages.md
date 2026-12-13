@@ -158,6 +158,8 @@ test runs once for all the rows of its block, and shapes stay out.
 crescent. `exclude` keeps what an odd number of the shapes cover
 (not in `@scene`, where it would look like `union`). `smooth: r` rounds every place two shapes meet with a
 curve of radius `r`. A group's own rows apply to the joined shapes.
+A group name before a shape holds it, as `g circle` does in `@svg`:
+`exclude circle*8 { … }` is `exclude { circle*8 { … } }`.
 
 **Names.** `name#id` keeps a shape or group for later instead of
 drawing it; `#id` draws it with the rows given there added, an

@@ -391,6 +391,12 @@ test('union, subtract, intersect and exclude join whole shapes, first to last', 
     assert.deepEqual([pieces(50, 50), pieces(10, 50), pieces(90, 50), pieces(50, 2)], [false, true, true, false]);
     let three = fill('exclude { union*3 { rotate: n * 120; circle { scale: .5; move: 0 .3 } } }');
     assert.deepEqual([three(50, 50), three(50, 15), three(71.65, 37.5)], [true, true, false]);
+    // a group name before a shape holds it, as `g circle` in @svg
+    let ring = 'circle*8 { scale: .5; move: .3 0; rotate: n * 45 }';
+    assert.equal(generateShape(`exclude ${ring}`).clip, generateShape(`exclude { ${ring} }`).clip);
+    assert.equal(generateShape(`subtract union ${ring} scale: .5`).clip, generateShape(`subtract { union { ${ring} } } scale: .5`).clip);
+    assert.equal(generateShape(`exclude #c*8; circle#c { scale: .5; move: .3 0; rotate: n * 45 }`).clip, generateShape(`exclude { ${ring} }`).clip);
+    assert.deepEqual(shapeWarnings(`exclude ${ring}`), []);
     let pair = 'union { circle { scale: .5; move: -.4 0 } circle { scale: .5; move: .4 0 } }';
     assert.equal(generateShape(pair).points.rings.length, 1);
     assert.deepEqual([fill(pair)(30, 50), fill(pair)(50, 50), fill(pair)(50, 30)], [true, true, false]);
