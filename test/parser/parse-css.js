@@ -1094,6 +1094,11 @@ test('a parameter named as a row keeps the row name in a body in parentheses', (
         'sphere { r: .2 } cylinder { r: .2 * 2 }');
 });
 
+test('a parameter named x, y or z keeps the axis word in rotate and mirror', () => {
+    assert.equal(paintOf(`--f(x, y): (box { size: x y .2 } rotate: x 10, y $y; mirror: x); @content: @scene($f(.5, 30));`),
+        'box { size: .5 30 .2 } rotate: x 10, y 30; mirror: x');
+});
+
 test('a value function gives several results to as many names', () => {
     let code = `--f(p, h): { c: p * 2; result: c, h + 1; }; @content: @pattern(col, dab: $f(uv.x, 1); fill: col * $f(.5, 2), dab, 0;);`;
     // one name, or a call inside a larger value, takes the first

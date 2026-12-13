@@ -611,8 +611,9 @@ unless it is a name, a number or a color: with `--f(a): a * 2`,
 `$f(x + 1)` reads `(x + 1) * 2`. A body of one expression is one value
 too. A parameter reads bare, `p` as `$p`, and `p.xy` takes its
 swizzle; it hides a built-in of its name. It stays as written where it
-is called, `p(…)`, assigned, or named by a `repeat` loop, and in a
-`texture` block's CSS. A body that assigns `result` gives a value:
+is called, `p(…)`, assigned, named by a `repeat` loop or used as the
+axis `x`, `y` or `z` of `rotate` and `mirror`, and in a `texture`
+block's CSS. A body that assigns `result` gives a value:
 
 ```css
 --noise2(p): {
