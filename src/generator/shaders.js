@@ -56,7 +56,12 @@ async function finish(surface, sync) {
     gl.deleteSync(sync);
 }
 
-async function settle(surface, entry, warm) {
+function units(gl, program, textures) {
+    textures.forEach((n, i) => gl.uniform1i(gl.getUniformLocation(program, n.name), i));
+    gl.uniform1i(gl.getUniformLocation(program, 'u_fit'), textures.length);
+}
+
+async function settle(surface, entry, warm, textures) {
     const { gl, parallel } = surface;
     gl.flush();
     while (!surface.disposed && (surface.painter || parallel && !gl.getProgramParameter(entry.program, parallel.COMPLETION_STATUS_KHR))) {
@@ -65,6 +70,7 @@ async function settle(surface, entry, warm) {
     if (surface.disposed) return;
     checkProgram(gl, entry);
     gl.useProgram(entry.program);
+    units(gl, entry.program, textures);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     if (warm) warm();
@@ -324,9 +330,7 @@ export default function drawShader(shaders, seed, onLost) {
             throw e;
         }
         gl.useProgram(program);
-        textures.forEach((n, i) => {
-            gl.uniform1i(gl.getUniformLocation(program, n.name), i);
-        });
+        units(gl, program, textures);
         uniforms = {};
         for (const name of ['resolution', 'seed', 'time', 'drag', 'px', 'mouse', 'slot', 'vary']) {
             uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
@@ -336,9 +340,8 @@ export default function drawShader(shaders, seed, onLost) {
         if (marks) resolution = gl.getUniformLocation(entries[1].program, 'u_resolution');
         if (reach) {
             const fit = reach.entry.program;
-            gl.uniform1i(gl.getUniformLocation(program, 'u_fit'), textures.length);
             gl.useProgram(fit);
-            textures.forEach((n, i) => gl.uniform1i(gl.getUniformLocation(fit, n.name), i));
+            units(gl, fit, textures);
             reach.uniforms = ['time', 'seed', 'vary'].map(name => gl.getUniformLocation(fit, 'u_' + name));
         }
     }
@@ -499,7 +502,7 @@ export default function drawShader(shaders, seed, onLost) {
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     })];
-    drawing.ready = Promise.all(entries.map((entry, i) => entry.ready ||= settle(surface, entry, warm[i]))).then(() => surface && !surface.disposed && !uniforms && bind(), e => {
+    drawing.ready = Promise.all(entries.map((entry, i) => entry.ready ||= settle(surface, entry, warm[i], textures))).then(() => surface && !surface.disposed && !uniforms && bind(), e => {
         dispose();
         throw e;
     });
