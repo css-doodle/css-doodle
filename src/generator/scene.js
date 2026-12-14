@@ -886,7 +886,7 @@ export default function drawScene(code, extra, report = () => {}) {
         float g = (u.y - u.x) / 300.0, s = ((u.z - u.y) / 1600.0 - g) / 1900.0;
         return s < 0.9 ? ${fit.loose ? glsl`max(g_walk(e), ${shrink} * (g - 500.0 * s) / (1.0 - s))` : glsl`${shrink} * (g - 500.0 * s) / (1.0 - s)`} : 1e9;
     }
-    int g_col = 0;
+    int g_col;
     vec3 g_aim;
     float g_probe(vec3 e) {
         if (g_col++ == int(gl_FragCoord.x)) g_aim = e;
@@ -895,6 +895,7 @@ export default function drawScene(code, extra, report = () => {}) {
     ${probes}
     void main() {
         ${now}
+        g_col = 0;
         int i = int(gl_FragCoord.y);
         vec3 g_vhi, g_vlo${turned ? ', g_rhi, g_rlo' : ''}${world == 'g_b' ? ', g_bhi, g_blo' : ''};
         ${drags ? 'float g_dhi[8];' : ''}
