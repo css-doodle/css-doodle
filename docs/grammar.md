@@ -568,7 +568,10 @@ before a shape holds it, as `g circle` nests in `@svg`:
 `exclude circle*8 { … }` is `exclude { circle*8 { … } }`. A call pastes
 its function's body (§2), so a function used as one shape puts it in
 parentheses, `--cross(s): (circle { … } scale: $s)`: in braces its
-rows would apply to the enclosing shape. The parts of
+rows would apply to the enclosing shape. In `@scene` a body in
+parentheses takes a count and a block as a name does: given
+`--leg(r): (capsule { … r: $r })`, `$leg(.1)*4 { rotate: y n * 90 }`
+is `union*4 { capsule { … r: .1 } rotate: y n * 90 }`. The parts of
 `move` and `scale` split at spaces or commas, and an operator keeps its
 operands: `move: k * .5 0` and `move: .5 -.25` have two parts each,
 `move: k (0) 0` three. Several names split the value the same way:

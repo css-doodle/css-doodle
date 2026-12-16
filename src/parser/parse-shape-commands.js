@@ -71,7 +71,10 @@ function groupsOf(head) {
     let groups = [], depth = 0, from = 0, quote = false;
     for (let [i, t] of head.entries()) {
         if (!depth && t.isSpace()) continue;
-        if (!depth && !t.isSymbol('(')) return null;
+        if (!depth && !t.isSymbol('(')) {
+            groups.count = groups.length && textOf(head.slice(i)).match(/^\*\s*\d+(\s*x\s*\d+)?\s*$/)?.[0];
+            return groups.count ? groups : null;
+        }
         if (t.status) quote = t.status == 'open';
         else if (!quote && t.isSymbol('(') && !depth++) from = i + 1;
         else if (!quote && t.isSymbol(')') && !--depth) groups.push(head.slice(from, i));
@@ -108,11 +111,17 @@ function readShapes(input, warn = () => {}, options) {
             node.rows.push({ name, value: scan(out.join(parseValueGroup(text, { noSpace: true }).length > 1 ? ', ' : ' ')) });
         }
     };
+    let held = (groups, value) => groups.map((g, i) => {
+        let end = i == groups.length - 1;
+        return shapeOf('union' + (end && groups.count || ''), [...parseBody(iterator(g), null, reader), ...end ? value : []], lower);
+    });
     let reader = {
         readBlocks(iter, head) {
             last = null;
-            let match = readMatch(iter, head, reader);
-            let nodes = match ? [match] : heads(textOf(head), text => shapeOf(text, parseBody(iter, {}, reader).value, lower));
+            let match = readMatch(iter, head, reader), groups = !match && options?.parens && groupsOf(head);
+            let nodes = match ? [match]
+                : groups ? held(groups, parseBody(iter, {}, reader).value)
+                : heads(textOf(head), text => shapeOf(text, parseBody(iter, {}, reader).value, lower));
             last = null;
             return nodes;
         },
@@ -137,7 +146,7 @@ function readShapes(input, warn = () => {}, options) {
         readTail(head) {
             let groups = options?.parens && groupsOf(head);
             if (groups) {
-                let nodes = groups.map(g => shapeOf('union', parseBody(iterator(g), null, reader), lower));
+                let nodes = held(groups, []);
                 last = null;
                 return nodes;
             }

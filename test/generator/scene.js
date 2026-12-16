@@ -46,6 +46,16 @@ test('a body in parentheses, as a function pastes it, is the union of its shapes
     assert.match(body, /vec4\(g_1, length\(p\) - \.1\)/);
 });
 
+test('a body in parentheses takes a count and a block after it, as a name does', () => {
+    let same = (a, b) => assert.equal(scene(a).fragment, scene(b).fragment);
+    same('(sphere { r: .2 }) { move: 1 0 0 }', 'union { sphere { r: .2 } move: 1 0 0 }');
+    same('(sphere { r: .2 })*3 { move: n 0 0 }', 'union*3 { sphere { r: .2 } move: n 0 0 }');
+    same('(sphere { r: .2 } move: nx ny 0)*2x2;', 'union*2x2 { sphere { r: .2 } move: nx ny 0 }');
+    // the last body takes them, as heads side by side
+    same('(sphere { r: .1 }) (box { size: .2 }) { move: 1 0 0 }', 'union { sphere { r: .1 } } union { box { size: .2 } move: 1 0 0 }');
+    assert.deepEqual(scene('(sphere { r: .2 })*3 { move: n 0 0 }').warnings, []);
+});
+
 test('a scene without shapes draws nothing', () => {
     assert.deepEqual(scene('fill: red;').warnings, ['no shapes']);
 });
