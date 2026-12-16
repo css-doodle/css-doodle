@@ -615,7 +615,6 @@ test('function results that are not plain strings reach calc functions safely', 
         'width: @x(@plot(r 5));',
         'width: @dx(@plot(r 5));',
         'width: @t(@plot(r 5));',
-        'width: @x(@mirror(1%,2%));',
         'width: @i(@cycle(1%,2%));',
         'width: @x(@cycle(1*,2*));',
     ]) {

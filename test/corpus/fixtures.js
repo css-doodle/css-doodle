@@ -61,7 +61,6 @@ export default [
     { name: 'func-stripe', code: `background: linear-gradient(@stripe(red, blue, green));` },
     { name: 'func-stripe-sized', code: `background: linear-gradient(@stripe(red 20%, blue, green 30%));` },
     { name: 'func-cycle', code: `--v: @p(@cycle(red, blue, green));` },
-    { name: 'func-mirror', code: `--v: @p(@mirror(a, b, c)); --w: @p(@Mirror(a, b, c));` },
     { name: 'func-code', code: `:after { content: @code(9728); }` },
     { name: 'func-once', code: `--o: @once(@i);` },
     { name: 'func-path-invert', code: `--p: @invert(M 0 0 L 5 5 v 2 h 3);` },

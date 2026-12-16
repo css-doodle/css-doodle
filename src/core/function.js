@@ -218,16 +218,6 @@ const piecePath = piece => {
 const cellTiles = new WeakMap();
 const tileAxis = i => cell => () => cellTiles.get(cell)?.origin?.split(' ')[i] ?? '';
 
-function createMirror(even) {
-    let offset = even ? 1 : 2;
-    return () => (...args) => {
-        for (let i = args.length - offset; i >= 0; --i) {
-            args.push(args[i]);
-        }
-        return args;
-    };
-}
-
 const countOf = (cell, e) => e?.[SEQ.index] ? e[SEQ.max] : cell.grid.count;
 
 function createPick(name, fn, random) {
@@ -655,10 +645,6 @@ Function.cycle = () => (...args) => {
     let list = parseValueGroup(args.join(separator), { symbol: separator });
     return list.map((_, i) => list.slice(i).concat(list.slice(0, i)).join(separator));
 };
-
-Function.mirror = createMirror(true);
-
-Function.Mirror = createMirror(false);
 
 Function.code = () => (...args) => args.map(code => String.fromCharCode(code));
 

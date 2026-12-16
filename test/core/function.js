@@ -1127,12 +1127,10 @@ test('@P: never the last pick at that call, even when it is listed more than onc
     assert.equal(P(), 'b');
 });
 
-test('@cycle rotates a list, @mirror and @Mirror reflect it, @code reads char codes', () => {
+test('@cycle rotates a list, @code reads char codes', () => {
     assert.deepEqual(Function.cycle()('a', 'b', 'c'), ['a,b,c', 'b,c,a', 'c,a,b']);
     // one argument is a space-separated list
     assert.deepEqual(Function.cycle()('a b c'), ['a b c', 'b c a', 'c a b']);
-    assert.deepEqual(Function.mirror()('a', 'b', 'c'), ['a', 'b', 'c', 'c', 'b', 'a']);
-    assert.deepEqual(Function.Mirror()('a', 'b', 'c'), ['a', 'b', 'c', 'b', 'a']);
     assert.deepEqual(Function.code()('65', '66'), ['A', 'B']);
 });
 
