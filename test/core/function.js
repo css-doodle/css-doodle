@@ -104,6 +104,13 @@ test('@reverse: arguments back to front, path data command by command', () => {
     assert.deepEqual(reverse('#000', '#333', '#666'), ['#666', '#333', '#000']);
     // bare command letters are a list, not a path
     assert.deepEqual(reverse('a', 'c', 's'), ['s', 'c', 'a']);
+    // the list reads like a pick's: ranges, x<count>, ... and lists from other functions
+    assert.deepEqual(reverse('a x2', 'b'), ['b', 'a', 'a']);
+    assert.deepEqual(reverse('1', '2', '...', '5'), ['5', '4', '3', '2', '1']);
+    assert.deepEqual(reverse(['a', 'b'], 'c'), ['c', 'b', 'a']);
+    // twice: the expanded list is shared, so it must not be reversed in place
+    assert.deepEqual(reverse('[1-3]', 'z'), ['z', '3', '2', '1']);
+    assert.deepEqual(reverse('[1-3]', 'z'), ['z', '3', '2', '1']);
     assert.equal(reverse('h1 v2 h3'), 'h3 v2 h1');
     // the leading moveto and the closing z stay put
     assert.equal(reverse('M 0 0 h 5 v 5'), 'M0 0 v5 h5');
@@ -1131,6 +1138,10 @@ test('@cycle rotates a list, @code reads char codes', () => {
     assert.deepEqual(Function.cycle()('a', 'b', 'c'), ['a,b,c', 'b,c,a', 'c,a,b']);
     // one argument is a space-separated list
     assert.deepEqual(Function.cycle()('a b c'), ['a b c', 'b c a', 'c a b']);
+    // a range, x<count> or a list from another function is a list of its items
+    assert.deepEqual(Function.cycle()('[1-3]'), ['1,2,3', '2,3,1', '3,1,2']);
+    assert.deepEqual(Function.cycle()('a x2', 'b'), ['a,a,b', 'a,b,a', 'b,a,a']);
+    assert.deepEqual(Function.cycle()(['a', 'b']), ['a,b', 'b,a']);
     assert.deepEqual(Function.code()('65', '66'), ['A', 'B']);
 });
 

@@ -640,11 +640,11 @@ Function.palette = (_, { seed, rules, host }) => (...args) => {
 };
 
 
-Function.cycle = () => (...args) => {
+Function.cycle = () => expand(args => {
     let separator = args.length == 1 ? ' ' : ',';
     let list = parseValueGroup(args.join(separator), { symbol: separator });
     return list.map((_, i) => list.slice(i).concat(list.slice(0, i)).join(separator));
-};
+});
 
 Function.code = () => (...args) => args.map(code => String.fromCharCode(code));
 
@@ -734,7 +734,7 @@ Function.flip.y = () => transformPath(1, 0, 0, -1);
 
 Function.reverse = () => (...args) => {
     let { valid, commands } = parseSvgPath(args.join(','));
-    if (!valid) return args.reverse();
+    if (!valid) return expand(list => list.toReversed())(...args);
     let list = commands.map(({ name, value }) => name + value.join(' '));
     let head = /^[ml]/i.test(list[0]) ? list.shift() : '';
     let tail = /^z$/i.test(list.at(-1)) ? list.pop() : '';
