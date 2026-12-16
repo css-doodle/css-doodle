@@ -177,7 +177,9 @@ as the outline, in the `font:` style, weight and family:
 `@plot.hex(text: A; font: 900 serif)`. A `path:` row is SVG path data
 as the outline: `@shape(path: M12 2 L22 22 H2 Z)`. Both are fitted to
 the box by their ink, except in a `lathe`, where a path keeps its own
-`x = 0` as the axis and text starts at it.
+`x = 0` as the axis and text starts at it. A size in `em` sets text by
+the font instead, with 1em as the box: in `font: 900 1em serif` every
+text is the same size, centered on its width, on one baseline.
 
 ### @shape
 

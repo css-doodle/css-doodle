@@ -754,6 +754,16 @@ test('text: traced in a canvas, holes wound against the outline, nothing without
         assert.ok(signed(rings[0].flat()) > 2 * 3.14 * .98 && signed(rings[1].flat()) < 0);
         assert.equal(Math.sign(signed(generateShape('circle', { raw: true }).points[0].flat())), 1);
         assert.equal(fonts.at(-1), 'bold 100px serif');
+        // a size in em sets it by the font: centered on its width, the middle
+        // of the font's box at 0, 1em the box; the canvas inks it on the baseline
+        let box = font => {
+            let ps = generateShape(`text: O; font: ${font}`, { raw: true }).points.flat(), xs = ps.map(p => p[0]), ys = ps.map(p => p[1]);
+            return [Math.min(...xs) + Math.max(...xs), Math.min(...ys) + Math.max(...ys), Math.max(...xs) - Math.min(...xs)].map(v => +(v / 2).toFixed(3));
+        };
+        let [x, y, r] = box('bold 1em serif'), [x2, y2, r2] = box('bold 2em serif');
+        assert.deepEqual([x, y, x2, y2], [0, -.6, 0, -1.2]);
+        assert.ok(Math.abs(r2 - 2 * r) < .002);
+        assert.deepEqual(box('bold 40px serif'), [0, 0, 1]);
         // dots stay in the band, not in the hole
         let dots = generateShape(`text: 'O'; scatter: 60; tile: scatter; dots: true; split: 180`).points;
         assert.equal(dots.length, 60);

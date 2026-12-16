@@ -10,7 +10,7 @@ const declared = name => !fonts.google.has(name) || [...document.fonts].some(fac
 const load = memo((face, text) => document.fonts.load(face, text).catch(() => {}));
 
 export function glyphs(text, font, axis) {
-    let [, lead, family] = (font + ' ').match(/^((?:(?:italic|oblique|bold|bolder|lighter|small-caps|\d+)\s+)*)(?:[\d.]+\S*\s+)?(.*)/);
+    let [, lead, size, unit, family] = (font + ' ').match(/^((?:(?:italic|oblique|bold|bolder|lighter|small-caps|\d+)\s+)*)(?:([\d.]+)(\S*)\s+)?(.*)/);
     family = (family.trim() || 'sans-serif').split(',').map(f => (f = f.trim(), /^(['"]|-?[a-z_][\w-]*(\s+-?[a-z_][\w-]*)*$)/i.test(f) ? f : `"${f}"`));
     let face = lead + '100px ' + family.join(', '), ready;
     try {
@@ -22,10 +22,10 @@ export function glyphs(text, font, axis) {
         let loading = load(face, text);
         if (fonts.wait) return fonts.wait.push(loading), [];
     }
-    return traced(text, face, ready, axis);
+    return traced(text, face, ready, axis, unit == 'em' && +size);
 }
 
-const traced = memo((text, face, ready, axis) => {
+const traced = memo((text, face, ready, axis, size) => {
     let n = 512, canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
     let draw = (w, h, s, x, y) => {
         canvas.width = w, canvas.height = h;
@@ -45,7 +45,8 @@ const traced = memo((text, face, ready, axis) => {
     let w = x1 - x0, h = y1 - y0;
     if (!(w > 0)) return [];
     let k = min(max(496 / max(w, h), 3 / s), 1e3 / sqrt((w + 2) * (h + 2))), pad = ceil(k) + 8, W = ceil(w * k) + 2 * pad, H = ceil(h * k) + 2 * pad;
-    data = draw(W, H, s * k, W / 2 + k * (n / 4 - (x0 + x1) / 2), H / 2 + k * (n / 2 - (y0 + y1) / 2));
+    let S = s * k, X = W / 2 + k * (n / 4 - (x0 + x1) / 2), Y = H / 2 + k * (n / 2 - (y0 + y1) / 2);
+    data = draw(W, H, S, X, Y);
     let alpha = new Uint8Array(W * H), v = i => alpha[i] - 127.5, next = new Int32Array(2 * W * H).fill(-1), starts = [], rings = [];
     for (let i = 0; i < W * H; ++i) alpha[i] = data[4 * i + 3];
     for (let i = 0; i < W * (H - 1); ++i) {
@@ -70,7 +71,8 @@ const traced = memo((text, face, ready, axis) => {
         }
         rings.push(ring);
     }
-    return fitRings(rings, axis);
+    // with a size in em, the font's box sets the text, not its ink: 1em is the box
+    return fitRings(rings, axis, size && [X + S * (axis ? 0 : width / 2), Y + S * (d - a) / 2, size / 50 / S]);
 });
 
 export function traceRings(d, perRadian = 8) {
@@ -134,9 +136,10 @@ export function traceRings(d, perRadian = 8) {
 
 export const pathRings = memo((d, axis) => fitRings(traceRings(d), axis));
 
-function fitRings(rings, axis) {
+function fitRings(rings, axis, box) {
     let [l, t, r, b] = bounds(rings.flat(2)), cx = (l + r) / 2, cy = (t + b) / 2, w = r - l;
     if (axis) cx = axis == 'start' ? l : 0, w = 2 * max(cx - l, r - cx);
     let s = 2 / max(w, b - t);
+    if (box) [cx, cy, s] = box;
     return s < Infinity ? rings.map(ring => thin(ring.map(([x, y]) => [(x - cx) * s, (cy - y) * s]), .002)).filter(ring => area(ring.flat()) > 1e-4) : [];
 }
