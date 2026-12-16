@@ -61,7 +61,7 @@ test('a scene without shapes draws nothing', () => {
 });
 
 test('sizes are attributes', () => {
-    assert.match(scene('box { size: .1 .2 .3 }').body, /g_box\(p, vec3\(\.1, ?\.2, ?\.3\) \* 0\.5 - 0\.0\) - 0\.0/);
+    assert.match(scene('box { size: .1 .2 .3 }').body, /rect\(p, vec3\(\.1, ?\.2, ?\.3\) - 2\.0 \* 0\.0\) - 0\.0/);
     assert.match(scene('cylinder { r: .1; height: .4 }').body, /g_cylinder\(p, \.1 - 0\.0, \.4 \* 0\.5 - 0\.0\) - 0\.0/);
     assert.match(scene('cone { r: .2 .1; height: .3 }').body, /g_cone\(p, \.3 \* 0\.5, \.2, \.1\)/);
     assert.match(scene('capsule { from: 0 0 0; to: 0 .3 0; r: .05 .01 }').body, /g_capsule\(p, vec3\(0\.0, 0\.0, 0\.0\), vec3\(0\.0, \.3, 0\.0\), vec2\(\.05, \.01\)\)/);
@@ -124,7 +124,7 @@ test('commands apply top to bottom', () => {
 });
 
 test('round and frame keep the outer size, grow inflates', () => {
-    assert.match(scene('box { size: .4; round: .02 }').body, /g_box\(p, vec3\(\.4\) \* 0\.5 - \.02\) - \.02/);
+    assert.match(scene('box { size: .4; round: .02 }').body, /rect\(p, vec3\(\.4\) - 2\.0 \* \.02\) - \.02/);
     assert.match(scene('box { size: .4; grow: .02 }').body, /\.w -= \.02;/);
     // frame keeps a band inside the surface
     assert.match(scene('box { size: .4; frame: .02 }').body, /(g_\d+)\.w = max\(\1\.w, -\1\.w - \.02\);/);
@@ -156,7 +156,7 @@ test('a row name that is not a name is reported, whatever its characters', () =>
 
 test('fill colors a group and the shapes in it without their own', () => {
     let { body } = scene('union { fill: red; sphere { r: .1 } box { size: .1; fill: #fff } }');
-    let fills = [...body.matchAll(/vec4\(g_(\d+), (length|g_box)/g)].map(m => m[1]);
+    let fills = [...body.matchAll(/vec4\(g_(\d+), (length|rect)/g)].map(m => m[1]);
     assert.notEqual(fills[0], fills[1]);
 });
 
@@ -427,6 +427,9 @@ test('a polygon behind a nearer part looks for its outline only as far as it cou
 test('sdf takes a distance in d', () => {
     assert.match(scene('sdf { d: length(p) - .3 }').body, /length\(p\) - \.3/);
     assert.deepEqual(scene('sdf { r: .3 }').warnings, ['unused r', 'missing d']);
+    let { fragment, warnings } = scene('sdf { d: rect(p, vec3(2, 1, 1)) }');
+    assert.deepEqual(warnings, []);
+    assert.match(fragment, /float rect\(vec3 p, vec3 size\)/);
 });
 
 test('mirror evaluates every reflection', () => {
@@ -611,7 +614,7 @@ test('shine adds the lights\' highlight on top of the lit fill, shapes taking th
     let { body, fragment, warnings } = scene('shadow: 1; union { shine: .8; sphere { r: .3 } box { size: .2; move: .4 0 0; shine: .2; fill: red } }');
     assert.deepEqual(warnings, []);
     assert.match(body, /vec3 (g_\d+) = g_shine\(\.8\);\nvec4 g_\d+ = vec4\(g_1 \+ \1, length\(p\) - \.3\);/);
-    assert.match(body, /vec3 (g_\d+) = g_shine\(\.2\);\nvec4 g_\d+ = vec4\(g_\d+ \+ \1, g_box/);
+    assert.match(body, /vec3 (g_\d+) = g_shine\(\.2\);\nvec4 g_\d+ = vec4\(g_\d+ \+ \1, rect/);
     // shaded per fill, so the highlight is not dimmed, and gone where the light is blocked
     assert.match(body, /vec3 g_1 = vec3\(0\.9\) \* g_L;/);
     assert.match(fragment, /FragColor = vec4\(g_scene\(g_h\)\.rgb, /);
@@ -750,7 +753,7 @@ test('the fit reads a twisted shape turned all the way round y, since far probes
     let { probe, dist } = scene('box { size: .2; move: .8 0 0; twist: 10 }');
     let fit = probe.match(/float g_fit[^]*?return/)[0];
     assert.match(fit, /for \(int (g_\d+) = 0; \1 < 16; \1\+\+\) \{\nvec3 (g_\d+) = p;\n\2\.xz = rotate\(p\.xz, float\(\1\) \* PI \/ 8\.0\);/);
-    assert.match(fit, /g_box\(/);
+    assert.match(fit, /rect\(/);
     assert.match(dist, /\.xz = rotate\(p\.xz, -radians\(10\.0\) \* p\.y\);/);
 });
 
@@ -938,10 +941,10 @@ test('unknown shapes are reported', () => {
 test('a copy block adds to the rows and shapes around it', () => {
     let { body, warnings } = scene('box*2 { size: .3; move: n 0 0; { fill: red } { fill: white; scale: 2 } }');
     assert.deepEqual(warnings, []);
-    assert.equal(body.match(/g_box\(g_\d+, vec3\(\.3\)/g).length, 2);
+    assert.equal(body.match(/rect\(g_\d+, vec3\(\.3\)/g).length, 2);
     assert.match(body, /p - vec3\(1\.0, 0\.0, 0\.0\)[^]*p \/ g_\d+;\nvec3 g_\d+ = g_\d+ - vec3\(2\.0, 0\.0, 0\.0\)/);
     assert.equal(scene('union*2 { sphere { r: .1 } { move: .5 0 0 } { move: -.5 0 0 } }').body.match(/length\(g_\d+\) - \.1/g).length, 2);
-    assert.equal(scene('box*2 { size: .3; { fill: red } { fill: white } { fill: red } }').body.match(/g_box\(/g).length, 2);
+    assert.equal(scene('box*2 { size: .3; { fill: red } { fill: white } { fill: red } }').body.match(/rect\(/g).length, 2);
 });
 
 test('r is read only where a shape takes it', () => {
@@ -955,7 +958,7 @@ test('r is read only where a shape takes it', () => {
 test('the last definition of a name wins', () => {
     let { body, warnings } = scene('sphere#a { r: .2 } box#a; #a { }');
     assert.deepEqual(warnings, []);
-    assert.match(body, /g_box\(/);
+    assert.match(body, /rect\(/);
     assert.doesNotMatch(body, /length\(p\)/);
 });
 
@@ -979,7 +982,7 @@ test('any other name is a variable, seen by the rows and shapes of its block', (
 test('#id rows need no ; before a block, and the count may come first', () => {
     let { body, warnings } = scene('sphere*2#s { r: .1; move: n 0 0 } box#b { size: .1 } #b #b { move: 0 .3 0 } #s;');
     assert.deepEqual(warnings, []);
-    assert.equal(body.match(/g_box\(/g).length, 2);
+    assert.equal(body.match(/rect\(/g).length, 2);
     assert.match(body, /for \(int g_\d+ = 0; g_\d+ < 2;/);
 });
 

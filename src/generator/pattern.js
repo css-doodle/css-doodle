@@ -63,6 +63,10 @@ const WORDS = [
     }
     float rect(vec2 p, float w, float h) {
         return rect(p, vec2(w, h));
+    }
+    float rect(vec3 p, vec3 size) {
+        vec3 d = abs(p) - 0.5 * size;
+        return length(max(d, 0.0)) + min(max(d.x, max(d.y, d.z)), 0.0);
     }`],
     [/\b(g_smin|g_union|g_intersect|g_subtract)\(/, glsl`
     float g_smin(float a, float b, float k, float sa, float sb) {

@@ -41,10 +41,6 @@ const SCENE_HELPERS = glsl`
         k = normalize(k);
         return mix(k * dot(k, p), p, cos(a)) - cross(k, p) * sin(a);
     }
-    float g_box(vec3 p, vec3 b) {
-        vec3 d = abs(p) - b;
-        return length(max(d, 0.0)) + min(max(d.x, max(d.y, d.z)), 0.0);
-    }
     float g_ellipsoid(vec3 p, vec3 r) {
         float k0 = length(p / r);
         return max(k0 * (k0 - 1.0) / length(p / (r * r)), length(p) - max(r.x, max(r.y, r.z)));
@@ -623,7 +619,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 ball = [0, 0, 0, Math.max(...xyz(rs, 0.3))];
             } else if (name === 'box') {
                 a = get('size');
-                d = glsl`g_box(${p}, ${vec3(a, '0.5')} * 0.5 - ${k}) - ${k}`;
+                d = glsl`rect(${p}, ${vec3(a, '0.5')} - 2.0 * ${k}) - ${k}`;
                 ball = [0, 0, 0, Math.hypot(...xyz(a, 0.5)) / 2];
             } else if (name === 'torus') {
                 d = glsl`length(vec2(length(${p}.xz) - ${r1 ||= '0.3'}, ${p}.y)) - ${r2 ||= '0.08'}`;

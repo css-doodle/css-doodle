@@ -554,7 +554,8 @@ was last. A `@paint` that reads it draws again as the pointer moves.
 - `circle(p, r)` and `rect(p, size)` are signed distances, below 0
   inside. `polygon(p, r, n)` is the regular polygon of `n` sides
   inside the circle of radius `r`, a corner up. `size` is the full width, a
-  `vec2` or one float, or two numbers: `rect(p, w, h)`.
+  `vec2` or one float, or two numbers: `rect(p, w, h)`. A 3D `p` with a
+  `vec3` size is a box, as in an `@scene` `sdf`: `rect(p, vec3(2, 1, 1))`.
   `segment(p, a, b)` is the distance to the segment from `a` to `b`.
 - `arc(p, r, a, b)` is the distance to the arc of radius `r` about the
   origin between the angles `a` and `b`, in radians counterclockwise;

@@ -110,7 +110,10 @@ test('rect gives exact distances from its full size', async () => {
         return abs(rect(vec2(1.0, 0.0), vec2(1.0)) - 0.5) < 1e-6
             && abs(rect(vec2(0.0), 1.0) + 0.5) < 1e-6
             && abs(rect(vec2(1.0), 1.0) - sqrt(0.5)) < 1e-6
-            && abs(rect(vec2(0.0, 0.3), 2.0, 1.0) + 0.2) < 1e-6;
+            && abs(rect(vec2(0.0, 0.3), 2.0, 1.0) + 0.2) < 1e-6
+            && abs(rect(vec3(1.0, 0.0, 0.0), vec3(1.0)) - 0.5) < 1e-6
+            && abs(rect(vec3(0.0), vec3(2.0, 1.0, 4.0)) + 0.5) < 1e-6
+            && abs(rect(vec3(1.0), vec3(1.0)) - sqrt(0.75)) < 1e-6;
     `));
 });
 
