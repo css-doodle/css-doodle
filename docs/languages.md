@@ -319,7 +319,10 @@ copy.
 
 **Fill** is a color, or an expression in `p` that gives one. Shapes in
 a group take its fill unless they have their own, and shapes joined
-with `smooth` blend their colors. `fill` also sees `normal`, the
+with `smooth` blend their colors. Without `smooth`, each part of the
+surface has the color of the shape that makes it: in an `intersect` of
+`plane`s each face keeps its own fill, and the hollow of a `subtract`
+has the color of the shape cut away. `fill` also sees `normal`, the
 surface normal as the camera sees it (x right, y up, z toward the
 camera), so `1 - normal.z` is bright at the edges, and `dist`, how far
 the point is from the eye, so `mix(c, #eee, smoothstep(5, 40, dist))`
