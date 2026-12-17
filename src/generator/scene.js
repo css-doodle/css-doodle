@@ -802,9 +802,19 @@ export default function drawScene(code, extra, report = () => {}) {
     ${HELPERS}${words(emitted)}
     ${SCENE_HELPERS}
     ${fields.size ? glsl`
+        bool g_fine = false;
         float g_sdf(vec2 q, vec3 b, int i) {
-            vec2 o = q - clamp(q, b.xy, b.xy + b.z), uv = clamp((q - b.xy) / b.z, ${float(.5 / TILE)}, ${float(1 - .5 / TILE)});
-            float d = textureLod(u_sdf, (uv + vec2(i % ${cols}, i / ${cols})) / vec2(${cols}, ${rows}), 0.0).r;
+            vec2 o = q - clamp(q, b.xy, b.xy + b.z), uv = clamp((q - b.xy) / b.z, ${float(.5 / TILE)}, ${float(1 - .5 / TILE)}), t = vec2(i % ${cols}, i / ${cols}), k = vec2(${cols}, ${rows});
+            float d = textureLod(u_sdf, (uv + t) / k, 0.0).r;
+            if (g_fine) {
+                vec2 x = clamp(uv * ${float(TILE)} - 0.5, 1.0, ${float(TILE - 3)}), f = fract(x), c = x - f, s = 1.0 - f;
+                vec2 w0 = s * s * s / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+                vec2 g0 = w0 + w1, g1 = w2 + w3, h0 = c - 0.5 + w1 / g0, h1 = c + 1.5 + w3 / g1;
+                t *= ${float(TILE)};
+                k *= ${float(TILE)};
+                d = g0.y * (g0.x * textureLod(u_sdf, (t + h0) / k, 0.0).r + g1.x * textureLod(u_sdf, (t + vec2(h1.x, h0.y)) / k, 0.0).r)
+                    + g1.y * (g0.x * textureLod(u_sdf, (t + vec2(h0.x, h1.y)) / k, 0.0).r + g1.x * textureLod(u_sdf, (t + h1) / k, 0.0).r);
+            }
             return sign(d) * length(vec3(o, d));
         }
     ` : ''}
@@ -1070,10 +1080,12 @@ export default function drawScene(code, extra, report = () => {}) {
         vec3 g_h = g_ro + g_rd * g_tn;
         vec3 n = vec3(0.0);
         float g_u = (g_d > 0.0 ? g_tn * g_f : g_k) / ${zoom};
+        ${fields.size ? 'g_fine = true;' : ''}
         for (int k = 0; k < 4; k++) {
             vec3 e = 0.5773 * (2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0);
             n += e * g_dist(g_h + e * 5e-4 * g_u);
         }
+        ${fields.size ? 'g_fine = false;' : ''}
         if (g_near >= 0.1) g_near /= clamp(length(n) * 1500.0 / g_u, 1e-3, 1.0);
         n = normalize(n);
         normal = n * g_v;
