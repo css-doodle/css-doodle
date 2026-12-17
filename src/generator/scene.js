@@ -315,6 +315,10 @@ export default function drawScene(code, extra, report = () => {}) {
             cap = saved, scaled = outer;
             return r;
         };
+        let reach = (q, b) => {
+            let [x, y, z, s] = b.map(v => float(+v.toFixed(6)));
+            return `length(${q} - vec3(${x}, ${y}, ${z})) - ${s} - 1e-4`;
+        };
         let skip = (mark, g, near, bound, d) => (out = out.slice(0, mark) + `${T} ${g} = ${dist ? near : none};\nif (${dist ? g : near} < ${bound}) {\n${out.slice(mark)}${g} = ${d};\n}\n`, g);
         let each = (node, inner, q, r, cv, k, lane) => {
             let outer = names, outerKey = key, outerLanes = lanes, skipped = row(node, 'skip');
@@ -526,8 +530,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 endless ||= !held && axes.some(Boolean);
                 let one = !fit && axes.every((a, i) => !a || sym >> i & 1) && !new RegExp(`\\b${id}\\b`).test(out);
                 if (!fit && !one && ball.every(isFinite) && (dist || !DERIVATIVES.test(out))) {
-                    let [x, y, z, b] = ball.map(v => float(+v.toFixed(6)));
-                    out = `if (length(${q} - vec3(${x}, ${y}, ${z})) - ${b} - 1e-4 >= ${below(r)}) continue;\n` + out;
+                    out = `if (${reach(q, ball)} >= ${below(r)}) continue;\n` + out;
                 }
                 let bits = axes.map(a => a ? `(${k} >> ${j++}) & 1` : '0');
                 out = head + glsl`
@@ -558,8 +561,7 @@ export default function drawScene(code, extra, report = () => {}) {
             ball = moved(ball);
             sym &= kept;
             if (!fit && cap && own.every(isFinite) && !ball.every(isFinite) && (dist || !DERIVATIVES.test(out.slice(mark)))) {
-                let [x, y, z, s] = own.map(v => float(+v.toFixed(6)));
-                r = skip(mark, next(), `length(${q} - vec3(${x}, ${y}, ${z})) - ${s} - 1e-4`, cap, r);
+                r = skip(mark, next(), reach(q, own), cap, r);
             }
             return r;
         }
@@ -594,8 +596,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     let bound = k !== '0.0' ? null : !a || name === 'intersect' ? cap : name === 'union' ? below(a) : `-${a}${W}`, mark = out.length;
                     let b = within(bound, () => generate(child, p, k));
                     if (!fit && bound && (child.count || child.children.length > 1) && ball.every(isFinite) && (dist || !DERIVATIVES.test(out.slice(mark)))) {
-                        let [x, y, z, s] = ball.map(v => float(+v.toFixed(6)));
-                        b = skip(mark, next(), `length(${p} - vec3(${x}, ${y}, ${z})) - ${s} - 1e-4`, bound, b);
+                        b = skip(mark, next(), reach(p, ball), bound, b);
                     }
                     all &= sym;
                     balls.push(ball);
