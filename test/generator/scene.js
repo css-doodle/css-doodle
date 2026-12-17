@@ -913,7 +913,10 @@ test('a group or copies whose ball lies past the parts before them are skipped',
     let { dist, body } = scene('sphere { r: .1 } union { sphere { r: .1; move: .3 0 0 } sphere { r: .05; move: .3 .1 0 } }');
     assert.deepEqual(dist.match(guard).slice(2), ['0.3, 0.025, 0.0', '0.125']);
     assert.match(body, /vec4 (g_\d+) = vec4\(g_1, 1e5\);\nif \(length\(p - vec3\(0\.3, 0\.025, 0\.0\)\) - 0\.125 - 1e-4 < g_\d+\.w\) \{/);
-    assert.doesNotMatch(scene('sphere { r: .1 } union { sphere { r: .1; move: .3 0 0; fill: vec3(fwidth(p.x)) } sphere { r: .05; move: .3 .1 0 } }').body, /1e-4/);
+    // colours that read a slope can't sit in a branch, but distances don't read them
+    let slope = scene('sphere { r: .1 } union { sphere { r: .1; move: .3 0 0; c: fwidth(p.x); fill: vec3(c) } sphere { r: .05; move: .3 .1 0 } }');
+    assert.doesNotMatch(slope.body, /1e-4/);
+    assert.match(slope.dist, /1e-4/);
     // a turn by any angle spreads the ball around its axis
     assert.deepEqual(scene('sphere { r: .1 } box*8 { size: .3 .02 .02; rotate: y (n * 22.5); move: 0 .5 0 }').dist.match(guard).slice(2), ['0.0, 0.5, 0.0', '0.150665']);
     assert.deepEqual(scene('sphere { r: .1 } union { sphere { r: .1; move: .3 0 0 } box { size: .1; move: .3 0 0 } rotate: y (40t) }').dist.match(guard).slice(2), ['0.0, 0.0, 0.0', '0.4']);
@@ -922,9 +925,22 @@ test('a group or copies whose ball lies past the parts before them are skipped',
     assert.deepEqual(scene('sphere { r: .1 } sphere*3 { r: .1; smooth: .2; move: .3 0 0 }').dist.match(guard).slice(2), ['0.3, 0.0, 0.0', '0.2']);
     assert.deepEqual(scene('sphere { r: .1 } union { smooth: .2; sphere { r: .1; move: .3 0 0 } box { size: .1; move: .3 0 0 } }').dist.match(guard).slice(2), ['0.3, 0.0, 0.0', '0.15']);
     // sizes that aren't plain numbers, and repeats, are drawn everywhere
-    for (let code of ['sphere*3 { r: .1; move: (n * .2) 0 0 }', 'w: .2; union { box { size: w } sphere }', 'union { sphere { repeat: .3 } box }']) {
+    for (let code of ['w: .2; union { box { size: w } sphere }', 'union { sphere { repeat: .3 } box }']) {
         assert.doesNotMatch(scene(`sphere { r: .1 } ${code}`).dist, /1e-4/, code);
     }
+});
+
+test('a part moved by a value that is not a plain number tests its ball before the move', () => {
+    let { dist, body } = scene('sphere { r: .1 } torus { r: .3 .1; move: 0 sin(t) 0 }');
+    assert.match(dist, /vec3 (g_\d+) = p - vec3\(0\.0, sin\(t\), 0\.0\);\nfloat (g_\d+) = length\(\1 - vec3\(0\.0, 0\.0, 0\.0\)\) - 0\.4 - 1e-4;\nif \(\2 < g_\d+\) \{/);
+    assert.match(body, /vec4 g_\d+ = vec4\(g_1, 1e5\);\nif \(length\(g_\d+ - vec3\(0\.0, 0\.0, 0\.0\)\) - 0\.4 - 1e-4 < g_\d+\.w\) \{/);
+    // each copy tests its own
+    assert.match(scene('sphere { r: .1 } sphere*3 { r: .1; move: (n * .2) 0 0 }').dist, /for \(int [^]*- 0\.1 - 1e-4;\nif \(/);
+    // nothing drawn before it: drawn everywhere; colours that read a slope: coloured everywhere
+    assert.doesNotMatch(scene('torus { r: .3 .1; move: 0 sin(t) 0 }').dist, /1e-4/);
+    let slope = scene('sphere { r: .1 } torus { r: .3 .1; move: 0 sin(t) 0; c: fwidth(p.x); fill: vec3(c) }');
+    assert.doesNotMatch(slope.body, /1e-4/);
+    assert.match(slope.dist, /1e-4/);
 });
 
 test('a miss past its edge is transparent, unless the colors read a slope', () => {

@@ -525,7 +525,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 let axes = xyz(s, 0).map(v => v !== 0), j = 0;
                 endless ||= !held && axes.some(Boolean);
                 let one = !fit && axes.every((a, i) => !a || sym >> i & 1) && !new RegExp(`\\b${id}\\b`).test(out);
-                if (!fit && !one && ball.every(isFinite) && !DERIVATIVES.test(out)) {
+                if (!fit && !one && ball.every(isFinite) && (dist || !DERIVATIVES.test(out))) {
                     let [x, y, z, b] = ball.map(v => float(+v.toFixed(6)));
                     out = `if (length(${q} - vec3(${x}, ${y}, ${z})) - ${b} - 1e-4 >= ${below(r)}) continue;\n` + out;
                 }
@@ -551,10 +551,16 @@ export default function drawScene(code, extra, report = () => {}) {
                 if (m.name == 'frame' || !isFinite(+v)) sym = 0;
                 return r;
             }
+            let mark = out.length;
             r = chain(node, inner, q);
             if (twist) out += glsl`${r}${W} /= length(vec2(1.0, radians(${twist}) * length(${p}.xz)));` + '\n';
+            let own = ball;
             ball = moved(ball);
             sym &= kept;
+            if (!fit && cap && own.every(isFinite) && !ball.every(isFinite) && (dist || !DERIVATIVES.test(out.slice(mark)))) {
+                let [x, y, z, s] = own.map(v => float(+v.toFixed(6)));
+                r = skip(mark, next(), `length(${q} - vec3(${x}, ${y}, ${z})) - ${s} - 1e-4`, cap, r);
+            }
             return r;
         }
 
@@ -587,7 +593,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     held = outerHeld || cut || name === 'subtract' && !!a;
                     let bound = k !== '0.0' ? null : !a || name === 'intersect' ? cap : name === 'union' ? below(a) : `-${a}${W}`, mark = out.length;
                     let b = within(bound, () => generate(child, p, k));
-                    if (!fit && bound && (child.count || child.children.length > 1) && ball.every(isFinite) && !DERIVATIVES.test(out.slice(mark))) {
+                    if (!fit && bound && (child.count || child.children.length > 1) && ball.every(isFinite) && (dist || !DERIVATIVES.test(out.slice(mark)))) {
                         let [x, y, z, s] = ball.map(v => float(+v.toFixed(6)));
                         b = skip(mark, next(), `length(${p} - vec3(${x}, ${y}, ${z})) - ${s} - 1e-4`, bound, b);
                     }
