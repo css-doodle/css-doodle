@@ -555,6 +555,13 @@ test('a variable read in @paint or @scene math is one operand', () => {
     assert.equal(source('--k: (1, 2, 3); --h: (box{size:1}); background: @scene(sphere { $h; fill: vec3($k) * 2 });'), 'sphere { box{size:1}; fill: vec3(1,2,3) * 2 }');
 });
 
+test('a variable holding a body keeps its parentheses before a count or a block, as a call does', () => {
+    let source = code => Object.values(compile(code).patterns)[0].source;
+    assert.equal(source('--h: (box{size:1}); background: @scene($h { move: 1 0 0 } $h*2 { rotate: y 9n });'), '(box{size:1}) { move: 1 0 0 } (box{size:1})*2 { rotate: y 9n }');
+    // a name alone still takes the block as its own rows
+    assert.equal(source('--s: (sphere); background: @scene($s { r: .2 });'), 'sphere { r: .2 }');
+});
+
 test('$ inside a sequence tracks the iteration variables', () => {
     assertContains('@grid: 1; --l: @M4($(@n*2));', '--l:2 4 6 8;');
     assertContains('@grid: 1; --l: @m(3.8, @n);', '--l:1,2,3,4;');

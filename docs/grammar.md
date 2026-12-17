@@ -571,7 +571,8 @@ parentheses, `--cross(s): (circle { … } scale: $s)`: in braces its
 rows would apply to the enclosing shape. In `@scene` a body in
 parentheses takes a count and a block as a name does: given
 `--leg(r): (capsule { … r: $r })`, `$leg(.1)*4 { rotate: y n * 90 }`
-is `union*4 { capsule { … r: .1 } rotate: y n * 90 }`. The parts of
+is `union*4 { capsule { … r: .1 } rotate: y n * 90 }`, and a variable
+holding such a body does the same, `$leg*4 { … }`. The parts of
 `move` and `scale` split at spaces or commas, and an operator keeps its
 operands: `move: k * .5 0` and `move: .5 -.25` have two parts each,
 `move: k (0) 0` three. Several names split the value the same way:

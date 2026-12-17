@@ -608,11 +608,12 @@ class Rules {
                 let value = this.readVar(key, cell.uid);
                 let id = placeholderId(value);
                 if (id && this.doodles[id]) return this.doodles[id].doodle + rest;
-                let bare = value, before = source.slice(0, at);
+                let bare = value, before = source.slice(0, at), after = rest + source.slice(at + m.length);
                 while (bare !== (bare = bare.replace(/\([^()]*\)/g, '')));
                 let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());
                 if (/[\d.]$/.test(before) && /^[\d.]/.test(value)
-                    || math && (/[-+*/^<>=!&|]$/.test(before.trimEnd()) || /^\s*[-+*/^<>=!&|.]/.test(rest + source.slice(at + m.length)))) {
+                    || math && (/[-+*/^<>=!&|]$/.test(before.trimEnd()) || /^\s*[-+*/^<>=!&|.]/.test(after))
+                    || /[;{}]/.test(bare) && /^\s*(\{|\*\s*\d)/.test(after)) {
                     value = `(${value})`;
                 }
                 return value + rest;
