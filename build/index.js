@@ -54,7 +54,7 @@ const INTERNAL_PROPS = [
     'shaderRenders', 'observers', 'gridSize',
     'cleanup', 'mount', 'patch', 'start', 'generate',
     // Internal parser, AST, SVG, shader, shape & calc properties (bundle-only)
-    'headIndex', 'findSpareDefs', 'ignoreInlineComment', 'lineCommentsIn',
+    'headIndex', 'findSpareDefs',
     'contextVariable', 'readStatement', 'readBlocks',
     'readTail', 'rawValue', 'noSpace',
     'getRgbaColor', 'getVariable', 'signSensitive', 'branched', 'readonly',

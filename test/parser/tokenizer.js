@@ -372,10 +372,9 @@ test('pos is [column, line]', () => {
 });
 
 test('pos counts the lines a comment or a run of spaces spans', () => {
-    let at = (source, value, options) => scan(source, options).find(t => t.value === value).pos;
+    let at = (source, value) => scan(source).find(t => t.value === value).pos;
     assert.deepEqual(at('a /* x\ny\nz */ b\nc', 'b'), [5, 2]);
     assert.deepEqual(at('a /* x\ny\nz */ b\nc', 'c'), [0, 3]);
-    assert.deepEqual(at('a // x\nb\nc', 'c', { ignoreInlineComment: true }), [0, 2]);
     assert.deepEqual(at('a  \n  \n b\nc', 'b'), [1, 2]);
     assert.deepEqual(at('a  \n  \n b\nc', 'c'), [0, 3]);
     // an escaped line break inside a string
