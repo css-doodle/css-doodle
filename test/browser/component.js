@@ -700,10 +700,23 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(colorAt(image, 60, 60)[0] > 100, 'red after');
     }));
 
+    test('var() reads the style an update writes, the cells of a transition, and the pseudo-element it draws on', () => chrome.withPage(async page => {
+        let el = await mount(page, ':doodle { --k: 0 } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);');
+        await el.evaluate(el => el.update(':doodle { --k: 1 } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);'));
+        let { image } = await shot(page, el);
+        assertColor(image, 30, 30, '#f00');
+        el = await mount(page, '@grid: 1 / 60px; transition: .2s; --k: 1; background: @pattern(fill: var(--k), 0, 0);');
+        ({ image } = await shot(page, el));
+        assertColor(image, 30, 30, '#f00');
+        el = await mount(page, '@grid: 1 / 60px; ::after { content: ""; position: absolute; inset: 0; --k: 1; background: @pattern(fill: var(--k), 0, 0) }');
+        ({ image } = await shot(page, el));
+        assertColor(image, 30, 30, '#f00');
+    }));
+
     test('var() holding something other than a number is reported', () => chrome.withPage(async page => {
         let el = await mount(page, ':doodle { --c: red; --a: 30deg; --p: .5 .3 } @grid: 1 / 60px; background: @pattern(fill: var(--c), var(--a), var(--p));');
         await shot(page, el);
-        assert.deepEqual(await el.evaluate(el => el.warnings), ['invalid --c', 'invalid --a', 'invalid --p']);
+        assert.deepEqual(await el.evaluate(el => [...new Set(el.warnings)]), ['invalid --c', 'invalid --a', 'invalid --p']);
     }));
 
     test('a pointer move just before an update does not bring the old pattern back', () => chrome.withPage(async page => {

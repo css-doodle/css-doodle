@@ -1,7 +1,7 @@
 import { removeParens } from '../lib/type.js';
 
-export function getVariable(element, name) {
-    return removeParens(getComputedStyle(element).getPropertyValue(name).trim());
+export function getVariable(element, name, pseudo) {
+    return removeParens(getComputedStyle(element, pseudo).getPropertyValue(name).trim());
 }
 
 export function getAllVariables(element) {

@@ -123,7 +123,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     let fixed = arg && parseGrid(arg, Infinity);
     let width = fixed?.x, height = fixed?.y, textures = [], filter = target.type === 'filter', props;
     const read = el => parsed.vars.map(name => {
-        let n = Number(getVariable(el, name));
+        let n = Number(getVariable(el, name, target.pseudo && '::' + target.pseudo));
         if (isNaN(n)) host.report([{ message: `invalid ${name}` }]);
         return n || 0;
     });
@@ -335,13 +335,13 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     }
 
     const listen = () => {
-        let key = () => host.className + parsed.vars.map(name => host.style.getPropertyValue(name)), last = key(), observer = new MutationObserver(() => {
-            if (last === (last = key())) return;
+        let key = () => host.className + parsed.vars.map(name => host.style.getPropertyValue(name)), last = key(), check = () => {
             let next = read(element);
             if (String(next) !== String(props)) props = next, queue();
-        });
+        }, observer = new MutationObserver(() => last === (last = key()) || check());
         observer.observe(host, { attributeFilter: ['style', 'class'] });
         host.observers.set(id + '-var', observer);
+        host._styleReady.then(check);
     }
 
     const grab = () => {
