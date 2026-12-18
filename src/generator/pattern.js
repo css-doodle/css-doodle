@@ -192,6 +192,20 @@ export const HELPERS = glsl`
     float noise(float n) {
         return noise(vec2(n, 0.5));
     }
+    float g_grad(vec3 ip, vec3 f) {
+        float h = g_hash(ip.xy + ip.z * vec2(0.4142, 0.2361)), z = 2.0 * h - 1.0, a = 6.2831853 * fract(64.0 * h);
+        return dot(vec3(sqrt(1.0 - z * z) * vec2(cos(a), sin(a)), z), f);
+    }
+    float noise(vec3 p) {
+        vec3 ip = floor(p) + u_seed.x * 71.0, fp = fract(p);
+        vec3 u = fp * fp * fp * (fp * (fp * 6.0 - 15.0) + 10.0);
+        float n = 0.0;
+        for (int k = 0; k < 8; k++) {
+            vec3 c = vec3(k & 1, (k >> 1) & 1, k >> 2), w = mix(1.0 - u, u, c);
+            n += w.x * w.y * w.z * g_grad(ip + c, fp - c);
+        }
+        return clamp(0.5 + 0.75 * n, 0.0, 1.0);
+    }
     float fbm(vec2 p) {
         float s = 0.0, a = 0.5;
         for (int o = 0; o < 6; o++) {

@@ -587,8 +587,8 @@ was last. A `@paint` that reads it draws again as the pointer moves.
   another number for the point `p`, 2D or 3D, at each `k`, and
   `random(vec2(x, y) + 1)` is the `random(vec2(x, y))` of the cell one
   step along both axes.
-- `noise(p)` is smooth gradient noise from 0 to 1, and `fbm(p)` six
-  octaves of it.
+- `noise(p)` is smooth gradient noise from 0 to 1 for a 2D or 3D point,
+  and `fbm(p)` six octaves of it in 2D.
 - `random`, `noise`, `fbm` and `voronoi` follow the doodle's seed.
 - `gradient(t, stop, …)` maps `t` onto stops written as in a CSS
   gradient, a color or number, then an optional number position after

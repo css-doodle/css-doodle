@@ -605,6 +605,7 @@ test('rand/noise/hsl built-ins are declared in the prelude', () => {
         'float rand(vec3 p)',
         'float noise(vec2 p)',
         'float noise(float n)',
+        'float noise(vec3 p)',
         'vec3 hsl(float h, float s, float l)',
     ]) {
         assert.ok(s.includes(sig), 'missing prelude helper: ' + sig);
@@ -624,7 +625,7 @@ test('fbm() and voronoi() built-ins are available', () => {
 
 test('noise() and voronoi() lattices are offset by the seed like rand', () => {
     let s = shader('fill: noise(x, y)');
-    assert.equal(s.split('ip = floor(p) + u_seed.x * 71.0, fp = fract(p);').length, 3, 'noise() and voronoi() lattices are not seed-offset');
+    assert.equal(s.split('ip = floor(p) + u_seed.x * 71.0, fp = fract(p);').length, 4, 'noise() (2D and 3D) and voronoi() lattices are not seed-offset');
 });
 
 test('escape() and the math/geometry built-ins are available', () => {
