@@ -1781,6 +1781,12 @@ test('texture() reads $name as the doodle or file stored, and a @doodle(…) wri
     assert.deepEqual(warnings, []);
 });
 
+test('$name after a // on its line is read, as // is no comment', () => {
+    let { patterns, warnings } = compile('--k: 2; @content: @paint(fill: texture(url(https://a/b.png), uv * $k) + texture(url(//a/c.png), uv / $k););');
+    assert.equal(Object.values(patterns)[0].source, 'fill: texture(url(https://a/b.png), uv * 2) + texture(url(//a/c.png), uv / 2);');
+    assert.deepEqual(warnings, []);
+});
+
 test('an image variable no var() reads is left out of the sheet, so it is never drawn', () => {
     let all = css('--a: @doodle(background: red); --b: @scene(sphere {}); --c: @doodle(background: blue); ::after { background: var(--c); }');
     assert.doesNotMatch(all, /--[ab]:/);
