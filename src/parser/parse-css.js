@@ -522,7 +522,8 @@ function parseDoodleBody(cur, start, name) {
 }
 
 function expandSvg(cur, raw, args) {
-    let parsedSvg = parseSvg(raw);
+    let dropped = false;
+    let parsedSvg = parseSvg(raw, null, message => (dropped = true, warn(cur.ctx, message)));
     function rewrites(block) {
         if (block.times || block.test !== undefined) return true;
         for (let item of block.value) {
@@ -531,7 +532,7 @@ function expandSvg(cur, raw, args) {
         }
         return false;
     }
-    if (rewrites(parsedSvg)) {
+    if (dropped || rewrites(parsedSvg)) {
         let svg = svgSourceOf(parsedSvg) + ')';
         return parseArguments(new Cursor(svg, cur.ctx), false, true).args;
     }

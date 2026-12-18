@@ -956,6 +956,12 @@ test('@match(test) in @svg reads the cell variables and the @n around it', () =>
         '<svg><circle r="1"/><circle r="2"/></svg>');
     // as a value it is still the @match function
     assert.equal(svgImage('background: @svg(g { fill: @match(1 > 0, red, blue) })'), '<svg><g fill="red"/></svg>');
+    // a test with a top-level comma is reported and its block left out
+    for (let [code, out] of [['circle*3 { @match(n == 2, n == 3) { fill: red } }', '<circle/><circle/><circle/>'], ['@match(0, 1) { circle {} }', '']]) {
+        let svg = `background: @svg(${code})`;
+        assert.equal(svgImage(svg), `<svg>${out}</svg>`);
+        assert.deepEqual(compile(svg).warnings.map(w => w.message), ['missing expr']);
+    }
 });
 
 test('$() inside a copy reads n, nx, ny and N as @n, @nx, @ny and @N', () => {

@@ -1,6 +1,6 @@
 import { scan, iterator, textOf, itemsOf, Token } from './tokenizer.js';
 import parseValueGroup from './parse-value-group.js';
-import { parseBody, readRaw, namesOf, rowsOf, readMatch } from './parse-body.js';
+import { parseBody, readRaw, namesOf, rowsOf, readMatch, armsOf } from './parse-body.js';
 
 const RE_ENTITY_TAIL = /&(#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos)$/;
 
@@ -127,10 +127,7 @@ function readStyleBlock(iter, groups) {
 
 function readSvgBlocks(iter, head) {
     let match = head[0]?.isSymbol('@') && readMatch(iter, head.slice(1), svg, false);
-    if (match) {
-        let [{ test, value }] = match.arms;
-        return [{ ...makeBlock('match', value), test }];
-    }
+    if (match) return armsOf(match.arms, iter.warn).map(({ test, value }) => ({ ...makeBlock('match', value), test }));
     let groups = itemsOf(head).map(getSelectors).filter(group => group.length).map(group => group.map(s => /^style$/i.test(s) ? 'style' : s));
     if (!groups.length) {
         return null;
@@ -252,8 +249,8 @@ function skipHeadSVG(block) {
     return headSVG;
 }
 
-function parse(source, root) {
-    let iter = Object.assign(iterator(scan(source)), { source, blocks: 0 });
+function parse(source, root, warn = () => {}) {
+    let iter = Object.assign(iterator(scan(source)), { source, blocks: 0, warn });
     let tokens = parseBody(iter, root || makeBlock('svg'), svg);
     return root ? tokens : skipHeadSVG(tokens);
 }
