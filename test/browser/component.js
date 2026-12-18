@@ -628,6 +628,23 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await el.evaluate(el => el.warnings), ['url failed']);
     }));
 
+    test('texture() samples url(), $name and @doodle(…) written in place of a name', () => chrome.withPage(async page => {
+        await page.route('https://img.test/**', route => route.fulfill({
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="50" height="100" fill="#f00"/><rect x="50" width="50" height="100" fill="#00f"/></svg>',
+            contentType: 'image/svg+xml',
+            headers: { 'access-control-allow-origin': '*' },
+        }));
+        let el = await mount(page, '@grid: 1 / 120px; --k: 1; background: @paint(fill: texture(url(https://img.test/halves.svg), uv););');
+        let { image } = await shot(page, el);
+        assertColor(image, 20, 60, '#f00');
+        assertColor(image, 100, 60, '#00f');
+        el = await mount(page, '@grid: 1 / 120px; --c: #0f0; --plate: @doodle(:doodle { background: #ff0; }); background: @paint(fill: mix(texture($plate, uv), texture(@doodle(background: var(--c)), uv), step(.5, uv.x)););');
+        ({ image } = await shot(page, el));
+        assertColor(image, 20, 60, '#ff0');
+        assertColor(image, 100, 60, '#0f0');
+        assert.deepEqual(await el.evaluate(el => el.warnings), []);
+    }));
+
     test('filter: @paint() below the fold waits for its cells to paint, then draws once scrolled to', () => chrome.withPage(async page => {
         await page.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' })));
         let el = await mount(page, ':doodle { @grid: 2 / 120px; filter: @paint(fill: texture(source, uv).bgra); } background: #f00;');

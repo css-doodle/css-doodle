@@ -82,7 +82,7 @@ const UNIFORM_KEYS = {
 const RE_UNIT_HEAD = /^([a-z]+|%)/i;
 const RE_POWER_HEAD = /^\s*(\^|\*\*)/;
 const RE_PAINT_VAR = new RegExp(String.raw`//[^\n]*|/\*[\s\S]*?\*/|\$(${NAME_CHAR}+)`, 'g');
-const RE_TEXTURE_OPEN = new RegExp(String.raw`\btexture\w*\s*\{(?!\s*(\$${NAME_CHAR}+|url\([^)]*\);?)\s*\})`, 'g');
+const RE_TEXTURE_OPEN = new RegExp(String.raw`\btexture\w*\s*\{(?!\s*(\$${NAME_CHAR}+|url\([^)]*\);?)\s*\})|\btexture\(\s*@doodle\(`, 'g');
 
 const compiledValues = new WeakMap();
 const compiledArguments = new WeakMap();
@@ -607,7 +607,7 @@ class Rules {
                 }
                 let value = this.readVar(key, cell.uid);
                 let id = placeholderId(value);
-                if (id && this.doodles[id]) return this.doodles[id].doodle + rest;
+                if (id && this.doodles[id]) return `@doodle(${this.doodles[id].doodle})` + rest;
                 let bare = value, before = source.slice(0, at), after = rest + source.slice(at + m.length);
                 while (bare !== (bare = bare.replace(/\([^()]*\)/g, '')));
                 let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());

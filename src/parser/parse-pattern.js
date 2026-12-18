@@ -19,14 +19,22 @@ export function loopHeads(head) {
     return loops;
 }
 
+let inline;
+
+function doodleOf(tokens) {
+    let at = tokens.findIndex(t => !t.isSpace());
+    let call = tokens[at]?.isSymbol('@') && callOf(tokens.slice(at + 1));
+    return call?.name === 'doodle' && call.inner;
+}
+
 function readMatchBlocks(iter, head) {
     let name = textOf(head);
     if (/^texture\w*$/.test(name)) {
         let body = readRaw(iter), start = 0, depth = 0;
-        body.forEach((t, i) => (depth += t.isSymbol('(') - t.isSymbol(')')) || !t.isSymbol(';') || (start = i + 1));
-        let tail = body.slice(start), at = tail.findIndex(t => !t.isSpace());
-        let call = tail[at]?.isSymbol('@') && callOf(tail.slice(at + 1));
-        return [{ type: 'texture', name, value: call?.name === 'doodle' && call.inner ? textOf(body.slice(0, start)) + textOf(call.inner) : textOf(body) }];
+        while (body.at(-1)?.isSymbol(';') || body.at(-1)?.isSpace()) body.pop();
+        body.forEach((t, i) => (depth += t.isSymbol('(', '{') - t.isSymbol(')', '}')) || !t.isSymbol(';', '}') || (start = i + 1));
+        let inner = doodleOf(body.slice(start));
+        return [{ type: 'texture', name, value: inner ? textOf(body.slice(0, start)) + textOf(inner) : textOf(body) }];
     }
     let match = readMatch(iter, head, pattern);
     if (match) return [match];
@@ -44,9 +52,21 @@ function readMatchBlocks(iter, head) {
     return [parseBody(iter, { type: 'block', name: call.name, args: call.inner ? itemsOf(call.inner).map(textOf) : [] }, pattern)];
 }
 
+function inlineTextures(value) {
+    for (let i = 0; i < value.length; i++) {
+        if (value[i].value !== 'texture' || value[i - 1]?.isSymbol('_') || !value[i + 1]?.isSymbol('(') || !/^(url|@)$/.test(value[i + 2]?.value)) continue;
+        let [arg = []] = itemsOf(value.slice(i + 2)), inner = doodleOf(arg);
+        let body = inner ? textOf(inner) : callOf(arg)?.name === 'url' && textOf(arg).trim();
+        if (!body) continue;
+        if (!inline.has(body)) inline.set(body, 'texture_i' + inline.size);
+        value.splice(i + 2, arg.length, ...scan(inline.get(body)));
+    }
+    return value;
+}
+
 function readPatternStatement(iter, head) {
     let op = head.length > 1 && /^[-+*/]$/.test(head.at(-1).value) && head.pop().value;
-    return rowsOf(namesOf(head), readValue(iter), itemsOf).map(({ name, value }) => ({ type: 'statement', name, value: op ? `${name} ${op} (${textOf(value)})` : textOf(value) }));
+    return rowsOf(namesOf(head), inlineTextures(readValue(iter)), itemsOf).map(({ name, value }) => ({ type: 'statement', name, value: op ? `${name} ${op} (${textOf(value)})` : textOf(value) }));
 }
 
 function readTail(head) {
@@ -60,7 +80,9 @@ const pattern = {
 };
 
 function parse(source) {
-    return parseBody(iterator(scan(source)), null, pattern);
+    inline = new Map();
+    let rules = parseBody(iterator(scan(source)), null, pattern);
+    return [...inline].map(([value, name]) => ({ type: 'texture', name, value })).concat(rules);
 }
 
 export default parse;

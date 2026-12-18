@@ -80,7 +80,7 @@ function readRaw(iter) {
 
 function readValue(iter) {
     let value = [], depth = 0, quote = false;
-    while (iter.curr(1) && (quote || !iter.curr(1).isSymbol('}')) && iter.next()) {
+    while (iter.curr(1) && (quote || depth || !iter.curr(1).isSymbol('}')) && iter.next()) {
         let curr = iter.curr();
         if (curr.status) quote = curr.status === 'open';
         else if (!quote) {

@@ -1747,7 +1747,7 @@ test('a texture bound with $name draws the doodle as stored, and other textures 
     let [pattern] = Object.values(patterns);
     // all the variables but the image, and $name is read there like anywhere else
     assert.equal(pattern.source.replace(/\s/g, ''),
-        'texture0{@grid:8;background:@p(red,blue);}texture1{:doodle{--speed:2;}@grid:2;--d:2;background:red;}fill:texture(texture0,uv*2);');
+        'texture0{@doodle(@grid:8;background:@p(red,blue);)}texture1{:doodle{--speed:2;}@grid:2;--d:2;background:red;}fill:texture(texture0,uv*2);');
     assert.deepEqual(warnings, []);
 });
 
@@ -1765,6 +1765,19 @@ test('a texture of only url() stays the file, without the variables', () => {
     let [pattern] = Object.values(patterns);
     assert.equal(pattern.source.replace(/\s/g, ''),
         'texture0{url(a.png)}texture1{url("c.png");}texture2{url(b.png)}fill:texture(texture0,uv*2)+texture(texture1,uv)+texture(texture2,uv);');
+    assert.deepEqual(warnings, []);
+});
+
+test('texture() reads $name as the doodle or file stored, and a @doodle(…) written there sees the variables', () => {
+    let { patterns, warnings } = compile(`
+        --plate: @doodle(@grid: 2; background: red;);
+        --photo: url(b.png);
+        --k: 2;
+        @content: @paint(fill: texture($plate, uv) + texture($photo, uv) + texture(@doodle(width: $k), uv););
+    `);
+    let [pattern] = Object.values(patterns);
+    assert.equal(pattern.source.replace(/\s/g, ''),
+        'fill:texture(@doodle(@grid:2;background:red;),uv)+texture(url(b.png),uv)+texture(@doodle(:doodle{--photo:url(b.png);--k:2;}width:2),uv);');
     assert.deepEqual(warnings, []);
 });
 
@@ -1823,7 +1836,7 @@ test('$name in a pattern body reads the cell variable, texture blocks included',
         `texture_0 {:doodle {--k: ${k};--n: 3;--ring-count: 2;} :doodle { width: ${k}; } } /* $nope is not read */ repeat(3 as j) { a: j; } fill: ${k} / 4, (3-1) / 4, 2 / 4;`));
     // a texture block whose whole body is $name draws the stored doodle
     let bound = compile('--t: @doodle(@grid: 2; background: red;); background: @pattern(texture_0 { $t } fill: texture(texture_0, uv))');
-    assert.equal(Object.values(bound.patterns)[0].source, 'texture_0 { @grid: 2; background: red; } fill: texture(texture_0, uv)');
+    assert.equal(Object.values(bound.patterns)[0].source, 'texture_0 { @doodle(@grid: 2; background: red;) } fill: texture(texture_0, uv)');
     for (let [code, name] of [['fill: $nope, 0, 0', 'nope'], ['fill: $ring-count', 'ring-count']]) {
         let missing = compile(`background: @pattern(${code})`);
         assert.deepEqual(Object.keys(missing.patterns), []);

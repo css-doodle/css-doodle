@@ -609,9 +609,11 @@ stored in `--name: @doodle(…)`, as `@doodle(…)` written in the block
 draws its own, and a body of only `url(file)` is that image file. The
 last block of a name wins.
 `texture(name, p)` samples it at `p` from 0 to 1 as a `vec4`, wrapping
-past the edges. The doodle may have a `@paint` of its own as a
-background, drawn once as a still image with 8 bits a channel: a field
-worked out once and read many times.
+past the edges. Such a body can stand in for the name, as in
+`texture(url(file), p)`, `texture($name, p)` or `texture(@doodle(…), p)`,
+and the same one written twice is one texture. The doodle may have a
+`@paint` of its own as a background, drawn once as a still image with 8
+bits a channel: a field worked out once and read many times.
 
 ```css
 @paint(
