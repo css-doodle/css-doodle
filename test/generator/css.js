@@ -1759,12 +1759,13 @@ test('a texture of only url() stays the file, without the variables', () => {
             texture0 { url(a.png) }
             texture1 { url("c.png"); }
             texture2 { $photo }
-            fill: texture(texture0, uv * $speed) + texture(texture1, uv) + texture(texture2, uv);
+            texture3 { $photo; }
+            fill: texture(texture0, uv * $speed) + texture(texture1, uv) + texture(texture2, uv) + texture(texture3, uv);
         );
     `);
     let [pattern] = Object.values(patterns);
     assert.equal(pattern.source.replace(/\s/g, ''),
-        'texture0{url(a.png)}texture1{url("c.png");}texture2{url(b.png)}fill:texture(texture0,uv*2)+texture(texture1,uv)+texture(texture2,uv);');
+        'texture0{url(a.png)}texture1{url("c.png");}texture2{url(b.png)}texture3{url(b.png);}fill:texture(texture0,uv*2)+texture(texture1,uv)+texture(texture2,uv)+texture(texture3,uv);');
     assert.deepEqual(warnings, []);
 });
 
