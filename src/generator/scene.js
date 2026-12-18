@@ -182,22 +182,17 @@ function checkAll(node, warn, unread, code, copy) {
                 if (after && i >= after && COMMANDS.has(r.name) && /\bplace\b/.test(textOf(r.value))) warn('misplaced place');
                 continue;
             }
-            let valid = NAME.test(r.name);
-            if (r.name == 'p') {
-                unread.add(r);
-                warn('read-only p');
-                continue;
-            }
-            if (valid && (reads(code, r.name) || /^match_\d+_$/.test(r.name))) continue;
-            unread.add(r);
-            if (!valid) warn(`invalid "${r.name}"`);
+            if (r.name == 'p') warn('read-only p');
+            else if (!NAME.test(r.name)) warn(`invalid "${r.name}"`);
+            else if (reads(code, r.name) || /^match_\d+_$/.test(r.name)) continue;
             else if (!used(code, r.name)) warn(`unused ${r.name}`);
+            unread.add(r);
         }
     }
     if (/^(polygon|lathe)$/.test(node.name) && !node.rings && (node.children.length || node.rows.some(r => /^(text|path)$/.test(r.name)))) {
-        let reads = n => n.rows.some(r => /(?<![a-zA-Z_])(n|N|nx|ny)(?!\w)/.test(textOf(r.value))) || n.children.some(reads);
+        let numbered = n => n.rows.some(r => /(?<![a-zA-Z_])(n|N|nx|ny)(?!\w)/.test(textOf(r.value))) || n.children.some(numbered);
         let [X, Y] = node.count || [1, 1], own = { rows: node.rows.filter(r => SHAPES.lathe.includes(r.name)), children: node.children };
-        let at = copy != null ? [copy] : node.copies ? [] : [...Array(reads(own) ? X * Y : 1).keys()];
+        let at = copy != null ? [copy] : node.copies ? [] : [...Array(numbered(own) ? X * Y : 1).keys()];
         if (at.length > 32) {
             warn('traced once');
             at = [0];
@@ -277,24 +272,25 @@ export default function drawScene(code, extra, report = () => {}) {
         let misplacedColor = text => !names.color && /\bcolor\b/.test(text) && warn('misplaced color');
 
         let out = '';
-        let lit = new Set(['light']), reads = code => code.match(/\w+/g)?.some(w => lit.has(w));
+        let lit = new Set(['light']), selfLit = code => code.match(/\w+/g)?.some(w => lit.has(w));
         let scoped = new Map();
         let scope = (node, p, again) => {
             let first = scoped.get(node), end = sites;
             if (!again) scoped.set(node, { p, sites: end });
             else if (first.p === p) return;
             else sites = first.sites;
+            names = { __proto__: names };
             for (let { name, value: text } of vars(node)) {
                 if (node !== root) misplacedColor(textOf(text));
                 let { type: t, code: c } = value(textOf(text), p), id = again && names['=' + c];
-                if (!c || id && names[name] === id) continue;
+                if (!c) continue;
                 if (!id) {
                     id = next();
                     types[id] = t;
-                    if (reads(c)) lit.add(id);
+                    if (selfLit(c)) lit.add(id);
                     out += `${t} ${id} = ${c};\n`;
                 }
-                names = { __proto__: names, [name]: id, ['=' + c]: id };
+                names[name] = names['=' + c] = id;
             }
             if (again) sites = end;
         };
@@ -319,6 +315,7 @@ export default function drawScene(code, extra, report = () => {}) {
             let [x, y, z, s] = b.map(v => float(+v.toFixed(6)));
             return `length(${q} - vec3(${x}, ${y}, ${z})) - ${s} - 1e-4`;
         };
+        let skippable = (b, mark = 0) => !fit && b.every(isFinite) && (dist || !DERIVATIVES.test(out.slice(mark)));
         let skip = (mark, g, near, bound, d) => (out = out.slice(0, mark) + `${T} ${g} = ${dist ? near : none};\nif (${dist ? g : near} < ${bound}) {\n${out.slice(mark)}${g} = ${d};\n}\n`, g);
         let each = (node, inner, q, r, cv, k, lane) => {
             let outer = names, outerKey = key, outerLanes = lanes, skipped = row(node, 'skip');
@@ -386,16 +383,15 @@ export default function drawScene(code, extra, report = () => {}) {
         function chain(node, mods, p) {
             if (!mods.length) return atom(node, p);
             let m = mods.at(-1), inner = mods.slice(0, -1);
-            let args = () => numbers(m.value, p);
             let q = next(), r, moved, kept = 0, twist;
             types[q] = 'vec3';
             if (m.name === 'move') {
-                let v = args(), o = xyz(v, 0);
+                let v = numbers(m.value, p), o = xyz(v, 0);
                 out += `vec3 ${q} = ${p} - ${vec3(v)};\n`;
                 moved = b => o.map((v, i) => b[i] + v).concat(b[3]);
                 kept = o.every(isFinite) && o.reduce((m, v, i) => v ? m & ~(1 << i) : m, 7);
             } else if (m.name === 'scale') {
-                let s = next(), w = next(), v = args(), k = xyz(v, 1), head = out + `vec3 ${s} = ${vec3(v, '1.0')};\n`, outer = endless;
+                let s = next(), w = next(), v = numbers(m.value, p), k = xyz(v, 1), head = out + `vec3 ${s} = ${vec3(v, '1.0')};\n`, outer = endless;
                 let f = glsl`min(abs(${s}.x), min(abs(${s}.y), abs(${s}.z)))`;
                 out = '';
                 endless = false;
@@ -411,7 +407,7 @@ export default function drawScene(code, extra, report = () => {}) {
             } else if (m.name === 'rotate') {
                 let axis = AXES.z, angle = '0.0', deg = 0;
                 for (let g of itemsOf(m.value)) {
-                    let named = g.find(t => t.isWord() && AXES[t.value]);
+                    let named = g.find(t => AXES[t.value]);
                     if (named) axis = AXES[named.value];
                     let v = numbers(g.filter(t => t !== named), p, true);
                     if (v.length === 3) axis = v.join(', ');
@@ -447,8 +443,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 let a = first(m.value, p, true);
                 if (fit) {
                     let k = next();
-                    r = next();
-                    declare(r);
+                    declare(r = next());
                     out += glsl`for (int ${k} = 0; ${k} < 16; ${k}++) {\nvec3 ${q} = ${p};\n${q}.xz = rotate(${p}.xz, float(${k}) * PI / 8.0);` + '\n';
                     let c = chain(node, inner, q);
                     out += join(r, c, '0.0') + '}\n';
@@ -529,9 +524,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 let axes = xyz(s, 0).map(v => v !== 0), j = 0;
                 endless ||= !held && axes.some(Boolean);
                 let one = !fit && axes.every((a, i) => !a || sym >> i & 1) && !new RegExp(`\\b${id}\\b`).test(out);
-                if (!fit && !one && ball.every(isFinite) && (dist || !DERIVATIVES.test(out))) {
-                    out = `if (${reach(q, ball)} >= ${below(r)}) continue;\n` + out;
-                }
+                if (!one && skippable(ball)) out = `if (${reach(q, ball)} >= ${below(r)}) continue;\n` + out;
                 let bits = axes.map(a => a ? `(${k} >> ${j++}) & 1` : '0');
                 out = head + glsl`
                     vec3 ${on} = step(1e-6, ${vec3(s)});
@@ -560,9 +553,7 @@ export default function drawScene(code, extra, report = () => {}) {
             let own = ball;
             ball = moved(ball);
             sym &= kept;
-            if (!fit && cap && own.every(isFinite) && !ball.every(isFinite) && (dist || !DERIVATIVES.test(out.slice(mark)))) {
-                r = skip(mark, next(), reach(q, own), cap, r);
-            }
+            if (cap && !ball.every(isFinite) && skippable(own, mark)) r = skip(mark, next(), reach(q, own), cap, r);
             return r;
         }
 
@@ -573,7 +564,7 @@ export default function drawScene(code, extra, report = () => {}) {
             let c = f.length && color(textOf(f), p);
             if (c && !dist) {
                 fill = next();
-                out += `vec3 ${fill} = ${c}${reads(c) ? (self = 1, '') : SHADE};\n`;
+                out += `vec3 ${fill} = ${c}${selfLit(c) ? (self = 1, '') : SHADE};\n`;
             }
             let k = g.length && first(g, p);
             if (k && !dist) out += `vec3 ${gloss = shiny = next()} = g_shine(${k});\n`;
@@ -585,22 +576,20 @@ export default function drawScene(code, extra, report = () => {}) {
         }
 
         function shape(node, p) {
-            let r = next();
+            let r = next(), name = node.name;
             ball = [0, 0, 0, Infinity];
-            if (GROUPS[node.name]) {
-                let k = first(row(node, 'smooth'), p), a, outerCut = cut, outerHeld = held, name = node.name, balls = [], all = isFinite(+k) && name != 'subtract' && 7;
+            if (GROUPS[name]) {
+                let k = first(row(node, 'smooth'), p), a, outerCut = cut, outerHeld = held, balls = [], all = isFinite(+k) && name != 'subtract' && 7;
                 cut ||= name === 'intersect';
                 loose ||= cut;
                 for (let child of node.children) {
                     held = outerHeld || cut || name === 'subtract' && !!a;
                     let bound = k !== '0.0' ? null : !a || name === 'intersect' ? cap : name === 'union' ? below(a) : `-${a}${W}`, mark = out.length;
                     let b = within(bound, () => generate(child, p, k));
-                    if (!fit && bound && (child.count || child.children.length > 1) && ball.every(isFinite) && (dist || !DERIVATIVES.test(out.slice(mark)))) {
-                        b = skip(mark, next(), reach(p, ball), bound, b);
-                    }
+                    if (bound && (child.count || child.children.length > 1) && skippable(ball, mark)) b = skip(mark, next(), reach(p, ball), bound, b);
                     all &= sym;
                     balls.push(ball);
-                    if (a) out += join(a, b, k, GROUPS[node.name]);
+                    if (a) out += join(a, b, k, GROUPS[name]);
                     a ??= b;
                 }
                 cut = outerCut;
@@ -610,35 +599,35 @@ export default function drawScene(code, extra, report = () => {}) {
                 sym = all;
                 return r;
             }
-            if (!SHAPES[node.name]) {
-                warn(`unknown ${node.name}`);
+            if (!SHAPES[name]) {
+                warn(`unknown ${name}`);
                 declare(r);
                 return r;
             }
             let k = first(row(node, 'round'), p);
-            let get = name => numbers(row(node, name), p), name = node.name;
+            let get = part => numbers(row(node, part), p);
             let rs = SHAPES[name].includes('r') ? get('r') : [], [r1, r2] = rs, d, h, a, b;
             if (name === 'sphere') {
                 d = glsl`length(${p}) - ${r1 ||= '0.3'}`;
-                ball = [0, 0, 0, +r1];
+                ball[3] = +r1;
             } else if (name === 'ellipsoid') {
                 d = `g_ellipsoid(${p}, ${vec3(rs, '0.3')})`;
-                ball = [0, 0, 0, Math.max(...xyz(rs, 0.3))];
+                ball[3] = Math.max(...xyz(rs, 0.3));
             } else if (name === 'box') {
                 a = get('size');
                 d = glsl`rect(${p}, ${vec3(a, '0.5')} - 2.0 * ${k}) - ${k}`;
-                ball = [0, 0, 0, Math.hypot(...xyz(a, 0.5)) / 2];
+                ball[3] = Math.hypot(...xyz(a, 0.5)) / 2;
             } else if (name === 'torus') {
                 d = glsl`length(vec2(length(${p}.xz) - ${r1 ||= '0.3'}, ${p}.y)) - ${r2 ||= '0.08'}`;
-                ball = [0, 0, 0, +r1 + +r2];
+                ball[3] = +r1 + +r2;
             } else if (name === 'cylinder') {
                 h = get('height')[0] || '0.5';
                 d = glsl`g_cylinder(${p}, ${r1 ||= '0.2'} - ${k}, ${h} * 0.5 - ${k}) - ${k}`;
-                ball = [0, 0, 0, Math.hypot(r1, h / 2)];
+                ball[3] = Math.hypot(r1, h / 2);
             } else if (name === 'cone') {
                 h = get('height')[0] || '0.4';
                 d = glsl`g_cone(${p}, ${h} * 0.5, ${r1 ||= '0.2'}, ${r2 ||= '0.0'})`;
-                ball = [0, 0, 0, Math.hypot(Math.max(r1, r2), h / 2)];
+                ball[3] = Math.hypot(Math.max(r1, r2), h / 2);
             } else if (name === 'capsule') {
                 [a, b] = [get('from'), get('to')];
                 r1 ||= '0.1';
@@ -749,7 +738,7 @@ export default function drawScene(code, extra, report = () => {}) {
         };
         lights = off(camera.light) ? [] : itemsOf(camera.light || []).map(g => {
             let [v, c] = paint(g);
-            return [v.length ? vec3(v.slice(0, 3)) : LIGHT, c || `vec3(${v[3] || '1.0'})`];
+            return [v.length ? vec3(v) : LIGHT, c || `vec3(${v[3] || '1.0'})`];
         });
         if (!camera.light) lights.push([LIGHT, glsl`vec3(1.0)`]);
         ambient = glsl`0.3 * (0.6 + 0.4 * n.y)`;
@@ -981,7 +970,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ` : ''}
     }
     `;
-    let box = fit.open ? 'false' : 'g_b';
+    let box = fit.open ? 'false' : 'g_b', spun = drags && !eye;
     let blocked = shadow ? ` * mix(1.0, g_shadow(g_h + n * g_e, g_l, ${fit.open ? 'g_lf' : '2.0 * g_s'}, g_e), g_sh)` : '';
     let fragment = glsl`
     precision highp int;
@@ -1021,7 +1010,7 @@ export default function drawScene(code, extra, report = () => {}) {
         mat3 g_v = mat3(g_x, g_y, g_z);
         float g_d = ${depth}, g_f = g_d > 0.0 ? 1.0 / g_d : 0.0;
         vec2 g_w = 0.5 * u_resolution.xy / g_m;
-        vec3 g_hi = ${drags && !eye ? 'g_rhi' : 'g_vhi'}, g_lo = ${drags && !eye ? 'g_rlo' : 'g_vlo'};
+        vec3 g_hi = ${spun ? 'g_rhi' : 'g_vhi'}, g_lo = ${spun ? 'g_rlo' : 'g_vlo'};
         vec2 g_n = (g_hi.xy - g_lo.xy) * 0.5 / g_w + g_hi.z * g_f;
         float g_k = max(1.0, max(g_n.x, g_n.y));
         bool g_b = g_n.x + g_n.y < 1e3;
@@ -1029,7 +1018,7 @@ export default function drawScene(code, extra, report = () => {}) {
         g_w *= g_k - g_hi.z * g_f;
         float g_z0 = g_d > 0.0 ? g_d * g_k : max(g_hi.z, 0.0) + g_k;
         vec3 g_o = vec3(clamp(vec2(0.0), g_hi.xy - g_w, g_lo.xy + g_w) + (g_d > 0.0 ? vec2(0.0) : g_q * g_k), g_z0);
-        ${drags && !eye ? glsl`
+        ${spun ? glsl`
             {
                 ${view(turn, tilt)}
                 g_o -= g_vc * mat3(g_x, g_y, g_z);
@@ -1093,7 +1082,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ${lights.length ? glsl`
             vec3 g_lit = vec3(0.0);
             ${shadow ? glsl`
-                float g_e = (g_d > 0.0 ? g_tn * g_f : g_k) / g_px, g_s = g_b ? length(${drags && !eye ? 'g_rhi - g_rlo' : 'g_hi - g_lo'}) : g_k, g_sh = ${shadow};
+                float g_e = (g_d > 0.0 ? g_tn * g_f : g_k) / g_px, g_s = g_b ? length(${spun ? 'g_rhi - g_rlo' : 'g_hi - g_lo'}) : g_k, g_sh = ${shadow};
             ` : ''}
             vec3 g_ld[] = vec3[](${lights.map(l => l[0])}), g_lc[] = vec3[](${lights.map(l => l[1])});
             for (int i = 0; i < ${lights.length}; i++) {
