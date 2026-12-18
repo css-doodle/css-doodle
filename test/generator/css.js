@@ -1751,6 +1751,23 @@ test('a texture bound with $name draws the doodle as stored, and other textures 
     assert.deepEqual(warnings, []);
 });
 
+test('a texture of only url() stays the file, without the variables', () => {
+    let { patterns, warnings } = compile(`
+        --speed: 2;
+        --photo: url(b.png);
+        @content: @pattern(
+            texture0 { url(a.png) }
+            texture1 { url("c.png"); }
+            texture2 { $photo }
+            fill: texture(texture0, uv * $speed) + texture(texture1, uv) + texture(texture2, uv);
+        );
+    `);
+    let [pattern] = Object.values(patterns);
+    assert.equal(pattern.source.replace(/\s/g, ''),
+        'texture0{url(a.png)}texture1{url("c.png");}texture2{url(b.png)}fill:texture(texture0,uv*2)+texture(texture1,uv)+texture(texture2,uv);');
+    assert.deepEqual(warnings, []);
+});
+
 test('an image variable no var() reads is left out of the sheet, so it is never drawn', () => {
     let all = css('--a: @doodle(background: red); --b: @scene(sphere {}); --c: @doodle(background: blue); ::after { background: var(--c); }');
     assert.doesNotMatch(all, /--[ab]:/);

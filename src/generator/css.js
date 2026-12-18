@@ -82,7 +82,7 @@ const UNIFORM_KEYS = {
 const RE_UNIT_HEAD = /^([a-z]+|%)/i;
 const RE_POWER_HEAD = /^\s*(\^|\*\*)/;
 const RE_PAINT_VAR = new RegExp(String.raw`//[^\n]*|/\*[\s\S]*?\*/|\$(${NAME_CHAR}+)`, 'g');
-const RE_TEXTURE_OPEN = new RegExp(String.raw`\btexture\w*\s*\{(?!\s*\$${NAME_CHAR}+\s*\})`, 'g');
+const RE_TEXTURE_OPEN = new RegExp(String.raw`\btexture\w*\s*\{(?!\s*(\$${NAME_CHAR}+|url\([^)]*\);?)\s*\})`, 'g');
 
 const compiledValues = new WeakMap();
 const compiledArguments = new WeakMap();
