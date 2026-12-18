@@ -606,7 +606,8 @@ was last. A `@paint` that reads it draws again as the pointer moves.
 the image's size. It sees the cell's custom properties, its own
 declarations winning, and a body of only `$name` draws the doodle
 stored in `--name: @doodle(…)`, as `@doodle(…)` written in the block
-draws its own. The last block of a name wins.
+draws its own, and a body of only `url(file)` is that image file. The
+last block of a name wins.
 `texture(name, p)` samples it at `p` from 0 to 1 as a `vec4`, wrapping
 past the edges. The doodle may have a `@paint` of its own as a
 background, drawn once as a still image with 8 bits a channel: a field

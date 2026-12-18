@@ -127,15 +127,17 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             let { name, value } = t;
             if (typeof value !== 'string') return t;
             let options = { width, height, instance: `${id.slice(2)}-${name}`, compiled };
-            let src = await doodleToImage(host, value, options);
+            let file = value.match(/^\s*url\((['"]?)(.*)\1\)[\s;]*$/)?.[2];
+            let src = file || await doodleToImage(host, value, options);
             if (!src) {
                 return { name, value: null };
             }
             let img = new Image();
+            if (file) img.crossOrigin = '';
             img.width = width * dpr;
             img.height = height * dpr;
             img.src = src;
-            return { name, value: await img.decode().then(() => img, () => null) };
+            return { name, value: await img.decode().then(() => img, () => (file && host.report([{ message: 'url failed' }]), null)) };
         }));
     };
     if (inside) {
