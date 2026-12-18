@@ -484,10 +484,18 @@ test('#id names a shape instead of drawing it, #id draws it with more rows', () 
     assert.doesNotMatch(scene('sphere#a { r: .1 }').body, /length\(p\)/);
 });
 
-test('named shapes nothing draws are still checked', () => {
+test('named shapes nothing draws are checked by name, and change nothing', () => {
     assert.deepEqual(scene('sphere#a { r: .1 } sphere#b { r: .2 } #a;').warnings, []);
     assert.deepEqual(scene('sphere#a { colr: red } sphere { r: .2 }').warnings, ['unused colr']);
     assert.doesNotMatch(scene('sphere#a { shine: 1; fill: red * light } sphere { r: .2 }').fragment, /g_shine|light = dot/);
+    // their values are read once they are drawn
+    assert.deepEqual(scene('sphere#a { r: nope } cube#b { size: .1 } sphere { r: .2 }').warnings, []);
+    assert.deepEqual(scene('sphere#a { r: nope } cube#b { size: .1 } #a; #b;').warnings, ['unknown nope', 'unknown cube']);
+    // and none moves a random() or a name of what is drawn
+    let drawn = 'eye: random() 1 3; k: .5; sky: vec3(random() * k); sphere { r: .3 }';
+    let kept = scene('sphere#a { w: random(); r: w } ' + drawn);
+    assert.equal(kept.fragment, scene(drawn).fragment);
+    assert.deepEqual(kept.seeded, scene(drawn).seeded);
 });
 
 test('perspective sets the camera distance, none makes it parallel', () => {

@@ -239,7 +239,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return `g_r[${index ? `${base} + ${index}` : base}]`;
     };
     let build = (dist, warn, fit, drop = fit) => {
-        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, cut, held, open, loose, ball, sym, spare, endless;
+        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, cut, held, open, loose, ball, sym, endless;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
@@ -333,7 +333,7 @@ export default function drawScene(code, extra, report = () => {}) {
             lanes = outerLanes;
         };
 
-        function generate(node, p, joint = '0.0') {
+        function generate(node, p, joint) {
             let commands = node => node.rows.filter(r => COMMANDS.has(r.name));
             let outer = names, inside = repeats(node) ? { __proto__: names, place: 'vec3(0.0)' } : names;
             if (!node.count) {
@@ -660,7 +660,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 } else {
                     let all = rings.flatMap(ring => [...ring, ring[0]]).map(([x = '0.0', y = '0.0']) => [x, y]), n = all.length;
                     let [q, e, s, w] = [next(), next(), next(), next()];
-                    let plain = all.flat().every(x => !isNaN(x)), traced = plain && !fit && !spare && (n >= 64 || row(node, 'text').length);
+                    let plain = all.flat().every(x => !isNaN(x)), traced = plain && !fit && (n >= 64 || row(node, 'text').length);
                     let [x0, y0, x1, y1] = bounds(all.flat()), mid = [(x1 + x0) / 2, (y1 + y0) / 2], half = [(x1 - x0) / 2, (y1 - y0) / 2];
                     out += `vec2 ${q} = ${lathe ? `vec2(length(${p}.xz), ${p}.y)` : `${p}.xy`};\n`;
                     let mark = out.length, depth = lathe ? '' : get('depth')[0] || '0.1', guarded = plain && dist && !fit && cap, z = glsl`abs(${p}.z) - ${depth} * 0.5`;
@@ -710,14 +710,6 @@ export default function drawScene(code, extra, report = () => {}) {
 
         let result = generate(root, 'p');
         if (dist) return { out, result, loose, open, ball };
-        let used = out, size = arrays.size, rows = table.length, shade = [self, shiny];
-        spare = true;
-        for (let def of tree.unused) generate(def, 'p');
-        out = used;
-        [self, shiny] = shade;
-        arrays = new Map([...arrays].slice(0, size));
-        table.length = rows;
-        spots = new Map([...spots].filter(([, base]) => base < rows));
         if (!self && !shiny) out = out.replaceAll(SHADE, '');
 
         let off = v => /^\s*none\s*$/.test(textOf(v || []));
