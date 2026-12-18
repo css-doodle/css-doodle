@@ -34,13 +34,13 @@ background: @p(#f00, #00f);
   included. A `random()` in a plain value is the browser's, so the
   seed can't reach it; `@r()` and `random()` in `$()` follow the seed.
 
-**Contents.** 1 [Tokens](#1-tokens) · 2 [Statements](#2-statements) ·
-3 [Selectors](#3-selectors) · 4 [Conditional blocks](#4-conditional-blocks) ·
-5 [Values](#5-values) · 6 [Functions](#6-functions) ·
-7 [Arguments](#7-arguments) · 8 [Expressions](#8-expressions) ·
-9 [Embedded languages](#9-embedded-languages) ·
-10 [Directive values](#10-directive-values) ·
-11 [Error recovery](#11-error-recovery)
+**Contents.** 1 [Tokens](#1-tokens) · 2 [Statements](#2-statements) · 3
+[Selectors](#3-selectors) · 4 [Conditional
+blocks](#4-conditional-blocks) · 5 [Values](#5-values) · 6
+[Functions](#6-functions) · 7 [Arguments](#7-arguments) · 8
+[Expressions](#8-expressions) · 9 [Embedded
+languages](#9-embedded-languages) · 10 [Directive
+values](#10-directive-values) · 11 [Error recovery](#11-error-recovery)
 
 **Notation.** `[ a ]` is optional, `{ a }` repeats zero or more times,
 `a | b` is a choice, `'x'` is literal text. *Top level* means outside
@@ -88,7 +88,8 @@ declaration = property { ',' property } ':' value [ ';' ]
 ```
 
 The property is everything before the first top-level `:`; the value
-runs to the next top-level `;`, `}` or `<` opening a tag. Several
+runs to the next top-level `;` or `<` opening a tag, or to the next `}`,
+which only a custom property may hold inside parentheses. Several
 properties take a part of the value each when it has as many
 comma-separated parts, and the whole value each otherwise, as separate
 declarations would: `--x, --y: 1, 2` is `--x: 1; --y: 2`. A property
@@ -148,9 +149,10 @@ written, except:
   a bare `inc(3)` calls it too, unless a built-in has the name, and
   chains as a built-in does (§8): `inc.abs(x)` is `inc(abs(x))`.
 - In the arguments of a `$name()` call, and in a default, a bare `p` is
-  the argument as `$p` is, unless a `:` follows it or a dash joins it
-  to a word, as in `var(--p)`: with `--seg(k): $(k * 10)px`,
-  `--row(k): $seg(k + 1)` makes `$row(3)` `40px`.
+  the argument as `$p` is, unless a `:` follows it, a number comes right
+  before it or a dash joins it to a word, as in `2p` or `var(--p)`: with
+  `--seg(k): $(k * 10)px`, `--row(k): $seg(k + 1)` makes `$row(3)`
+  `40px`.
 - An argument or default with a random or picking call (`@r`, `@p`,
   `@pn`, …) is worked out once, where the call is, in order, as is an
   `@n` of the caller: `$dot(@r(5))` gives one radius to each `$r`. A
@@ -172,10 +174,10 @@ CSS `@function` does: with `--double(x): { result: $(x * 2); }`,
 give a point: with `--at(a): $(cos(a)) $(sin(a))`,
 `points: @m(6, $at($(n * π / 3)))` is a hexagon.
 
-In `@paint` and `@scene` a call passes values instead: see
-[Paint](languages.md#3-paint). A call outside them, as in a custom
-property that a `@scene` reads, is pasted, so a parameter written bare
-there stays a name: write `$p` in a body called both ways.
+In `@paint` and `@scene`, and in a body kept in parentheses,
+`--w: ( … )`, a call passes values instead: see
+[Paint](languages.md#3-paint). Any other call is pasted, so a parameter
+written bare there stays a name: write `$p` in a body called both ways.
 
 ### At-statements
 
@@ -234,7 +236,7 @@ generated once, not per cell.
 ```
 
 ```
-conditional-block = '@' name { segment } '{' { statement } '}'
+conditional-block = '@' name { segment } '{' { nested-statement } '}'
 segment           = keyword | '(' arguments ')'
 keyword           = run of tokens without whitespace or parentheses
 ```
@@ -242,14 +244,15 @@ keyword           = run of tokens without whitespace or parentheses
 A block whose head starts with `@` is treated by its name:
 
 - **Cell selectors** apply to the cells they match: `@at(x, y)`,
-  `@nth(an+b)`, `@row(an+b)`, `@col(an+b)`, `@depth(an+b)`, `@even`,
-  `@odd`, `@random(ratio)`, `@match(expression)`, `@cell(…)`. A `not`
-  before the arguments inverts the test, `@cell not (x = y)`; selectors
-  written one after another all have to match, `@row(1) @col(2)`; a
-  pseudo right after applies to the cell, `@nth(1)::after`; and a comma
-  lists several, of which a cell takes the first that matches. `@odd`
-  and `@even` are a checkerboard: `@odd` matches where `x + y` is even,
-  unlike the `odd` of `@nth`, `@row` and `@col`.
+  `@nth(an+b)`, `@row(an+b)`, `@col(an+b)`, `@depth(an+b)` (or `@y`,
+  `@x`, `@z`), `@even`, `@odd`, `@random(ratio)`, `@match(expression)`,
+  `@cell(…)`. A `not` before the arguments inverts the test,
+  `@cell not (x = y)`; selectors written one after another all have to
+  match, `@row(1) @col(2)`; a pseudo right after applies to the cell,
+  `@nth(1)::after`; and a comma lists several, of which a cell takes the
+  first that matches. `@odd` and `@even` are a checkerboard: `@odd`
+  matches where `x + y` is even, unlike the `odd` of `@nth`, `@row` and
+  `@col`.
 - **CSS group rules**, `@media`, `@supports`, `@container`, `@layer`,
   `@scope`, `@starting-style`, `@document` and their vendor-prefixed
   forms, wrap their statements as in CSS.
@@ -266,8 +269,9 @@ group = { text | function-call }
 ```
 
 A value is a comma-separated list of groups of CSS text and function
-calls. Text is emitted as written, except that a `π` no digit touches
-becomes pi; `2π` stays, and only expressions (§8) multiply it.
+calls. Text is emitted as written, except that a `π` outside quotes
+becomes pi unless a letter or digit is glued before it or a digit after;
+`2π` stays, and only expressions (§8) multiply it.
 
 ## 6. Functions
 
@@ -278,8 +282,8 @@ width: $(@i * 10)px;
 ```
 
 ```
-function-call  = ( '@' | '$' ) ( name [ '(' arguments ')' ] | '(' arguments ')' )
-name           = name-start { name-character }
+function-call  = ( '@' | '$' ) ( fname [ '(' arguments ')' ] | '(' arguments ')' )
+fname          = name-start { name-character }
 name-start     = letter | digit | '_' | '%' | '-'
 name-character = letter | digit | '_' | '.' | '%' | '-'
 ```
@@ -317,8 +321,9 @@ argument, so `@p(a b, c)` has two.
   content passed as one unit; around part of it, it stays.
 - An argument starting with `--x`, `(--x)` or `"--x"` refers to that
   custom property.
-- An argument starting with `±` expands into two, `-x` and `x`: `±1`,
-  `±(a + 1)`, `±@r(10)`. Elsewhere `±` is text.
+- An argument starting with `±` expands into two, `-x` and `x`, each
+  running its own calls: `±1`, `±(a + 1)`, `±@r(10)`. Elsewhere `±` is
+  text.
 - In a pick (`@p`, `@P`, `@pn`, …), an argument ending in ` xN` stands
   for N copies: `@p(red x3, blue)` picks red three times in four.
 - Backticks read as double quotes, so a doodle fits in a double-quoted
@@ -349,8 +354,8 @@ commands. `@paint` and `@scene` use a GLSL-oriented one (§9.3).
 
 ```
 expression = operand { operator operand }
-operand    = [ '+' | '-' | '!' | 'not' ] ( number | name | call | '(' expression ')' )
-call       = name { '.' name } '(' [ expression { ',' expression } ] ')'
+operand    = { '+' | '-' | '!' | 'not' } ( number | name | call | '(' expression ')' )
+call       = name { '.' name } '(' [ expression { ( ',' | ':' ) expression } ] ')'
 name       = letter or '_', then letters, digits or '_'
 ```
 
@@ -388,7 +393,7 @@ name       = letter or '_', then letters, digits or '_'
   `2`. A name before `(` is a call, `x (2)` too. The power binds first,
   then the product, then a sign: `-2^2` is `-4`, `2x^2` is `2(x^2)`,
   `1/2π` is `1/(2π)`. A value keeps its own sign: with `--k: -2`,
-  `$k^2` is `4`.
+  `$($k^2)` is `4`.
 - **Dashed names.** `a-b` is one variable if the context defines it,
   else `a - b`; the longest defined name wins.
 - **Names** are looked up in the context, then among `π`, `random`,
@@ -417,38 +422,38 @@ name       = letter or '_', then letters, digits or '_'
   time, so the math around it is written out as CSS math:
   `$(@t / 10)deg` is `calc((var(--cssd-utime) / 10) * 1deg)`.
   Comparisons and logic become arithmetic through `sign()`; functions
-  CSS has keep their names, `atan(y, x)` becoming `atan2()` and
-  `floor`, `ceil` and `trunc` `round()`; `fract`, `clamp`, `mix`,
-  `step`, `smoothstep`, `radians`, `degrees` and `pick(k: …)` are
+  CSS has keep their names, `atan(y, x)` becoming `atan2()` and `floor`,
+  `ceil` and `trunc` `round()`; `fract`, `clamp`, `mix`, `step`,
+  `smoothstep`, `radians`, `degrees`, `match` and `pick(k: …)` are
   written out; shifts, bitwise operators and other functions read as
   `0`. A live value where a number is required is dropped: `@r(@t)` is
   `@r()`. A variable declared once on the cell, `:doodle` or
   `:container`, whose value is one live call (with no `var()` but
-  uniforms on `:doodle` and `:container`), is read in a cell's
-  property other than `content` as `var()`:
+  uniforms on `:doodle` and `:container`), is read in a cell's property
+  other than `content` as `var()`:
   `--a: $(@t / 1000); rotate: $(a * 2)rad` is
   `rotate: calc((var(--a) * 2) * 1rad)`.
 
 Each caller provides its own context:
 
-- **`$(…)`** sees the doodle's custom properties without `--`, the
-  `--name` declarations above it in an enclosing `@svg`, then the cell
-  variables below, and inside a `*count` copy or `@m`/`@M` its `n`,
-  `nx`, `ny` and `N`. Calls inside it run first. The result is rounded
-  to 12 significant digits, magnitudes below `1e-9` become `0`. A lone
-  name, `$w` or `$(w)`, evaluates arithmetic and passes anything else
-  through: with `--c: tomato`, `$c` is `tomato`. The value is read as
-  CSS, where a sign stuck to a number after a space starts the next
-  value: with `--p: 3 -2`, `$p` is the point `3 -2`, though `$(3 -2)`
-  is `1`. An angle passes through unless `sin`, `cos`, `tan` or
-  `degrees` take it.
+- **`$(…)`** sees the custom properties without `--` declared above it,
+  and those of `:doodle` and `:container` anywhere, the `--name`
+  declarations above it in an enclosing `@svg`, then the cell variables
+  below, and inside a `*count` copy or `@m`/`@M` its `n`, `nx`, `ny` and
+  `N`. Calls inside it run first. The result is rounded to 12
+  significant digits, magnitudes below `1e-9` become `0`. A lone name,
+  `$w` or `$(w)`, evaluates arithmetic and passes anything else through:
+  with `--c: tomato`, `$c` is `tomato`. The value is read as CSS, where
+  a sign stuck to a number after a space starts the next value: with
+  `--p: 3 -2`, `$p` is the point `3 -2`, though `$(3 -2)` is `1`. An
+  angle passes through unless `sin`, `cos`, `tan` or `degrees` take it.
 - **`Math` functions**, `@abs(…)` or `@sin(…)`, see what `$(…)` sees:
   with `--k: 3`, `@abs(k - 5)` is `2`.
-- **`@match`, `@cell` and `@random`** see the cell variables below and
-  the custom properties without `--`, a cell variable winning a shared
-  name; the `@match` function inside `@m` or `@M` also sees `n`, `nx`,
-  `ny` and `N`. `@random(ratio)` defaults to `.5`; below `1` it is a
-  per-cell probability, from `1` up a count of distinct cells.
+- **`@match`, `@cell` and `@random`** see the custom properties without
+  `--` and the cell variables below, a custom property winning a shared
+  name as in `$(…)`; the `@match` function inside `@m` or `@M` also sees
+  `n`, `nx`, `ny` and `N`. `@random(ratio)` defaults to `.5`; below `1`
+  it is a per-cell probability, from `1` up a count of distinct cells.
 - **`@up(…)`** reads its arguments one step out, in the `@m` around
   this one or the doodle around a nested `@doodle`:
   `@m3(@m2(@up.n))` is `1,1,2,2,3,3`.
@@ -516,17 +521,17 @@ svg-row         = attribute { ',' attribute } ':' ( value | svg-block ) [ ';' ]
                 | 'animate' attribute ':' value { ';' value } [ '/' timing ] [ ';' ]
                 | 'draw' ':' timing [ ';' ]
                 | 'stops' ':' stop { ',' stop } [ ';' ]
-timing          = duration { delay | repeat-count | easing | fill }
+timing          = { duration | delay | repeat-count | easing | fill | calc-mode }
 stop            = color [ number ]
 ```
 
-A block is an element and its rows are its attributes;
-`g circle` and `g > circle` both nest. Names are case-sensitive, as
-in SVG: `linearGradient`, not `lineargradient`. A bare name,
-`feMergeNode;`, is an empty element, except right after a row, where
-it is the next `;`-separated value: `values: 1; 2; 3`. Several names split a value
-at spaces or commas after its functions run: `x, y: 1 2`.
-`style { … }` is raw CSS.
+A block is an element and its rows are its attributes; `g circle` and
+`g > circle` both nest. Names are case-sensitive, as in SVG:
+`linearGradient`, not `lineargradient`. A bare name, `feMergeNode;`, is
+an empty element, except right after a row, where it is the next
+`;`-separated value: `values: 1; 2; 3`. Several names split a value at
+spaces or commas after its functions run: `x, y: 1 2`. `style { … }` is
+raw CSS.
 
 ### 9.2 Shapes
 
@@ -548,15 +553,15 @@ clip-path: @shape(
 ```
 
 ```
-shape-property = preset
+shape-property = preset | 'none'
 body           = { row | shape | match }
 row            = [ '-' ] name { ',' [ '-' ] name } ':' value [ ';' ]
 shape          = head [ '{' body '}' ] [ ';' ]
 head           = kind [ '#' id ] [ copies ] | kind copies '#' id | '#' id [ copies ]
                | group head
-kind           = group | shape-name [ arguments ] | '(' body ')'
+kind           = group | shape-name { value } | '(' body ')'
 group          = 'union' | 'subtract' | 'intersect' | 'exclude'
-copies         = '*' count [ 'x' count ]
+copies         = '*' integer [ 'x' integer ]
 ```
 
 `@shape`, `@plot`, `@tile` and `@svg-polygon` read this body as 2D
@@ -566,19 +571,24 @@ and `#id` alone draws it. The id goes right after the name, before or
 after a count; a space before `#` starts a new shape. A group name
 before a shape holds it, as `g circle` nests in `@svg`:
 `exclude circle*8 { … }` is `exclude { circle*8 { … } }`. A call pastes
-its function's body (§2), so a function used as one shape puts it in
-parentheses, `--cross(s): (circle { … } scale: $s)`: in braces its
-rows would apply to the enclosing shape. In `@scene` a body in
-parentheses takes a count and a block as a name does: given
-`--leg(r): (capsule { … r: $r })`, `$leg(.1)*4 { rotate: y n * 90 }`
-is `union*4 { capsule { … r: .1 } rotate: y n * 90 }`, and a variable
-holding such a body does the same, `$leg*4 { … }`. The parts of
+its function's body (§2), so a function used as one shape in a group
+puts it in parentheses, `--cross(s): (circle { … } scale: $s)`: in
+braces its rows would apply to the enclosing shape. At the top of a
+`@shape` body the parentheses are pasted as rows, and a bare name there
+is the preset when it comes first and is dropped otherwise. In `@shape`
+and `@scene` a body in parentheses takes a count and a block as a name
+does: given `--leg(r): (capsule { … r: $r })`,
+`$leg(.1)*4 { rotate: y n * 90 }` is `union*4 { capsule { … r: .1 }
+rotate: y n * 90 }`, and a custom property holding such a body does the
+same: with `--legs: (capsule { … })`, `$legs*4 { … }`. The parts of
 `move` and `scale` split at spaces or commas, and an operator keeps its
 operands: `move: k * .5 0` and `move: .5 -.25` have two parts each,
 `move: k (0) 0` three. Several names split the value the same way:
-`x, y: cos(t) sin(t)`. A `match` body holds rows only, each for a name
-set earlier in the same body, which keeps that value where the test
-fails. A quoted `text:` value keeps its commas, `;` and parentheses.
+`x, y: cos(t) sin(t)`. A `match` body holds rows and `match` blocks
+only, each row for a name set earlier in the same body, which keeps that
+value where the test fails; `move`, `rotate`, `scale`, `grow` and
+`twist` need none and do nothing there. A quoted `text:` value keeps its
+commas, `;` and parentheses.
 
 ### 9.3 Paint
 
@@ -591,15 +601,15 @@ fails. A quoted `text:` value keeps its commas, `;` and parentheses.
 ```
 
 ```
-paint-body    = { targets assign value ';' | match | repeat-block | texture-block }
+paint-body    = { targets assign value [ ';' ] | match | repeat-block | texture-block }
 targets       = target { ',' target }
 target        = name [ '.' swizzle ]
 assign        = [ '+' | '-' | '*' | '/' ] ':'
 texture-block = texture-name '{' doodle '}'
-repeat-block  = ( 'repeat' '(' integer [ 'as' name ] { ',' expression } ')'
-                | name '*' integer [ '-' integer ]
-                  { name '*' integer [ '-' integer ] } ) '{' repeat-body '}'
-repeat-body   = { targets assign value ';' | 'stop' ':' expression ';'
+repeat-block  = ( 'repeat' '(' count [ 'as' name ] { ',' expression } ')'
+                | name '*' count { name '*' count } ) '{' repeat-body '}'
+count         = ( integer | name ) [ '-' ( integer | name ) ]
+repeat-body   = { targets assign value [ ';' ] | 'stop' ':' expression [ ';' ]
                 | match | repeat-block }
 value         = css-color | expression { ',' expression }
 ```
@@ -608,32 +618,33 @@ value         = css-color | expression { ',' expression }
 `marks` and `place`, which draw each cell as a mark; only `size` and
 `place` are also values; `place` takes one point or two, and
 `place: a, next` joins the mark to the next cell's in the row. Any other
-name is a variable, declared and typed by its first assignment:
-numbers become floats, and a color is a `vec3`, or a `vec4` with
-alpha. Undeclared, invalid and `g_…` names are reported (§11).
-`v.xz: …` writes those channels of a vector. The
-cell variables, `pos` and `du` among them, are written in place, inside
-a block too: `pos.x: abs(pos.x)` mirrors the image, and
+name is a variable, declared and typed by its first assignment: numbers
+become floats, and a color is a `vec3`, or a `vec4` with alpha.
+Undeclared and invalid names, and `g_` with digits, are reported (§11).
+`v.xz: …` writes those channels of a vector. The cell variables, `pos`
+and `du` among them, are written in place, inside a block too:
+`pos.x: abs(pos.x)` mirrors the image, and
 `match(random() < .5) { du: -du; }` flips half the cells. A number one
 given a vector becomes a variable of the body instead: `dv: p - c`.
-A `place` only inside `repeat` is a variable too. Several targets split the
-value at commas: `a, b: 1, vec2(2, 3)`. An operator before the colon
-applies the value to the target: `a+: x` is `a: a + (x)`, and `-`,
-`*` and `/` work the same. `stop: test` ends the innermost
-`repeat` at its line once the test holds, inside a `match` block too.
+Without `marks`, a `place` only inside a loop is a variable too. Several
+targets split the value at commas: `a, b: 1, vec2(2, 3)`. An operator
+before the colon applies the value to the target: `a+: x` is
+`a: a + (x)`, and `-`, `*` and `/` work the same. `stop: test` ends the
+innermost loop at its line once the test holds, inside a `match` block
+too.
 
 **Expressions** use GLSL syntax. Operators bind as in the table of §8,
 `^` and `**` are power, and `%`, `a < b < c` and the logic words read
 the same. There are no units, `var()` or `?:`; `2px` is 2 times the
-variable `px`, and `45deg` 45 times `deg`. `deg` is π/180 and `turn`
-2π, unless a variable takes the name. Swizzles work on
-`vec2`, `vec3`, `vec4` and `mat2`. A color name or `#rgb` is a `vec3`, `#rgba` a `vec4`:
+variable `px`, and `45deg` 45 times `deg`. `deg` is π/180 and `turn` 2π,
+unless a variable takes the name. Swizzles work on `vec2`, `vec3` and
+`vec4`. A color name or `#rgb` is a `vec3`, `#rgba` a `vec4`:
 `mix(red, #00f, du + .5)`.
 
 A number directly followed by a name, a call or `(` multiplies (`2t`,
 `2sin(t)`, `2(t + 1)`). Other values side by side, `2 t`, `r -2` or
-`(a)(b)`, do not multiply and are reported. The power binds before the product
-and a sign, as in §8. Inside call parentheses a space separates
+`(a)(b)`, do not multiply and are reported. The power binds before the
+product and a sign, as in §8. Inside call parentheses a space separates
 arguments like a comma (`hsl(h .75 .65)`), except in `gradient()` stops.
 A name directly before `(` is a call; `k (0)` is two values.
 
@@ -655,7 +666,7 @@ and is reported.
 grid-value = { flag } grid { flag | modifier }
 grid       = number [ sep number [ sep number ] ]   columns, rows, depth
 sep        = 'x' | 'X' | ',' | '，'
-flag       = 'row' | 'col' | 'p3d' | 'noclip' | 'border' [ ':' color ]
+flag       = 'row' | 'col' | 'p3d' | 'noclip' | 'no-clip' | 'border' [ ':' color ]
 modifier   = '/' size [ '/' fill ]                  @size, then a fill
            | '+' value                              scale
            | '~' value                              translate
@@ -668,13 +679,15 @@ modifier   = '/' size [ '/' fill ]                  @size, then a fill
            | 'ß' value                              border
 ```
 
-The element's `grid` attribute reads the dimensions alone, and so do
-the `grid:` and `marks:` of a `@paint`, where a space also separates
-them and `marks: n` is one row. A modifier's value runs to the next modifier symbol,
-spaces included. Flags are whole words, case-insensitive, allowed
-anywhere; `border` is shorthand for `ß 1px solid`, and `border:red`
-sets the color. The dimensions are the first item that is not a flag,
-so a modifier written before them swallows them.
+The element's `grid` attribute reads the dimensions alone, and so do the
+`grid:` and `marks:` of a `@paint`, where a space also separates them
+and `marks: n` is one row. A modifier's value runs to the next modifier
+symbol, spaces included. Flags are whole words, case-insensitive,
+allowed anywhere; `border` is shorthand for `ß 1px solid`, and
+`border:red` sets the color. `*h` takes its value after a space,
+`*h 30`; `*h30` is a rotation. The dimensions are the first
+space-separated item that is not a flag, so `8, 4` reads but `8 x 4` is
+`8`, and a modifier written before them swallows them.
 
 ### @size
 
@@ -690,11 +703,12 @@ or height is `auto`. Paper presets are landscape by default.
 
 ### @gap, @place
 
-`@gap` takes one or two lengths, then optionally a rule drawn inside
-the gap, written like a border shorthand: a bare number gets `px` and
-a missing style is `solid`. A rule with no width fills its gap, and
-with no gap given the gap takes the rule's width. `@grid`'s `ß`
-completes a border the same way, and gives a lone color a `1px` width.
+`@gap` takes one or two lengths, each a number, `calc()` or `var()`,
+then optionally a rule drawn inside the gap, written like a border
+shorthand: a bare number gets `px` and a missing style is `solid`. A
+rule with no width fills its gap, and with no gap given the gap takes
+the rule's width. `@grid`'s `ß` completes a border the same way, and
+gives a lone color a `1px` width.
 
 `@place` reads `left`, `right`, `top` and `bottom` as `0%` or `100%`
 on their axis and `center` as `50%`; the remaining values fill x, then
@@ -706,15 +720,16 @@ nth point and hides the cells past its end.
 ### Others
 
 ```
-an-plus-b = [ number ] 'n' [ ( '+' | '-' ) number ] | number | 'even' | 'odd'
+an-plus-b = [ '+' | '-' ] term { ( '+' | '-' ) term } | 'even' | 'odd'
+term      = number | [ number [ '*' ] ] 'n'
 direction = [ 'auto' | 'reverse' ] [ expression [ 'deg' | 'rad' | 'grad' | 'turn' ] ]
 dimension = number [ unit ]
 ```
 
-`@nth`, `@row` and `@col` take one or more `an-plus-b` and match a cell
-that satisfies any. `direction` is used by `@shape`, gradients and
-`@arc`; its angle is an arithmetic expression, so `30 + 15` is `45`
-degrees.
+`@nth`, `@row`, `@col` and `@depth` take one or more `an-plus-b` and
+match a cell that satisfies any, `-n+3` the first three. `direction` is
+used by `@shape` and `@arc`; its angle is an arithmetic expression, so
+`30 + 15` is `45` degrees.
 
 ## 11. Error recovery
 
@@ -725,24 +740,22 @@ once per component.
 - **Parsing.** An unclosed `(` in a value runs to the next `}` or `<`.
   An unclosed argument list runs to the end of the source, keeping the
   arguments before the last top-level `,`; an unclosed raw body
-  (`@doodle`, `@paint`, `@scene`) runs there too, unreported.
-  `@keyframes` without a name produces nothing. A function that calls
-  itself, even through another, is reported and expands to nothing, and a braceless body
-  followed by a statement that reads its parameters warns
-  `missing {}`. A `$name()` with no `--name()` is reported and
-  emits as `$name`.
+  (`@doodle`, `@paint`, `@scene`) runs there too; each reports
+  `unclosed (`. `@keyframes` without a name produces nothing. A function
+  that calls itself, even through another, is reported and expands to
+  nothing, and a braceless body followed by a statement that reads its
+  parameters warns `missing {}`. A `$name()` with no `--name()` is
+  reported and emits as `$name`.
 - **Generating.** `@use` cycles skip the variable, and an undefined
-  `$name` skips its `@paint`. Unknown functions emit as
-  `@name`. Invalid cell selector modifiers match nothing. In `@svg`, a
-  bad `viewBox` count drops the attribute, inline `defs` with other than
-  one element becomes empty, a bad `draw:` drops the declaration, a
-  missing animation duration drops `dur`, and invalid timing words are
-  dropped.
-- **Drawing.** Invalid or over-limit `repeat` blocks are
-  skipped. Undeclared or reserved names are reported, and so are
-  statements without a colon, a `stop` outside a `repeat`, and what an
-  expression cannot place:
-  values side by side, `?:`, a trailing operator. An undeclared name
-  reads 0, in `@scene` too. `gradient()`, `shape()`, `stroke()` and GLSL
-  derivatives inside a `match` block or a `repeat` with stops are
-  reported.
+  `$name` skips its `@paint`. Unknown functions emit as `@name`. Invalid
+  cell selector modifiers match nothing. In `@svg`, a bad `viewBox`
+  count drops the attribute, an inline `defs` with other than one
+  element leaves its attribute empty, `draw:` on an element without an
+  outline is dropped, a missing animation duration drops `dur`, and
+  invalid timing words are dropped.
+- **Drawing.** Invalid or over-limit loops are skipped. Undeclared or
+  reserved names are reported, and so are statements without a colon, a
+  `stop` outside a loop, and what an expression cannot place: values
+  side by side, `?:`, a trailing operator. An undeclared name reads 0,
+  in `@scene` too. `gradient()`, `shape()`, `stroke()` and GLSL
+  derivatives inside a `match` block or a loop with stops are reported.
