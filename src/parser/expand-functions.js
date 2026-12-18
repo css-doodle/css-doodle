@@ -614,7 +614,7 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
         } else if (!paint && parens.at(-1) === ARGS) {
             if (call || quote || colon || inWord(tokens, first, end)) continue;
         } else if (!wrap) {
-            if (!paint || call || blocks.includes(true) || /\sas\s+$/.test(lead) || assigned) continue;
+            if (!paint || call || blocks.includes(true) || assigned) continue;
             if (!parens.length && /^[xyz]$/.test(name) && /^\s*-?(rotate|mirror)\s*:/.test(lead)) continue;
             wrap = one;
         }
