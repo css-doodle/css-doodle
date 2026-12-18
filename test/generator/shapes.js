@@ -461,8 +461,10 @@ test('round, frame and turn are worked out too, and an angle\'s own units are de
     assert.equal(shape('points: 4; rotate: 2 * 30deg'), shape('points: 4; rotate: 60'));
     assert.equal(shape('points: 4; rotate: 2 * .25turn'), shape('points: 4; rotate: 180'));
     assert.equal(shape('circle*3 { scale: .2; move: 0 .5; rotate: n * 30deg }'), shape('circle*3 { scale: .2; move: 0 .5; rotate: n * 30 }'));
-    // inside a call they are radians
+    // inside sin, cos and tan they are radians, inside other calls and a match block degrees
     assert.equal(shape('points: 4; rotate: 45 * sin(90deg)'), shape('points: 4; rotate: 45'));
+    assert.equal(shape('points: 4; rotate: min(.25turn, 180deg)'), shape('points: 4; rotate: 90'));
+    assert.equal(shape('points: 4; match { 1 > 0 { rotate: .25turn } }'), shape('points: 4; rotate: 90'));
 });
 
 test('a leading - negates each part of move and scale, and each contour of a list', () => {

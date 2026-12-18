@@ -198,7 +198,7 @@ function isUnary(prev) {
 }
 
 const ANGLES = { deg: String(Math.PI / 180), turn: String(2 * Math.PI), rad: '1' };
-const ANGLE_TAKERS = new Set(['sin', 'cos', 'tan', 'degrees']);
+export const ANGLE_TAKERS = new Set(['sin', 'cos', 'tan', 'degrees']);
 
 function pushValue(tokens, value, spaced) {
     const prev = tokens.at(-1);

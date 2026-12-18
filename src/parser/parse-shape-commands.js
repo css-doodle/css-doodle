@@ -1,6 +1,7 @@
 import { scan, iterator, textOf } from './tokenizer.js';
 import { parseBody, readValue, namesOf, rowsOf, readMatch, armsOf, armIndex } from './parse-body.js';
 import parseValueGroup from './parse-value-group.js';
+import { ANGLE_TAKERS } from '../core/calc.js';
 
 
 const GROUPS = ['union', 'subtract', 'intersect', 'exclude'];
@@ -54,7 +55,7 @@ function degrees(text) {
     let calls = [];
     return text.replace(/\w+\(?|[()]/g, m =>
         m == ')' ? (calls.pop(), m)
-        : m.endsWith('(') ? (calls.push(/[a-zA-Z_]/.test(m)), m)
+        : m.endsWith('(') ? (calls.push(ANGLE_TAKERS.has(m.slice(0, -1))), m)
         : calls.includes(true) ? m : m.replace(/(\d)(deg|turn)$/, (_, d, unit) => unit == 'deg' ? d : d + '*360'));
 }
 

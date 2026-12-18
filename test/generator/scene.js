@@ -112,9 +112,11 @@ test('angles are degrees, and turn converts', () => {
     assert.deepEqual(scene('box { rotate: 0 1 0, 30 }').warnings, []);
 });
 
-test('an angle\'s own deg and turn are degrees; inside a call they are radians, and a variable may be named turn', () => {
+test('an angle\'s own deg and turn are degrees; inside sin, cos and tan they are radians, and a variable may be named turn', () => {
     assert.match(scene('box { rotate: y (t * 30deg) }').body, /radians\(\(t \* 30\.0\)\)/);
     assert.match(scene('box { rotate: 45 * sin(t * 90deg) }').body, /sin\(\(t \* \(90\.0 \* \(PI \/ 180\.0\)\)\)\)/);
+    assert.match(scene('box { rotate: y min(.25turn, 180deg) }').body, /radians\(min\(\(\.25 \* 360\.0\), 180\.0\)\)/);
+    assert.match(scene('box { match { t > 1 { rotate: .25turn } } }').body, /\? \(\.25 \* 360\.0\) : 0\.0\)\)/);
     assert.match(scene('turn: 2; box { rotate: turn * 45 }').body, /radians\(\(g_\d+ \* 45\.0\)\)/);
 });
 
