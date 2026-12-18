@@ -606,6 +606,7 @@ class Rules {
                     return '';
                 }
                 let value = this.readVar(key, cell.uid);
+                if (Object.hasOwn(this.vars.host, key) && !Object.hasOwn(group, key) && !Object.hasOwn(this.vars.container, key) && /^[-+]?(\d*\.)?\d+(e[-+]?\d+)?$/i.test(value)) return `var(${key})` + rest;
                 let id = placeholderId(value);
                 if (id && this.doodles[id]) return `@doodle(${this.doodles[id].doodle})` + rest;
                 let bare = value, before = source.slice(0, at), after = rest + source.slice(at + m.length);
