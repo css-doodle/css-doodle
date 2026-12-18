@@ -22,14 +22,10 @@ import {
 } from '../lib/selector.js';
 
 
-function hasShorthandSize(value) {
-    let depth = 0;
-    for (let c of value) {
-        if (c === '(') depth++;
-        else if (c === ')') depth--;
-        else if (c === '/' && !depth) return true;
-    }
-    return false;
+function shorthandSize(layer) {
+    let [, after] = parseValueGroup(layer, { symbol: '/', noSpace: true });
+    let [a = '', b = ''] = parseValueGroup(after);
+    return /^(auto|[\d.]|(calc|min|max|clamp|var)\()/.test(b) ? `${a} ${b}` : a;
 }
 
 const NO_SPACE = { noSpace: true };
@@ -784,11 +780,12 @@ class Rules {
             rule += `--_cell-${prop}:${value};`;
         }
 
-        if (flags.bgImage && hasPlaceholder(value) && !this.bgSized.has(cell) && !hasShorthandSize(value)) {
-            let sizes = parseValueGroup(value, NO_SPACE)
-                .map(v => [...v.matchAll(RE_PLACEHOLDER)].some(([, id]) => !this.doodles[id]?.tile) ? 'cover' : 'auto')
-                .join(',');
-            rule += `background-size:${sizes};`;
+        if (flags.bgImage && hasPlaceholder(value) && !this.bgSized.has(cell)) {
+            let layers = parseValueGroup(value, NO_SPACE), sizes = layers.map(shorthandSize);
+            if (layers.some((v, i) => !sizes[i] && hasPlaceholder(v))) {
+                sizes = sizes.map((size, i) => size || ([...layers[i].matchAll(RE_PLACEHOLDER)].some(([, id]) => !this.doodles[id]?.tile) ? 'cover' : 'auto'));
+                rule += `background-size:${sizes.join(',')};`;
+            }
         }
 
         if (flags.at) {

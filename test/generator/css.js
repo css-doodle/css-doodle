@@ -1257,8 +1257,10 @@ test('composed image backgrounds default to cover after the shorthand', () => {
         // an explicit size wins, whether in the shorthand or declared before
         [`background: ${shader} center / 50% no-repeat;`, 'background:S center / 50% no-repeat;}'],
         [`background: ${shader}, url(a/b.png);`, 'background:S,url(a/b.png);background-size:cover,auto;'],
-        // a size anywhere in the shorthand means the author owns every layer's size
-        [`background: ${shader}, url(a/b.png) 0 0 / 20px 20px;`, 'background:S,url(a/b.png) 0 0 / 20px 20px;}'],
+        [`background: ${shader}, url(a/b.png) 0 0 / 20px 20px;`, 'background:S,url(a/b.png) 0 0 / 20px 20px;background-size:cover,20px 20px;'],
+        [`background: ${shader}, linear-gradient(red, red) 10px 10px / 30px no-repeat, #eee;`, 'background-size:cover,30px,auto;'],
+        [`background: url(a.png) center / calc(50% + 2px) auto, ${shader};`, 'background-size:calc(50% + 2px) auto,cover;'],
+        [`background: ${shader} 0 0 / 100% 100%, #eee;`, 'background:S 0 0 / 100% 100%,#eee;}'],
         [`background-size: 30%; background: ${shader};`, 'background-size:30%;\nbackground:S;}'],
         [`background: ${shader}; background-size: 30%;`, 'background:S;background-size:cover;\nbackground-size:30%;}'],
     ]) {
