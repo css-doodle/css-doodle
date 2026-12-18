@@ -539,7 +539,7 @@ was last. A `@paint` that reads it draws again as the pointer moves.
 
 **Functions.** GLSL, plus `pick(k: …)`, `gradient(t, stop, …)`,
 `random([p [, k]])`, `noise(p)`, `fbm(p)`, `voronoi(p)`, `hsl(h, s, l)`,
-`rotate(p, a)`, `angle(p)`, `circle(p, r)`, `polygon(p, r, n)`,
+`rotate(p, a)`, `angle(p)`, `uv(p)`, `circle(p, r)`, `polygon(p, r, n)`,
 `rect(p, size)`, `segment(p, a, b)`, `arc(p, r, a, b)`,
 `union(a, b [, k])`, `intersect(a, b [, k])`, `subtract(a, b [, k])`,
 `shape(d [, size])`, `stroke(d [, w])`, `escape([z,] c)` and
@@ -551,7 +551,8 @@ was last. A `@paint` that reads it draws again as the pointer moves.
   is the CSS color.
 - `rotate(p, a)` is the point `p` turned `a` radians counterclockwise, a
   point, not a matrix. `angle(p)` is the angle of `p` from the x axis,
-  from −π to π.
+  from −π to π. `uv(p)` is the point `p` in `uv` units, so `uv(pos)` is
+  `uv` and `texture(texture_0, uv(rotate(pos, a)))` turns the texture.
 - GLSL's `pow` is undefined for a negative base, so a whole number
   written as the exponent, after `^` or in `pow()`, keeps the sign as in
   `$()`, `(-2)^3` is −8, and any other power reads a base below 0 as 0:

@@ -276,6 +276,15 @@ test('px is one CSS pixel in pos units, read from u_px only when used', () => {
     assert.deepEqual(messages, []);
 });
 
+test('uv(p) is a pos point in uv units, so a texture can be read under it', () => {
+    let messages = [];
+    let s = draw('texture_0 { background: red; } fill: texture(texture_0, uv(pos + .1)); q: uv(x, y); fill: q, 0', extra, m => messages.push(m)).fragment;
+    assert.deepEqual(messages, []);
+    assert.match(s, /vec2 g_uv\(vec2 p\) \{\s*return p \* min\(u_resolution\.x, u_resolution\.y\) \/ u_resolution \+ 0\.5;/);
+    assert.match(s, /texture\(texture_0, g_uv\(\(pos \+ \.1\)\)\)[\s\S]*g_uv\(vec2\(x, y\)\)/);
+    assert.doesNotMatch(shader('fill: uv.x, 0, 0'), /g_uv/);
+});
+
 test('deg and turn are angles in radians, as in @scene, unless a variable of the name hides them', () => {
     let messages = [];
     let s = draw('q: rotate(pos, 45deg); fill: q.x, cos(.5turn), 0', extra, m => messages.push(m)).fragment;

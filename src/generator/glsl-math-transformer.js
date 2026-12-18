@@ -43,7 +43,7 @@ const POINT_CALLS = 'rand noise fbm voronoi escape dither segment arc length ang
 const CALL_TYPES = { __proto__: null };
 for (const [type, names] of Object.entries({
     float: `${POINT_CALLS} g_shape distance dot determinant g_stroke g_union g_intersect g_subtract`,
-    vec2: 'rotate',
+    vec2: 'rotate g_uv',
     vec3: 'hsl',
     vec4: 'texture',
     bool: 'any all',
@@ -54,9 +54,9 @@ for (const [type, names] of Object.entries({
 
 const SCALAR_ARGS = { __proto__: null, mix: '2', clamp: '12', min: '1', max: '1', mod: '1', step: '0', smoothstep: '01', refract: '2' };
 
-const POINTS = new Set(`${POINT_CALLS} rotate`.split(' '));
+const POINTS = new Set(`${POINT_CALLS} rotate g_uv`.split(' '));
 
-const CALLS = { __proto__: null, random: 'rand', rot: 'rotate', ramp: 'gradient', shape: 'g_shape', stroke: 'g_stroke', smin: 'g_union', union: 'g_union', intersect: 'g_intersect', subtract: 'g_subtract' };
+const CALLS = { __proto__: null, random: 'rand', rot: 'rotate', ramp: 'gradient', uv: 'g_uv', shape: 'g_shape', stroke: 'g_stroke', smin: 'g_union', union: 'g_union', intersect: 'g_intersect', subtract: 'g_subtract' };
 
 const RANK = 'bool int float mat2 mat3 mat4 bvec2 bvec3 bvec4 vec2 vec3 vec4'.split(' ');
 

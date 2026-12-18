@@ -99,6 +99,10 @@ const WORDS = [
         float w = min(fwidth(v), fwidth(fract(v + 0.5)));
         return clamp((v - a) / max(b - a, w + 1e-5), 0.0, 1.0);
     }`],
+    [/\bg_uv\(/, glsl`
+    vec2 g_uv(vec2 p) {
+        return p * min(u_resolution.x, u_resolution.y) / u_resolution + 0.5;
+    }`],
     [/\bg_stroke\(/, glsl`
     float g_stroke(float d, float w, float s) {
         float res = min(u_resolution.x, u_resolution.y);
