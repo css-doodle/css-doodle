@@ -1109,6 +1109,13 @@ test('a loop named as a parameter keeps its name in its head and body, where $na
         'd: 0; match { 1*2 { d: 1 } }; fill: d;');
 });
 
+test('a parameter or a local of the same name leaves the property in var(--name) alone', () => {
+    assert.equal(paintOf(`--f(x): { fill: var(--x), var(--ink-x), x - -x; }; @content: @pattern($f(2));`),
+        'fill: var(--x), var(--ink-x), 2 - -2;');
+    assert.equal(paintOf(`--f(): { x: 1; result: var(--x) + x; }; @content: @pattern(fill: $f(), 0, 0;);`),
+        'f_1_x: 1; f_1_result: var(--x) + f_1_x; fill: f_1_result, 0, 0;');
+});
+
 test('a value function gives several results to as many names', () => {
     let code = `--f(p, h): { c: p * 2; result: c, h + 1; }; @content: @pattern(col, dab: $f(uv.x, 1); fill: col * $f(.5, 2), dab, 0;);`;
     // one name, or a call inside a larger value, takes the first

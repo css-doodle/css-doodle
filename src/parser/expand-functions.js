@@ -445,6 +445,11 @@ function renameLocals(text, prefix) {
             continue;
         }
         if (quote || t.isSpace()) continue;
+        if (t.isSymbol('(') && tokens[i - 1]?.value === 'var') {
+            i = closing(tokens, i);
+            if (i < 0) break;
+            continue;
+        }
         depth += t.isSymbol('(') - t.isSymbol(')');
         if (!depth && t.isSymbol(';', '{', '}')) {
             if (t.isSymbol('{')) {
@@ -555,6 +560,11 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i], prev = tokens[i - 1];
         if (t.status) quote = t.status === 'open';
+        if (paint && prev?.value === 'var' && t.isSymbol('(')) {
+            i = closing(tokens, i);
+            if (i < 0) break;
+            continue;
+        }
         if (t.isSymbol('(') && (!paint || parens.length || body.slice(head, t.index).trim())) {
             let up = parens.at(-1), m = mathOpen(tokens, i, defs);
             parens.push(m === MATH || up === MATH ? MATH : m === PAINT || up === PAINT ? PAINT : m === ARGS || up === ARGS && prev?.value !== 'url' ? ARGS : PLAIN);
