@@ -435,17 +435,16 @@ function valueCall(name, def, args, defs, ctx, chain) {
 function renameLocals(text, prefix) {
     let tokens = tokensOf(text);
     let declared = new Set(), waiting = [], targets = new Set(), nested = new Set(), arms = [];
-    let out = '', from = 0, depth = 0, atStart = true, quote = false, prev = null, item = 0, count = 1, head = 0, list = -1, row = 0;
+    let out = '', from = 0, depth = 0, atStart = true, quote = false, item = 0, count = 1, head = 0, list = -1, row = 0;
     let named = t => t.isWord() && t.value[0] !== '.' || t.isSymbol('_');
     for (let i = 0; i < tokens.length; i++) {
-        let t = tokens[i], before = prev;
+        let t = tokens[i];
         if (t.status) {
             quote = t.status === 'open';
             atStart = false;
             continue;
         }
         if (quote || t.isSpace()) continue;
-        prev = t;
         depth += t.isSymbol('(') - t.isSymbol(')');
         if (!depth && t.isSymbol(';', '{', '}')) {
             if (t.isSymbol('{')) {
@@ -491,19 +490,16 @@ function renameLocals(text, prefix) {
             let local = dot < 0 ? whole : whole.slice(0, dot);
             let after = tokens[end + 1];
             let target = i < list && whole !== 'stop' && colonAt(tokens, list);
-            let loop = before?.isWord() && before.value === 'as';
             let call = after?.isSymbol('(') && adjacent(tokens[end], after);
             if (target) waiting.push(local);
             if (target && arms.length && !declared.has(local)) nested.add(local);
             if (target && whole === 'result') item = 1;
-            if (loop) declared.add(local);
-            if (!call && (target || loop || declared.has(local))) {
+            if (!call && (target || declared.has(local))) {
                 let copy = target && (dot > 0 || target !== ':') && !declared.has(local) ? `${prefix}_${local}: ${local}; ` : '';
                 out += text.slice(from, t.index);
                 out = out.slice(0, row) + copy + out.slice(row) + `${prefix}_${local}`;
                 from = t.index + local.length;
             }
-            prev = tokens[end];
             i = end;
         }
         atStart = false;
@@ -522,7 +518,9 @@ function loopNames(tokens, i) {
         depth += tokens[j].isSymbol('(') - tokens[j].isSymbol(')');
         if (!depth && tokens[j].isSymbol(';', '{', '}')) break;
     }
-    return tokens[j]?.isSymbol('{') ? loopHeads(tokens.slice(i, j)).map(([word]) => word) : [];
+    if (!tokens[j]?.isSymbol('{')) return [];
+    let head = tokens.slice(i, j), as = textOf(head).match(/\bas\s+(\w+)/);
+    return as ? [as[1]] : loopHeads(head).map(([word]) => word);
 }
 
 function inWord(tokens, i, end) {
@@ -553,7 +551,7 @@ function mathOpen(tokens, i, defs) {
 
 function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(body)) {
     let out = '', from = 0, quote = false;
-    let parens = math || math === ARGS ? [math] : [], blocks = [], head = 0;
+    let parens = math || math === ARGS ? [math] : [], blocks = [], head = 0, loops = paint && !parens.length ? loopNames(tokens, 0) : [];
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i], prev = tokens[i - 1];
         if (t.status) quote = t.status === 'open';
@@ -567,9 +565,11 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
             continue;
         }
         if (paint && !parens.length && (t.isSymbol(';', '{', '}') || t.isSymbol('(', ')'))) {
+            let lead = body.slice(head, t.index).trim();
             if (t.isSymbol('}', ')')) blocks.pop();
-            else if (t.isSymbol('{', '(')) blocks.push(RE_TEXTURE_HEAD.test(body.slice(head, t.index).trim()));
+            else if (t.isSymbol('{', '(')) blocks.push(RE_TEXTURE_HEAD.test(lead) || (lead === 'match' ? null : loops));
             head = tokenEnd(t);
+            loops = blocks.at(-1) === null ? [] : loopNames(tokens, i + 1);
             continue;
         }
         if (t.isWord() && t.value[0] === '#') {
@@ -586,6 +586,7 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
         let ahead = tokens[dollar ? i - 2 : i - 1], first = i;
         i = end;
         if (k < 0) continue;
+        if (paint && !dollar && [loops, ...blocks].flat().includes(params[k])) continue;
         let arg = args[k] || '';
         let start = dollar ? prev.index : t.index;
         let call = next?.isSymbol('(') && adjacent(last, next);

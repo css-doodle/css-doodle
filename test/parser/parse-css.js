@@ -1099,6 +1099,16 @@ test('a parameter named x, y or z keeps the axis word in rotate and mirror', () 
         'box { size: .5 30 .2 } rotate: x 10, y 30; mirror: x');
 });
 
+test('a loop named as a parameter keeps its name in its head and body, where $name still reads the argument', () => {
+    assert.equal(paintOf(`--f(k, n): { d: k; i*n k*3 { d: min(d, k * i + $k) } e: k }; @content: @pattern($f(9, 2); fill: d;);`),
+        'd: 9; i*2 k*3 { d: min(d, k * i + 9) } e: 9; fill: d;');
+    assert.equal(paintOf(`--f(k): { d: 0; repeat(3 as k) { d: d + k } }; @content: @pattern($f(9); fill: d;);`),
+        'd: 0; repeat(3 as k) { d: d + k }; fill: d;');
+    // the head of a match arm is a test, not a loop
+    assert.equal(paintOf(`--f(k): { d: 0; match { k*2 { d: 1 } } }; @content: @pattern($f(1); fill: d;);`),
+        'd: 0; match { 1*2 { d: 1 } }; fill: d;');
+});
+
 test('a value function gives several results to as many names', () => {
     let code = `--f(p, h): { c: p * 2; result: c, h + 1; }; @content: @pattern(col, dab: $f(uv.x, 1); fill: col * $f(.5, 2), dab, 0;);`;
     // one name, or a call inside a larger value, takes the first
