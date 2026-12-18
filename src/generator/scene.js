@@ -207,7 +207,7 @@ function checkAll(node, warn, unread, code, copy) {
 }
 
 export default function drawScene(code, extra, report = () => {}) {
-    let said = new Set(), warn = message => said.has(message) || (said.add(message), report(message));
+    let said = new Set(), warn = message => said.has(message) || (said.add(message), report(message)), live = [];
     let tree = readShapes(code, warn, { parens: true });
     let root = { name: 'union', rows: [], children: tree.children }, camera = {};
     for (let r of tree.rows) {
@@ -245,7 +245,7 @@ export default function drawScene(code, extra, report = () => {}) {
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
         let next = () => `g_${++counter}`;
         let compile = (value, p) => parse(value.replace(/\bcalc\(/g, '('), {
-            types, warn, unknown,
+            types, warn, unknown, vars: live,
             names: { __proto__: names, p },
             rand: () => {
                 let site = ++sites;
@@ -780,7 +780,7 @@ export default function drawScene(code, extra, report = () => {}) {
     vec3 sun = vec3(0.0, 1.0, 0.0);
     vec3 sky = vec3(0.0);
     vec3 color = vec3(0.0);
-    ${HELPERS}${words(emitted)}
+    ${live.length ? `uniform float u_var[${live.length}];` : ''}${HELPERS}${words(emitted)}
     ${SCENE_HELPERS}
     ${fields.size ? glsl`
         bool g_fine = false;
@@ -1103,5 +1103,5 @@ export default function drawScene(code, extra, report = () => {}) {
         FragColor = ${sky ? `vec4(${fin(`mix(sky, ${hit}, ${cover})`)}, 1.0)` : `vec4(${fin(hit)}, ${cover})`};
     }
   `;
-    return { vertex, fragment, probe, reaches, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
+    return { vertex, fragment, probe, reaches, vars: live, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
 }

@@ -10,6 +10,7 @@ import { cacheImage, isSafari } from '../lib/browser.js';
 import { clamp } from '../lib/math.js';
 import { NSXHtml } from '../lib/svg.js';
 import { doodleToImage, svgUrl } from './doodle-image.js';
+import { getVariable } from './computed-style.js';
 
 export const draw = {
     pattern: patternToImage,
@@ -120,7 +121,12 @@ async function patternToImage(host, pattern) {
 
 async function shaderToImage(host, { source: parsed, cell, id, arg, target, compiled, inside, generation }) {
     let fixed = arg && parseGrid(arg, Infinity);
-    let width = fixed?.x, height = fixed?.y, textures = [], filter = target.type === 'filter';
+    let width = fixed?.x, height = fixed?.y, textures = [], filter = target.type === 'filter', props;
+    const read = el => parsed.vars.map(name => {
+        let n = Number(getVariable(el, name));
+        if (isNaN(n)) host.report([{ message: `invalid ${name}` }]);
+        return n || 0;
+    });
     const loadTextures = () => {
         let dpr = devicePixelRatio;
         return Promise.all(parsed.textures.map(async t => {
@@ -156,7 +162,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         textures = await loadTextures();
         let drawing;
         try {
-            drawing = generateShaders({ ...parsed, textures, width, height }, compiled.seed);
+            drawing = generateShaders({ ...parsed, textures, width, height, live: () => props ||= read(host) }, compiled.seed);
             await drawing.ready;
             return await drawing.paint(width, height, textures, () => canvasUrl(drawing.canvas, { scale: 1 }));
         } catch (err) {
@@ -209,7 +215,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     };
 
     const tick = drawing => {
-        let present, live = drawing.animated || parsed.drag || drawing.mouse || filter;
+        let present, live = drawing.animated || parsed.drag || drawing.mouse || filter || parsed.vars?.length;
         if (filter) {
             let paper = element.getContext('2d');
             present = () => {
@@ -284,6 +290,9 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         if (drawing.mouse && !host.observers.has(id + '-mouse')) {
             follow();
         }
+        if (parsed.vars?.length && !host.observers.has(id + '-var')) {
+            listen();
+        }
         return painted;
     }
 
@@ -323,6 +332,16 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             queue();
         };
         for (let type of ['pointermove', 'pointerdown']) host.frame.addEventListener(type, point, { signal });
+    }
+
+    const listen = () => {
+        let key = () => host.className + parsed.vars.map(name => host.style.getPropertyValue(name)), last = key(), observer = new MutationObserver(() => {
+            if (last === (last = key())) return;
+            let next = read(element);
+            if (String(next) !== String(props)) props = next, queue();
+        });
+        observer.observe(host, { attributeFilter: ['style', 'class'] });
+        host.observers.set(id + '-var', observer);
     }
 
     const grab = () => {
@@ -375,7 +394,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             textures = result;
         }
         try {
-            let drawing = generateShaders({ ...parsed, textures, width, height, transfer: content || filter }, host.seed, () => {
+            let drawing = generateShaders({ ...parsed, textures, width, height, transfer: content || filter, live: () => props ||= read(element) }, host.seed, () => {
                 host.report([{ message: 'WebGL lost' }]);
             });
             await drawing.ready;

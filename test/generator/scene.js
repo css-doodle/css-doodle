@@ -23,6 +23,14 @@ function field(code) {
     return (x, y) => data[Math.floor((y0 + S - y) / S * 256) * 256 + Math.floor((x - x0) / S * 256)];
 }
 
+test('var(--name) reads a live uniform that every stage declares', () => {
+    let { vars, vertex, fragment, probe } = draw('sphere { r: var(--r); fill: vec3(var(--k), 0., 0.) }', extra);
+    assert.deepEqual(vars.toSorted(), ['--k', '--r']);
+    for (let code of [vertex, fragment, probe]) assert.match(code, /uniform float u_var\[2\];/);
+    assert.match(fragment, /u_var\[0\][^]*u_var\[1\]|u_var\[1\][^]*u_var\[0\]/);
+    assert.deepEqual(scene('sphere { r: var(--r) }').warnings, []);
+});
+
 test('a quoted ( or ) inside a body in parentheses does not end it', () => {
     let { body, warnings } = scene('(polygon { text: ")"; depth: .2 } move: .1 0 0) (sphere { r: .1 })');
     assert.deepEqual(warnings, ['missing points']);

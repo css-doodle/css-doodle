@@ -336,7 +336,7 @@ function vector(n, items) {
 }
 
 function expr(code, scope, ctx) {
-    return parse(code, { types: ctx.types, names: scope.ids, unknown: ctx.unknown, warn: ctx.warn, scales: ctx.scales, rand: () => `rand(vec2(g_i, ${scope.key || '0.0'}), ${float(++ctx.sites)})` });
+    return parse(code, { types: ctx.types, names: scope.ids, unknown: ctx.unknown, warn: ctx.warn, scales: ctx.scales, vars: ctx.vars, rand: () => `rand(vec2(g_i, ${scope.key || '0.0'}), ${float(++ctx.sites)})` });
 }
 
 function generateStatement(name, value, scope, ctx) {
@@ -545,7 +545,7 @@ function generateBody(tokens, scope, ctx, opts = {}) {
     return out;
 }
 
-function generateShader(grid, body, marks, textures) {
+function generateShader(grid, body, marks, textures, vars) {
     let usesTime = /(?<![\w.])t\b/.test(body);
     let usesPx = /(?<![\w.])px\b/.test(body);
     let usesMouse = /(?<![\w.])mouse\b/.test(body);
@@ -554,7 +554,7 @@ function generateShader(grid, body, marks, textures) {
     let head = glsl`
     precision highp int;
     const float PI = 3.1415926535897932;
-    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}
+    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform float u_var[${vars.length}];` : ''}
     `;
     let dims = `float X = ${float(grid.x)}, Y = ${float(grid.y)}, I = X * Y, g_res = min(u_resolution.x, u_resolution.y);`;
     let run = glsl`
@@ -694,7 +694,7 @@ export default function drawPattern(code, extra, warn = () => {}, filter) {
     let tokens = parsePattern(code);
     if (filter) tokens.unshift({ type: 'texture', name: 'source' });
     let ctx = {
-        extra, warn, id: 0, sites: 0, types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2' }, counts: new Map(), readonly: new Set(), declared: new Set(),
+        extra, warn, id: 0, sites: 0, vars: [], types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2' }, counts: new Map(), readonly: new Set(), declared: new Set(),
         unknown: colorReader(extra, name => warn(name == 'grid' ? 'use X,Y' : `${/^(fill|shape)$/.test(name) ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
     };
     let find = name => tokens.findLast(t => t.type === 'statement' && t.name === name);
@@ -729,5 +729,5 @@ export default function drawPattern(code, extra, warn = () => {}, filter) {
     let list = [...textures.values()];
     let size = parts.join('x');
     let dims = parseGrid(marks && /^\d+$/.test(size) ? size + 'x1' : size, Infinity);
-    return { ...generateShader(dims, body, ctx.marks, list), textures: list };
+    return { ...generateShader(dims, body, ctx.marks, list, ctx.vars), textures: list, vars: ctx.vars };
 }

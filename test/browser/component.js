@@ -672,6 +672,40 @@ describe('component', { concurrency: 4 }, () => {
         assertColor(image, 90, 30, '#000');
     }));
 
+    test('var() in a pattern reads the custom property of the element it draws on, and draws again without an update when the doodle style changes it', () => chrome.withPage(async page => {
+        let el = await mount(page, ':doodle { --k: 1 } @grid: 2x1 / 120px 60px; @nth(2) { --j: 1 } background: @pattern(fill: var(--k), var(--j), 0);');
+        let { image } = await shot(page, el);
+        assertColor(image, 30, 30, '#f00');
+        assertColor(image, 90, 30, '#ff0');
+        let updates = await el.evaluate(el => {
+            let count = 0;
+            el.addEventListener('update', () => count++);
+            el.style.setProperty('--k', '0');
+            return new Promise(resolve => setTimeout(() => resolve(count), 300));
+        });
+        ({ image } = await shot(page, el));
+        assertColor(image, 30, 30, '#000');
+        assertColor(image, 90, 30, '#0f0');
+        assert.equal(updates, 0);
+        assert.deepEqual(await el.evaluate(el => el.warnings), []);
+    }));
+
+    test('var() in a scene draws again when a class changes it', () => chrome.withPage(async page => {
+        await page.addStyleTag({ content: '.lit { --k: 1 }' });
+        let el = await mount(page, ':doodle { --k: 0 } @grid: 1 / 120px; @content: @scene(sphere { r: .5; fill: vec3(var(--k), 0., 0.) });');
+        let { image } = await shot(page, el);
+        assert.ok(colorAt(image, 60, 60)[0] < 10, 'black before');
+        await el.evaluate(el => el.classList.add('lit'));
+        ({ image } = await shot(page, el));
+        assert.ok(colorAt(image, 60, 60)[0] > 100, 'red after');
+    }));
+
+    test('var() holding something other than a number is reported', () => chrome.withPage(async page => {
+        let el = await mount(page, ':doodle { --c: red; --a: 30deg; --p: .5 .3 } @grid: 1 / 60px; background: @pattern(fill: var(--c), var(--a), var(--p));');
+        await shot(page, el);
+        assert.deepEqual(await el.evaluate(el => el.warnings), ['invalid --c', 'invalid --a', 'invalid --p']);
+    }));
+
     test('a pointer move just before an update does not bring the old pattern back', () => chrome.withPage(async page => {
         let el = await mount(page, '@grid: 1 / 60px; background: @pattern(fill: step(.5, mouse.x), 0, 0);');
         await shot(page, el);

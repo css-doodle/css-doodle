@@ -112,7 +112,7 @@ function lex(source) {
     return tokens;
 }
 
-export function compile(code, { types = { __proto__: null }, names, unknown, warn, rand, scales } = {}) {
+export function compile(code, { types = { __proto__: null }, names, unknown, warn, rand, scales, vars } = {}) {
     const source = hexColors(code);
     const tokens = lex(source);
 
@@ -158,7 +158,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         } else if (t.value === 'π') {
             n = { type: 'Var', val: 'PI' };
         } else if (t.isWord()) {
-            n = peek()?.value === '(' && !peek().spaced ? color(t) || call(t.value) : variable(t.value);
+            n = peek()?.value === '(' && !peek().spaced ? color(t) || live(t) || call(t.value) : variable(t.value);
         } else {
             report(`unexpected ${t.value}`);
             n = ZERO;
@@ -206,14 +206,28 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         return n;
     }
 
-    function color(t) {
-        if (!COLOR_CALL.test(t.value)) return null;
+    function close() {
         let end = pos, depth = 0;
         while (end < tokens.length && (tokens[end].value === '(' ? ++depth : tokens[end].value !== ')' || --depth)) end++;
+        return end;
+    }
+
+    function color(t) {
+        if (!COLOR_CALL.test(t.value)) return null;
+        const end = close();
         const v = end < tokens.length && unknown?.(source.slice(t.index, tokens[end].index + 1));
         if (!v) return null;
         pos = end + 1;
         return { type: 'Call', val: `vec${v.length}`, args: v.map(c => ({ type: 'Lit', val: String(c) })) };
+    }
+
+    function live(t) {
+        if (t.value !== 'var' || !vars) return null;
+        const end = close(), name = end < tokens.length && source.slice(tokens[pos].index + 1, tokens[end].index).trim();
+        if (!/^--[\w-]+$/.test(name)) return null;
+        pos = end + 1;
+        if (!vars.includes(name)) vars.push(name);
+        return { type: 'Var', val: `u_var[${vars.indexOf(name)}]` };
     }
 
     function call(name) {

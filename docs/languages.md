@@ -537,6 +537,14 @@ where it is: `length(pos - mouse)` is the distance to it.
 It is `0` until the pointer moves over the doodle, and stays where it
 was last. A `@paint` that reads it draws again as the pointer moves.
 
+`var(--name)` is the number in the custom property of that element,
+where `$name` writes the doodle's value in once. It is read again, and
+the image drawn again without generating the doodle, when `--name` is
+set in the doodle's `style` or its `class` changes:
+`el.style.setProperty('--blur', .3)`. A `--name` set at the top of the
+doodle is each cell's own and hides the element's, so give the default
+in `:doodle { --blur: 0 }`. `@scene` reads `var()` the same way.
+
 **Functions.** GLSL, plus `pick(k: …)`, `gradient(t, stop, …)`,
 `random([p [, k]])`, `noise(p)`, `fbm(p)`, `voronoi(p)`, `hsl(h, s, l)`,
 `rotate(p, a)`, `angle(p)`, `uv(p)`, `circle(p, r)`, `polygon(p, r, n)`,

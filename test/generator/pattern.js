@@ -439,6 +439,16 @@ test('unknown names are reported once each', () => {
     assert.deepEqual(messages, ['unknown u_mouse', 'unknown u_time', 'unknown gl_FragCoord']);
 });
 
+test('var(--name) reads a live uniform, one slot a name', () => {
+    let { fragment, vars } = draw('a: var(--k) + var( --j ) * var(--k); fill: a, 0, 0', extra);
+    assert.deepEqual(vars, ['--k', '--j']);
+    assert.match(fragment, /uniform float u_var\[2\];/);
+    assert.match(fragment, /\(u_var\[0\] \+ \(u_var\[1\] \* u_var\[0\]\)\)/);
+    assert.deepEqual(warnings('fill: var(--k), 0, 0'), []);
+    assert.deepEqual(draw('fill: red', extra).vars, []);
+    assert.doesNotMatch(shader('fill: red'), /u_var/);
+});
+
 test('a name nothing reads is reported, as in @scene', () => {
     let said = code => { let messages = []; draw(code, extra, m => messages.push(m)); return messages; };
     assert.deepEqual(said('fil: red'), ['unused fil']);
