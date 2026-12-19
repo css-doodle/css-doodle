@@ -24,6 +24,18 @@ const ARGS = {
 // driver chatter that WebGL logs as console warnings and errors
 const NOISE = /GL Driver Message|GPU stall|WebGL: too many errors|Automatic fallback to software WebGL/;
 
+function countPolls() {
+    let P = WebGL2RenderingContext.prototype;
+    window.polls = 0;
+    for (let name of ['getProgramParameter', 'getSyncParameter']) {
+        let get = P[name];
+        P[name] = function (...a) {
+            window.polls++;
+            return get.apply(this, a);
+        };
+    }
+}
+
 export async function launch() {
     let dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cssd-browser-'));
     let script = path.join(dir, 'css-doodle.js');
@@ -52,6 +64,7 @@ export async function launch() {
         // a page with the runtime loaded, or a bare one with `runtime: false`
         async page({ runtime = true, ...options } = {}) {
             let page = await browser.newPage({ viewport: { width: 400, height: 400 }, deviceScaleFactor: 1, ...options });
+            await page.addInitScript(countPolls);
             page.errors = [];
             page.on('pageerror', e => page.errors.push(e.message));
             page.on('console', m => {
@@ -111,13 +124,15 @@ export const frames = (page, n = 2) => page.evaluate(n => new Promise(resolve =>
 // screenshots until two in a row match: images and shader frames land
 // after the render event; `stable` is false if they never stopped changing
 export async function settle(page, target = page, { timeout = 10000, interval = 150 } = {}) {
+    const polls = () => page.evaluate(() => window.polls);
     await frames(page);
-    let last = await target.screenshot();
+    let last = await target.screenshot(), seen = await polls();
     for (let start = Date.now(); Date.now() - start < timeout;) {
         await page.waitForTimeout(interval);
-        let png = await target.screenshot();
-        if (png.equals(last)) return { png, stable: true };
+        let png = await target.screenshot(), now = await polls();
+        if (png.equals(last) && now === seen) return { png, stable: true };
         last = png;
+        seen = now;
     }
     return { png: last, stable: false };
 }

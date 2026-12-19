@@ -526,6 +526,7 @@ describe('component', { concurrency: 4 }, () => {
         test('update() starts @t over with the rest of the motion, while @T keeps the time of day', () => chrome.withPage(async page => {
             let el = await mount(page, timed);
             await page.waitForTimeout(600);
+            await frames(page, 1);
             let before = await clocks(el);
             assert.ok(before.every(t => t >= 500), `clocks at ${before} before update()`);
             await next(el, 'update');
@@ -565,6 +566,7 @@ describe('component', { concurrency: 4 }, () => {
                 return performance.now() - start;
             });
             await page.waitForTimeout(300);
+            await frames(page, 1);
             let times = await clocks(el);
             assert.ok(times.every(t => t > 5200 && t < 6000), `clocks at ${times}`);
             let spread = group => Math.max(...group) - Math.min(...group);
