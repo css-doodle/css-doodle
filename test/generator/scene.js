@@ -661,6 +661,13 @@ test('the model is measured in a pass of its own, one probe per pixel, and the v
     assert.doesNotMatch(fragment, /g_reach/);
 });
 
+test('a probe that walks placed copies reads a world box with no bounds', () => {
+    let { probe, fragment } = scene('sdf { d: length(p) - .2; place: 0 0, 1 0, 0 1 }');
+    assert.match(probe, /g_wlo - p/);
+    assert.match(probe, /const vec3 g_whi = vec3\(1e9\), g_wlo = -g_whi;/);
+    assert.match(fragment, /flat in vec3 g_whi, g_wlo;/);
+});
+
 test('the fit probes three distances, so a shape off the probe line keeps its full reach', () => {
     let { probe } = scene('sphere { r: .5; move: 3 0 0 }');
     assert.match(probe, /vec3 t = vec3\(100\.0, 400\.0, 2e3\), u;\s*for \(int i = 0; i < 3; i\+\+\) u\[i\] = t\[i\] \* \(t\[i\] - g_fit\(e \* t\[i\] \* 1\.0\) \/ 1\.0\);/);

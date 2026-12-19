@@ -855,6 +855,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return ${fit.result};
     }
     ${fit.loose ? glsl`
+        ${ranged ? 'const vec3 g_whi = vec3(1e9), g_wlo = -g_whi;' : ''}
         float g_dist(vec3 p) {
             ${walk.out}
             return ${walk.result};
