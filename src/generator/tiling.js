@@ -451,10 +451,11 @@ function tiles(make, box, screen, inside, count, grow, derived, half, dots) {
             let mid = (lo + hi) / 2;
             if (size(mid).length > count) lo = mid; else hi = mid;
         }
-        if (!size(hi).length) return Object.assign(size(lo).slice(0, count), { cut: true });
-        if (!dots) return size(hi);
-        let a = lo = hi, n = size(a).length;
-        for (let i = 0; i < 30 && size(hi).length >= n; ++i) hi *= 1.25;
+        let res = size(hi), n = res.length;
+        if (!n) return Object.assign(size(lo).slice(0, count), { cut: true });
+        if (!dots) return res;
+        let a = lo = hi;
+        for (let i = 0, got = n; i < 30 && got >= n; ++i) got = size(hi *= 1.25).length;
         for (let i = 0; i < 20; ++i) {
             let mid = (lo + hi) / 2;
             if (size(mid).length < n) hi = mid; else lo = mid;
