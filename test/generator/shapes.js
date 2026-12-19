@@ -195,6 +195,15 @@ test('round curves the corners of every polygon tile', () => {
     }
 });
 
+test('round curves every corner of a tile changed by op', () => {
+    for (let op of 'aestbdk') {
+        let pieces = generateShape('square', { min: 1, max: 65536 }, r => Object.assign(r, { tile: 'hex', seed: 2, scatter: 40, gap: '1', op, round: '.2' })).points.map(String);
+        let inner = pieces.filter(p => p !== 'polygon(0 0)' && !/[ (,](0|100)%/.test(p));
+        assert.ok(inner.length > 15, op);
+        for (let p of inner) assert.match(p, /^shape\((?:(?!line to [^,]+,line to).)*$/, op);
+    }
+});
+
 test('delaunay leaves no holes inside, even with random seeds', () => {
     for (let [max, seed] of [[150, 11], [500, 11], [50, 9]]) {
         let tris = generateShape('square', { min: 1, max: 65536 }, r => Object.assign(r, { tile: 'delaunay', seed, relax: '0', gap: '0', scatter: Math.ceil(max / 2 + Math.sqrt(max)), count: max })).points;

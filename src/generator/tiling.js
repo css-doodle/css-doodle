@@ -334,10 +334,10 @@ function derive(pieces, letter, angle) {
     });
     let emit = (ps, kind) => {
         let p = [];
-        for (let q of ps) {
-            if (typeof q[0] == 'number') p.push(q[0], q[1]);
-            else for (let r of q) p.push(r[0], r[1]);
+        for (let q of ps) for (let [x, y] of typeof q[0] == 'number' ? [q] : q) {
+            if (x !== p.at(-2) || y !== p.at(-1)) p.push(x, y);
         }
+        if (p[0] === p.at(-2) && p[1] === p.at(-1)) p.length -= 2;
         out.push([p, centre(p), kind]);
     };
     if (letter == 'd') rings.forEach(ring => ring && emit(ring.map(c => F[c / M | 0][1]), 1));
