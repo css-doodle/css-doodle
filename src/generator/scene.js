@@ -71,6 +71,22 @@ const SCENE_HELPERS = glsl`
         h = clamp(h, 0.0, 1.0);
         return length(pa - ba * h) - mix(r.x, r.y, h);
     }
+    vec2 g_slab(vec3 o, vec3 r, vec3 lo, vec3 hi) {
+        vec3 a = (lo - o) / (r + 1e-9), b = (hi - o) / (r + 1e-9);
+        vec3 p = min(a, b), q = max(a, b);
+        return vec2(max(max(p.x, p.y), p.z), min(min(q.x, q.y), q.z));
+    }
+`;
+
+const SLOPE = glsl`
+    vec3 g_slope(vec3 p, float h) {
+        vec3 g = vec3(0.0);
+        for (int k = 0; k < 4; k++) {
+            vec3 e = 2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0;
+            g += e * g_dist(p + e * h);
+        }
+        return g;
+    }
 `;
 
 const LIGHT = glsl`vec3(0.6, 0.8, 0.5)`, SHADE = ' * g_L';
@@ -860,16 +876,13 @@ export default function drawScene(code, extra, report = () => {}) {
             ${walk.out}
             return ${walk.result};
         }
+        ${SLOPE}
         float g_walk(vec3 e) {
             vec3 q = e * 50.0;
             for (int k = 0; k < 16; k++) {
                 float d = g_dist(q), h = max(1e-3 * abs(d), 1e-5);
                 if (abs(d) < 1e-4) return dot(q, e);
-                vec3 g = vec3(0.0);
-                for (int j = 0; j < 4; j++) {
-                    vec3 o = 2.0 * vec3(float(((j + 3) >> 1) & 1), float((j >> 1) & 1), float(j & 1)) - 1.0;
-                    g += o * g_dist(q + o * h);
-                }
+                vec3 g = g_slope(q, h);
                 q -= d * g * 4.0 * h / max(dot(g, g), 1e-12);
             }
             return -1e9;
@@ -977,6 +990,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ${bare.out}
         return ${bare.result};
     }
+    ${SLOPE}
     ${shadow ? shadows(wide ? glsl`(1.0 / max(tan(radians(${wide})), 1e-4))` : '10.0') : ''}
     vec3 g_L = vec3(1.0);${shiny ? glsl`
         vec3 g_hc[${Math.max(lights.length, 1)}];
@@ -1030,10 +1044,9 @@ export default function drawScene(code, extra, report = () => {}) {
         ` : ''}
         ray = g_r;
         ${sky ? 'sky = g_sky();' : ''}
-        vec3 g_a = (g_lo - 0.02 * g_k - g_o) / (g_r + 1e-9), g_c = (g_hi + 0.02 * g_k - g_o) / (g_r + 1e-9);
-        vec3 g_in = min(g_a, g_c), g_out = max(g_a, g_c);
-        float g_t = max(${box} ? max(max(g_in.x, g_in.y), g_in.z) : 0.0, 1e-3 * g_k);
-        float g_far = ${box} ? min(min(g_out.x, g_out.y), g_out.z) : g_z0 + 4.0 * g_k;
+        vec2 g_sl = g_slab(g_o, g_r, g_lo - 0.02 * g_k, g_hi + 0.02 * g_k);
+        float g_t = max(${box} ? g_sl.x : 0.0, 1e-3 * g_k);
+        float g_far = ${box} ? g_sl.y : g_z0 + 4.0 * g_k;
         if (g_t > g_far) {
             FragColor = ${miss};
             return;
@@ -1060,13 +1073,9 @@ export default function drawScene(code, extra, report = () => {}) {
             }
         `}
         vec3 g_h = g_ro + g_rd * g_tn;
-        vec3 n = vec3(0.0);
         float g_u = (g_d > 0.0 ? g_tn * g_f : g_k) / ${zoom};
         ${fields.size ? 'g_fine = true;' : ''}
-        for (int k = 0; k < 4; k++) {
-            vec3 e = 0.5773 * (2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0);
-            n += e * g_dist(g_h + e * 5e-4 * g_u);
-        }
+        vec3 n = 0.5773 * g_slope(g_h, 2.8865e-4 * g_u);
         ${fields.size ? 'g_fine = false;' : ''}
         if (g_near >= 0.1) g_near /= clamp(length(n) * 1500.0 / g_u, 1e-3, 1.0);
         n = normalize(n);
@@ -1084,11 +1093,8 @@ export default function drawScene(code, extra, report = () => {}) {
                 ${shadow && fit.open ? glsl`
                     float g_lf = 2.0 * g_s;
                     if (g_b) {
-                        vec3 g_lv = normalize(g_ld[i]) + 1e-9, g_hv = (g_h - g_vc) * g_v;
-                        vec3 g_la = (g_lo - 0.02 * g_k - g_hv) / g_lv, g_lb = (g_hi + 0.02 * g_k - g_hv) / g_lv;
-                        vec3 g_lin = min(g_la, g_lb), g_lout = max(g_la, g_lb);
-                        float g_lx = min(min(g_lout.x, g_lout.y), g_lout.z);
-                        if (max(max(g_lin.x, g_lin.y), g_lin.z) < g_lx) g_lf = max(g_lf, g_lx);
+                        vec2 g_ls = g_slab((g_h - g_vc) * g_v, normalize(g_ld[i]), g_lo - 0.02 * g_k, g_hi + 0.02 * g_k);
+                        if (g_ls.x < g_ls.y) g_lf = max(g_lf, g_ls.y);
                     }
                 ` : ''}
                 ${shiny ? glsl`

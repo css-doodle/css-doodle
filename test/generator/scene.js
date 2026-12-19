@@ -537,7 +537,7 @@ test('eye places the camera, which faces look instead of fitting the model', () 
     assert.deepEqual(warnings, []);
     assert.match(fragment, /vec3 g_ez = vec3\(1\.0, 2\.0, 3\.0\) - vec3\(0\.0, \.5, 0\.0\),/);
     assert.match(fragment, /g_o = vec3\(1\.0, 2\.0, 3\.0\) - g_vc \+ g_ev \* vec3\(/);
-    assert.match(fragment, /g_r = g_ev \* g_r;\s*ray = g_r;\s*vec3 g_a = /);
+    assert.match(fragment, /g_r = g_ev \* g_r;\s*ray = g_r;\s*vec2 g_sl = g_slab\(/);
     // as far from look as a fitted camera is from its model, so perspective is the lens
     assert.match(fragment, /g_z0 = length\(g_ez\);\s*g_k = g_d > 0\.0 \? g_z0 \* g_f : g_z0;/);
     // it faces the origin without look
@@ -586,7 +586,7 @@ test('shadow dims the light that shapes block, and where they crowd', () => {
     assert.doesNotMatch(scene('shadow: none; sphere').fragment, /g_shadow/);
     // over a plane the ray reaches at least out of the shapes' box, so a low sun's shadow is not cut short
     let plane = scene('shadow: 1; plane {} sphere { move: 0 1 0 }').fragment;
-    assert.match(plane, /if \(max\(max\(g_lin\.x, g_lin\.y\), g_lin\.z\) < g_lx\) g_lf = max\(g_lf, g_lx\);/);
+    assert.match(plane, /if \(g_ls\.x < g_ls\.y\) g_lf = max\(g_lf, g_ls\.y\);/);
     assert.match(plane, /g_shadow\(g_h \+ n \* g_e, g_l, g_lf, g_e\)/);
 });
 
