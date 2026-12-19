@@ -60,6 +60,12 @@ test('only a number or π touching a value starts a product; other values side b
     assert.deepEqual(report('sin (t)'), ['sin', 1]);
 });
 
+test('round() takes .5 up on every GPU, as $() and CSS do', () => {
+    assert.equal(transform('round(x)'), 'floor((x + .5))');
+    assert.equal(transform('round(uv * 4)'), 'floor(((uv * 4.0) + .5))');
+    assert.equal(transform('round(x) * 2', { types: { x: 'int' } }), '(floor((float(x) + .5)) * 2.0)');
+});
+
 test('** is power, right-associative, on floats and vectors', () => {
     // pow() is undefined below 0, where a base a hair under it lands, as 1 - y / Y can on the GPU
     assert.equal(transform('x ** y'), 'pow(max(x, 0.0), y)');
