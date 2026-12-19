@@ -83,12 +83,12 @@ test('noise and fbm stay in 0..1', async () => {
     `));
 });
 
-test('noise takes a 3D point, stays in 0..1 and changes along every axis', async () => {
+test('noise and fbm take a 3D point and stay in 0..1, and noise changes along every axis', async () => {
     assert.ok(await passes(`
         for (int i = 0; i < 16384; i++) {
             vec3 p = vec3(i % 32, i / 32 % 32, i / 1024) * 0.37 - 5.0;
-            float n = noise(p);
-            if (n < 0.0 || n > 1.0) return false;
+            float n = noise(p), f = fbm(p);
+            if (n < 0.0 || n > 1.0 || f < 0.0 || f > 1.0) return false;
         }
         for (int i = 0; i < 64; i++) {
             vec3 p = vec3(i % 4, i / 4 % 4, i / 16) + 0.3;

@@ -407,7 +407,7 @@ reads `var()` the same way.
 | `stroke(d [, w])`           | a line `w` wide along `d = 0` on the screen, one screen pixel by default |
 | `random([p [, k]])`         | 0 to 1, per cell and loop step at each place written, or for the point `p` and key `k` |
 | `noise(p)`                  | smooth gradient noise, 0 to 1, for a 2D or 3D point            |
-| `fbm(p)`                    | six octaves of 2D noise                                        |
+| `fbm(p)`                    | six octaves of noise, for a 2D or 3D point                     |
 | `voronoi(p)`                | the distance to the nearest of random points, one per unit square |
 | `escape([z,] c)`            | the smoothed escape time of `z² + c`, 0 to 1, and 0 where it never escapes: 96 steps, bailout radius 16 |
 | `dither(p)`                 | the 4×4 Bayer threshold at `p`, 0 to 15/16                     |

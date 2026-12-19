@@ -629,8 +629,10 @@ test('rand/noise/hsl built-ins are declared in the prelude', () => {
 test('fbm() and voronoi() built-ins are available', () => {
     let s = shader('grid:40; fill: fbm(x/8, y/8)');
     assert.ok(s.includes('float fbm(vec2 p)'));
+    assert.ok(s.includes('float fbm(vec3 p)'));
     assert.ok(s.includes('float voronoi(vec2 p)'));
     assert.ok(s.includes('fbm(vec2((x / 8.0), (y / 8.0)))'));
+    assert.deepEqual(warnings('fill: fbm(vec3(uv, t))'), []);
     assert.equal(condition('match(voronoi(x, y) > 0.3) { fill: red }'), 'if ((voronoi(vec2(x, y)) > 0.3)) {');
 });
 

@@ -214,6 +214,14 @@ export const HELPERS = glsl`
         }
         return s;
     }
+    float fbm(vec3 p) {
+        float s = 0.0, a = 0.5;
+        for (int o = 0; o < 6; o++) {
+            s += a * noise(p);
+            p = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64) * p * 2.03; a *= 0.5;
+        }
+        return s;
+    }
     float voronoi(vec2 p) {
         vec2 ip = floor(p) + u_seed.x * 71.0, fp = fract(p);
         float md = 8.0;
