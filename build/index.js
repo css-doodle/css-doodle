@@ -120,7 +120,7 @@ const { code } = await swc.minify(outputFiles[0].text, {
 const unrenamed = code.match(/g_(?!place\b|to\b)[a-zA-Z]\w+/);
 if (unrenamed) throw new Error(`unrenamed ${unrenamed[0]}`);
 
-const output = `/*! css-doodle v${packageInfo.version} MIT licensed */\n${code.replace(/\n/g, '\\n')}`;
+const output = `/*! css-doodle v${packageInfo.version} MPL-2.0 licensed */\n${code.replace(/\n/g, '\\n')}`;
 await fs.writeFile(outputFile, output, 'utf8');
 
 console.log(await esbuild.analyzeMetafile(metafile));

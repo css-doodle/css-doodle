@@ -8,7 +8,7 @@ and draw generative patterns, backgrounds, icons and decorations.
 
 <p>
   <a href="https://www.npmjs.com/package/css-doodle"><img alt="npm" src="https://img.shields.io/npm/v/css-doodle?color=72bbf9&label=npm"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/css-doodle/css-doodle?color=7657ff"></a>
+  <a href="LICENSE"><img alt="MPL-2.0 license" src="https://img.shields.io/github/license/css-doodle/css-doodle?color=7657ff"></a>
   <a href="https://opencollective.com/css-doodle"><img alt="Open Collective backers" src="https://img.shields.io/opencollective/backers/css-doodle?color=f2a6fa"></a>
 </p>
 
@@ -62,7 +62,9 @@ npm run build    # css-doodle.min.js
 
 ## Support
 
-css-doodle is free and MIT licensed. If it has been useful to you, consider
+css-doodle is free and [MPL-2.0](LICENSE) licensed (the license covers the
+library itself, not the artwork or output you create with it). Versions 0.75.0
+and earlier were released under MIT. If it has been useful to you, consider
 [backing it on Open Collective](https://opencollective.com/css-doodle). Thank you! 🙏
 
 <a href="https://opencollective.com/css-doodle#backers" target="_blank"><img src="https://opencollective.com/css-doodle/backers.svg?width=890"></a>
