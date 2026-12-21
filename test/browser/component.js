@@ -719,6 +719,20 @@ describe('component', { concurrency: 4 }, () => {
         assertColor(image, 30, 30, '#f00');
     }));
 
+    test('@tween(0) moves a var() through the values between in an animation, on the doodle or on each cell', () => chrome.withPage(async page => {
+        for (let code of [
+            ':doodle { --k: @tween(0); animation: a 1s linear -.25s paused } @grid: 1 / 60px;',
+            '@grid: 1 / 60px; --k: @tween(0); animation: a 1s linear -.25s paused;',
+        ]) {
+            let el = await mount(page, code + ' @keyframes a { to { --k: 1 } } background: @pattern(fill: var(--k), 0, 0);');
+            let { image } = await shot(page, el);
+            assertColor(image, 30, 30, '#400000');
+            assert.deepEqual(await el.evaluate(el => el.warnings), []);
+        }
+        let el = await mount(page, ':doodle { --a: @tween(.5turn) } @grid: 1 / 60px;');
+        assert.equal(await el.evaluate(el => getComputedStyle(el).getPropertyValue('--a')), '180deg');
+    }));
+
     test('var() reads the style an update writes, the cells of a transition, and the pseudo-element it draws on', () => chrome.withPage(async page => {
         let el = await mount(page, ':doodle { --k: 0 } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);');
         await el.evaluate(el => el.update(':doodle { --k: 1 } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);'));

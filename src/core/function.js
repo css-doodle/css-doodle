@@ -517,6 +517,8 @@ Function.calc = () => (value, context) => tidyNumber(calc(value, context, 1));
 
 Function.var = () => (value = '') => `var(${value})`;
 
+Function.tween = () => value => value;
+
 Function.stripe = () => (...input) => {
     let colors = input.flat();
     let max = colors.length;

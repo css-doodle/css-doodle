@@ -28,6 +28,9 @@ function shorthandSize(layer) {
     return /^(auto|[\d.]|(calc|min|max|clamp|var)\()/.test(b) ? `${a} ${b}` : a;
 }
 
+const TWEEN = [['number', ''], ['angle', 'deg|grad|rad|turn'], ['time', 'm?s'], ['percentage', '%'], ['length', '[a-z]+']]
+    .map(([type, unit]) => [type, new RegExp(`^[-+]?\\d*\\.?\\d+(e[-+]?\\d+)?(${unit})$`, 'i')]);
+
 const NO_SPACE = { noSpace: true };
 const COMPOSABLE = new Set(['doodle', 'paint', 'pattern', 'scene']);
 const CELL = ['&'];
@@ -422,6 +425,7 @@ class Rules {
         this.root = { rules: new Map(), entries: new Map(), groups: new Map() };
         this.scope = this.root;
         this.rawRules = new Set();
+        this.tweens = new Set();
         this.fonts = new Set();
         this.props = {};
         this.keyframes = new Map();
@@ -702,6 +706,12 @@ class Rules {
         if (value === undefined) {
             value = startPaths(this.getComposedValue(token.value, cell, env, {}, selector, prop).value);
             if (token.value.hasFunc === false) info.value = value;
+        }
+        let [[tween] = []] = token.value;
+        if (tween?.name === '@tween' && token.value.length === 1 && token.value[0].length === 1 && !this.tweens.has(prop)) {
+            let type = TWEEN.find(([, unit]) => unit.test(value))?.[0] ?? (globalThis.CSS?.supports('color', value) && 'color');
+            if (!type) this.warn(`invalid ${prop}`, tween);
+            else this.tweens.add(prop), this.addRaw(`@property ${prop}{syntax:'<${type}>';inherits:true;initial-value:${value}}`);
         }
         this.composeVars(cell.uid, selector, prop, value);
         return /^--\d/.test(prop) || value === `var(${prop})` ? '' : `${prop}:${value};`;
