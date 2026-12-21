@@ -47,10 +47,14 @@ function nameEnd(tokens, i, dash) {
     return i;
 }
 
+function runEnd(tokens, i) {
+    while (tokens[i + 1] && adjacent(tokens[i], tokens[i + 1]) && (RE_NAME_TOKEN.test(tokens[i + 1].value) || tokens[i + 1].isSymbol('$', '@'))) i++;
+    return i;
+}
+
 function callEnd(tokens, i) {
-    let t;
-    while ((t = tokens[i + 1]) && adjacent(tokens[i], t) && (RE_NAME_TOKEN.test(t.value) || t.isSymbol('$', '@'))) i++;
-    return t?.isSymbol('(') && adjacent(tokens[i], t) ? i : -1;
+    i = runEnd(tokens, i);
+    return tokens[i + 1]?.isSymbol('(') && adjacent(tokens[i], tokens[i + 1]) ? i : -1;
 }
 
 function isBuiltin(name) {
@@ -58,11 +62,11 @@ function isBuiltin(name) {
 }
 
 function callAt(tokens, i, defs) {
-    let end = callEnd(tokens, i);
-    if (end < 0) return null;
+    let end = runEnd(tokens, i), tail = callEnd(tokens, i) < 0;
     let [, head, rest] = /^(.*?)(?:\.(?=[a-zA-Z_$@])(.*))?$/.exec(textOf(tokens.slice(i, end + 1)));
+    if (tail && !/^[@$]/.test(rest)) return null;
     let [, name, n] = defs[head] ? [, head] : /^(.*?)(\d*\.?\d+)?$/.exec(head);
-    return defs[name] ? { name, n, rest, end } : null;
+    return defs[name] ? { name, n, rest, end, tail } : null;
 }
 
 function dollarDot(source) {
@@ -138,7 +142,7 @@ export default function expandFunctions(source, ctx, chain = []) {
     if (!hasEntries(defs) && !(tokens.length && /@svg\(/i.test(text))) return source;
     let names = [];
     for (let name in defs) names.push(name);
-    CALLS.set(defs, new RegExp(`(${names.join('|')})[\\w.%$@-]*\\(`));
+    CALLS.set(defs, new RegExp(`(${names.join('|')})([\\w.%$@-]*\\(|\\.[@$])`));
     return expandCalls(text, defs, ctx, chain);
 }
 
@@ -239,18 +243,18 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         let name = textOf(tokens.slice(at, end + 1));
         if (bare && !defs[name]) name = textOf(tokens.slice(at, (end = nameEnd(tokens, at)) + 1));
         let builtin = t.isSymbol('@') || bare && isBuiltin(name);
-        let short = !t.isSymbol('@') && callAt(tokens, at, defs), n, rest;
-        if (short) ({ name, n, rest, end } = short);
+        let short = !t.isSymbol('@') && callAt(tokens, at, defs), n, rest, tail;
+        if (short) ({ name, n, rest, end, tail } = short);
         let def = !builtin && defs[name];
         let paren = tokens[end + 1];
-        if (!def || !paren?.isSymbol('(') || !adjacent(tokens[end], paren)) {
+        if (!def || !tail && (!paren?.isSymbol('(') || !adjacent(tokens[end], paren))) {
             i = end;
             continue;
         }
         let first = end + 2;
-        end = closing(tokens, end + 1);
+        if (!tail) end = closing(tokens, end + 1);
         if (end < 0) break;
-        let args = rest ? [rest.replace(/^\w/, '$$$&') + text.slice(paren.index, tokenEnd(tokens[end]))]
+        let args = tail ? [rest] : rest ? [rest.replace(/^\w/, '$$$&') + text.slice(paren.index, tokenEnd(tokens[end]))]
             : itemsOf(tokens.slice(first, end), true).map(item => item.length ? text.slice(item[0].index, tokenEnd(item.at(-1))).trim() : '');
         args = args.map(arg => arg && expandCalls(arg, defs, ctx, chain, paint ? EXPR : CSS, pending, inMath));
         if (n) args.unshift(n);

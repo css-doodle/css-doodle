@@ -818,6 +818,8 @@ test('a number after a user function name is its first argument, and a . compose
     // rightmost first, a link may have its number, and @ makes it a built-in
     same(`a: $g.m3(2) $m3.g(1) $g.g.g(1) $g.@r(5) $g.$m(4) $g.$(1 + 1);`,
         `a: $g($m(3, 2)) $m(3, $g(1)) $g($g($g(1))) $g(@r(5)) $g($m(4)) $g($(1 + 1));`);
+    // a built-in or variable link needs no parentheses, as after @f.
+    same(`a: $g.@i $g.$k @m2.$g.@n $(g.@i + 1);`, `a: $g(@i) $g($k) @m2.$g(@n) $(g(@i) + 1);`);
     // a bare parameter binds in them, and they work in @pattern
     same(`--row(k): $m3(k) $g.g(k); a: $row(7);`, `a: $m(3, 7) $g($g(7));`);
     same(`a: @pattern(o: $g.m3(uv.x););`, `a: @pattern(o: $g($m(3, uv.x)););`);
