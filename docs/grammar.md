@@ -109,8 +109,9 @@ param      = name [ '=' text ]
 body       = '{' text '}' | statement
 ```
 
-A top-level `--name(params):` defines a function and emits nothing. The
-body is the text in braces, else one statement. The name is letters,
+A `--name(params):` at the top level or in a block defines a function
+for the whole doodle and emits nothing. The body is the text in braces,
+else one statement. The name is letters,
 digits, `_`, and `-` between words, read whole. A definition inside
 `@svg()` is local to it.
 

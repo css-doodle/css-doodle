@@ -79,7 +79,7 @@ function dollarDot(source) {
     return chars.join('');
 }
 
-export default function expandFunctions(source, ctx, svg, chain = []) {
+export default function expandFunctions(source, ctx, chain = []) {
     if (source.includes('$.')) source = dollarDot(source);
     let defs = ctx.defs = Object.create(ctx.defs ?? null);
     let tokens = /\)\s*:/.test(source) ? tokensOf(source) : [];
@@ -87,8 +87,8 @@ export default function expandFunctions(source, ctx, svg, chain = []) {
     for (let i = 0, depth = 0; i < tokens.length; i++) {
         let t = tokens[i], prev = tokens[i - 1];
         if (t.status === 'open') i = quoteEnd(tokens, i);
-        else if (t.isSymbol('(') || !svg && t.isSymbol('{')) depth++;
-        else if (t.isSymbol(')') || !svg && t.isSymbol('}')) depth--;
+        else if (t.isSymbol('(')) depth++;
+        else if (t.isSymbol(')')) depth--;
         else if (!depth && t.isSymbol('-') && (!prev || prev.isSymbol(';', '{', '}'))) {
             let dash = tokens[i + 1], word = tokens[i + 2];
             if (!dash?.isSymbol('-') || !isNameStart(word) || !adjacent(t, dash) || !adjacent(dash, word)) {
@@ -191,7 +191,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 let svg = t.isSymbol('@') && /^svg$/i.test(tokens[i + 1].value);
                 if (svg || inner.includes('$')) {
                     flush(tokenEnd(tokens[open]));
-                    out += svg ? expandFunctions(inner, ctx, true, chain) : expandCalls(inner, defs, ctx, chain, BODY);
+                    out += svg ? expandFunctions(inner, ctx, chain) : expandCalls(inner, defs, ctx, chain, BODY);
                     ctx.defs = defs;
                     from = tokens[close].index;
                 }

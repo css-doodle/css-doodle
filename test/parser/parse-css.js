@@ -749,9 +749,11 @@ test('a user function calling itself warns and expands to nothing', () => {
     assert.deepEqual(ast(code), ast(`width: [];`));
 });
 
-test('only a top-level --name(params): { } is a user function definition', () => {
-    // inside a block it is still a declaration
-    assert.equal(ast(`@at(1, 1) { --f(x): red }`)[0].styles[0].property, '--f(x)');
+test('a --name(params): outside parentheses is a user function definition, seen by the whole doodle', () => {
+    // inside a block too, before and after it
+    assert.deepEqual(
+        ast(`@at(1, 1) { --f(x): $(x * 2); width: $f(3)px } height: $f(1)px;`),
+        ast(`@at(1, 1) { width: $((3) * 2)px } height: $((1) * 2)px;`));
     // a definition alone emits nothing
     assert.deepEqual(ast(`--f(x): { color: $x }`), []);
     // the space kept before `:` doesn't stop it
