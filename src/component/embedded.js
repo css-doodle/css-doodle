@@ -354,7 +354,9 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         };
         probe.style.cssText = `position:absolute;visibility:hidden;transition:1ms allow-discrete;transition-property:${parsed.vars}`;
         probe.ontransitionrun = wake;
-        host.observers.set(id + '-var', { disconnect: () => (probe.remove(), checks.delete(check)) });
+        let controller = new AbortController();
+        for (let type of ['animationstart', 'animationend', 'transitionstart', 'transitionend']) host.addEventListener(type, wake, { signal: controller.signal });
+        host.observers.set(id + '-var', { disconnect: () => (probe.remove(), checks.delete(check), controller.abort()) });
         host._styleReady.then(wake);
     }
 
