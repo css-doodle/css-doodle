@@ -39,6 +39,15 @@ const FLOAT = /(?<![\w.])(?:(?<=[(,=]\s*)-)?(?:(?:\d+\.\d*|\.\d+)(?:e[+-]?\d+)?|
 
 let batch = null;
 
+const checks = new Set();
+let checking = 0;
+
+function checkAll() {
+    checking = 0;
+    checks.forEach(check => check());
+    if (checks.size) checking = requestAnimationFrame(checkAll);
+}
+
 function share(list) {
     let texts = list.map(parsed => [parsed, [parsed.vertex || '', parsed.fragment, parsed.probe || ''].join('\0').replaceAll(HELPERS, '\x01')]);
     let groups = Map.groupBy(texts.filter(([, t]) => !/\b(rand|noise|fbm|voronoi)\(/.test(t)), ([, t]) => t.replace(FLOAT, '#'));
@@ -335,13 +344,19 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     }
 
     const listen = () => {
-        let key = () => host.className + parsed.vars.map(name => host.style.getPropertyValue(name)), last = key(), check = () => {
+        let probe = host.shadowRoot.appendChild(document.createElement('i')), still, check = () => {
             let next = read(element);
-            if (String(next) !== String(props)) props = next, queue();
-        }, observer = new MutationObserver(() => last === (last = key()) || check());
-        observer.observe(host, { attributeFilter: ['style', 'class'] });
-        host.observers.set(id + '-var', observer);
-        host._styleReady.then(check);
+            if (String(next) !== String(props)) props = next, still = 0, queue();
+            if (++still >= 3) checks.delete(check);
+        }, wake = () => {
+            still = 0;
+            checks.add(check);
+            checking ||= requestAnimationFrame(checkAll);
+        };
+        probe.style.cssText = `position:absolute;visibility:hidden;transition:1ms allow-discrete;transition-property:${parsed.vars}`;
+        probe.ontransitionrun = wake;
+        host.observers.set(id + '-var', { disconnect: () => (probe.remove(), checks.delete(check)) });
+        host._styleReady.then(wake);
     }
 
     const grab = () => {

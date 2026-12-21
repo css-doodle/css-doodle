@@ -702,6 +702,23 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(colorAt(image, 60, 60)[0] > 100, 'red after');
     }));
 
+    test('var() draws again when page CSS changes it: :doodle:hover, a class on an ancestor, an animation', () => chrome.withPage(async page => {
+        let el = await mount(page, ':doodle { --k: 0 } :doodle:hover { --k: 1 } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);');
+        await el.hover();
+        let { image } = await shot(page, el);
+        assertColor(image, 30, 30, '#f00');
+        await page.evaluate(() => document.body.append(Object.assign(document.createElement('div'), { className: 'wrap' })));
+        await page.addStyleTag({ content: '.lit css-doodle { --k: 1 }' });
+        el = await mount(page, ':doodle { --k: 0 } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);', { seed: 1 }, '.wrap');
+        await page.evaluate(() => document.querySelector('.wrap').classList.add('lit'));
+        ({ image } = await shot(page, el));
+        assertColor(image, 30, 30, '#f00');
+        el = await mount(page, `@property --k { syntax: '<number>'; inherits: true; initial-value: 0 } :doodle { animation: a .2s .5s forwards } @keyframes a { to { --k: 1 } } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);`);
+        await page.waitForTimeout(900);
+        ({ image } = await shot(page, el));
+        assertColor(image, 30, 30, '#f00');
+    }));
+
     test('var() reads the style an update writes, the cells of a transition, and the pseudo-element it draws on', () => chrome.withPage(async page => {
         let el = await mount(page, ':doodle { --k: 0 } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);');
         await el.evaluate(el => el.update(':doodle { --k: 1 } @grid: 1 / 60px; background: @pattern(fill: var(--k), 0, 0);'));

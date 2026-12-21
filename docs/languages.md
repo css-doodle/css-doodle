@@ -383,11 +383,13 @@ address every pixel. An animated `@paint` draws best in `@content`.
 that reads it draws again as the pointer moves.
 
 `var(--name)` is the number in the element's custom property, read
-again, and the image redrawn, when `--name` is set in the doodle's
-`style` or its `class` changes: `el.style.setProperty('--blur', .3)`.
-A `--name` set at the top of the doodle is each cell's own and hides
-the element's, so give the default in `:doodle { --blur: 0 }`. `@scene`
-reads `var()` the same way.
+again, and the image redrawn, whenever the doodle's `--name` changes:
+`el.style.setProperty('--blur', .3)`, a class, `:doodle:hover { --blur: 1 }`,
+a transition or an animation, which moves smoothly once `--name` is
+registered with `@property`. A `--name` set at the top of the doodle is
+each cell's own and hides the element's, so give the default in
+`:doodle { --blur: 0 }`; a cell's own rules, like `:hover`, don't redraw
+it. `@scene` reads `var()` the same way.
 
 **Functions.** GLSL, with `min` and `max` of any number of values, and:
 
