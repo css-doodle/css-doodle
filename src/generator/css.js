@@ -83,6 +83,18 @@ const RE_POWER_HEAD = /^\s*(\^|\*\*)/;
 const RE_PAINT_VAR = new RegExp(String.raw`/\*[\s\S]*?\*/|\$(${NAME_CHAR}+)`, 'g');
 const RE_TEXTURE_OPEN = new RegExp(String.raw`\btexture\w*\s*\{(?!\s*(\$${NAME_CHAR}+|url\([^)]*\));?\s*\})|\btexture\(\s*@doodle\(`, 'g');
 
+function opened(text) {
+    let depth = 0;
+    for (let c of text) if ((depth += '{('.includes(c) - '})'.includes(c)) < 0) return false;
+    return true;
+}
+
+function fixedAt(before, after) {
+    return /\b(grid|marks)\s*:[^;{}]*$|\brepeat\([^()]*$/.test(before)
+        || /\*([\w.]+-)?\s*$/.test(before) && /^[-\w.$*\s]*\{/.test(after)
+        || [...before.matchAll(RE_TEXTURE_OPEN)].some(t => opened(before.slice(t.index + t[0].length)));
+}
+
 const compiledValues = new WeakMap();
 const compiledArguments = new WeakMap();
 
@@ -605,11 +617,11 @@ class Rules {
                     missing ??= full;
                     return '';
                 }
-                let value = this.readVar(key, cell.uid);
-                if (Object.hasOwn(this.vars.host, key) && !Object.hasOwn(group, key) && !Object.hasOwn(this.vars.container, key) && /^[-+]?(\d*\.)?\d+(e[-+]?\d+)?$/i.test(value)) return `var(${key})` + rest;
+                let value = this.readVar(key, cell.uid), before = source.slice(0, at), after = rest + source.slice(at + m.length);
+                if (Object.hasOwn(this.vars.host, key) && !Object.hasOwn(group, key) && !Object.hasOwn(this.vars.container, key) && /^[-+]?(\d*\.)?\d+(e[-+]?\d+)?$/i.test(value) && !fixedAt(before, after)) return `var(${key})` + rest;
                 let id = placeholderId(value);
                 if (id && this.doodles[id]) return `@doodle(${this.doodles[id].doodle})` + rest;
-                let bare = value, before = source.slice(0, at), after = rest + source.slice(at + m.length);
+                let bare = value;
                 while (bare !== (bare = bare.replace(/\([^()]*\)/g, '')));
                 let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());
                 if (/[\d.]$/.test(before) && /^[\d.]/.test(value)

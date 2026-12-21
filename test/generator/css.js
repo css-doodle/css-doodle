@@ -568,6 +568,16 @@ test('a variable read in @paint or @scene math is one operand', () => {
     assert.equal(source('--k: (1, 2, 3); --h: (box{size:1}); background: @scene(sphere { $h; fill: vec3($k) * 2 });'), 'sphere { box{size:1}; fill: vec3(1,2,3) * 2 }');
 });
 
+test('a number declared on :doodle is read live in @paint and @scene math, and pasted in a count or a texture body', () => {
+    let source = code => Object.values(compile(':doodle { --n: 3 } background: ' + code).patterns)[0].source;
+    assert.equal(source('@paint(grid: $n x 2; fill: t*$n);'), 'grid: 3 x 2; fill: t*var(--n)');
+    assert.equal(source('@paint(marks: $n; repeat($n) { i*1-$n { place: $n * i } });'), 'marks: 3; repeat(3) { i*1-3 { place: var(--n) * i } }');
+    assert.equal(source('@scene(sphere*$n { r: $n });'), 'sphere*3 { r: var(--n) }');
+    assert.equal(source('@paint(j*$n-5 i*$n { fill: i*$n; });'), 'j*3-5 i*3 { fill: i*var(--n); }');
+    assert.equal(source('@paint(texture_0 { @grid: $n } fill: texture(@doodle(width: @r($n)px), uv * $n));'),
+        'texture_0 {:doodle {--n: 3;} @grid: 3 } fill: texture(@doodle(:doodle {--n: 3;}width: @r(3)px), uv * var(--n))');
+});
+
 test('a variable holding a body keeps its parentheses before a count or a block, as a call does', () => {
     let source = code => Object.values(compile(code).patterns)[0].source;
     assert.equal(source('--h: (box{size:1}); background: @scene($h { move: 1 0 0 } $h*2 { rotate: y 9n });'), '(box{size:1}) { move: 1 0 0 } (box{size:1})*2 { rotate: y 9n }');
