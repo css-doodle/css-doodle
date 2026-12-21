@@ -215,7 +215,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         if (host._generation !== generation || renders.has(id)) return;
     }
     if (!fixed) ({ width, height } = measure());
-    let turned = [0, 0, 1], pointer, queued, asked, redraw, scale = 1, soft = 1, quick, rest;
+    let turned = [0, 0, 1], pointer, queued, asked, redraw, scale = 1, soft = 1, quick, rest, pending;
     if (filter) element.onpaint = () => {
         if (!drawChildren(element)) return;
         if (!fixed) ({ width, height } = measure());
@@ -313,14 +313,13 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         queued = true;
         try {
             while (asked) {
-                await new Promise(requestAnimationFrame);
+                await Promise.all([new Promise(requestAnimationFrame), pending]);
                 if (host._generation !== generation) return;
                 asked = false;
                 scale = quick ? soft : 1;
-                let t = performance.now();
+                let t = performance.now(), s = scale;
                 redraw();
-                await renders.get(id).idle?.();
-                soft = clamp(Math.round(scale * Math.sqrt(30 / (performance.now() - t)) * 20) / 20, .2, 1);
+                pending = renders.get(id).idle?.()?.then(() => soft = clamp(Math.round(s * Math.sqrt(30 / (performance.now() - t)) * 20) / 20, .2, 1));
             }
         } finally {
             queued = false;
