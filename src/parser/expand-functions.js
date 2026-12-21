@@ -62,7 +62,7 @@ function isBuiltin(name) {
 }
 
 function callAt(tokens, i, defs) {
-    let end = runEnd(tokens, i), tail = callEnd(tokens, i) < 0;
+    let end = runEnd(tokens, i), tail = callEnd(tokens, end) < 0;
     let [, head, rest] = /^(.*?)(?:\.(?=[a-zA-Z_$@])(.*))?$/.exec(textOf(tokens.slice(i, end + 1)));
     if (tail && !/^[@$]/.test(rest)) return null;
     let [, name, n] = defs[head] ? [, head] : /^(.*?)(\d*\.?\d+)?$/.exec(head);
@@ -242,15 +242,14 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         end = nameEnd(tokens, at, true);
         let name = textOf(tokens.slice(at, end + 1));
         if (bare && !defs[name]) name = textOf(tokens.slice(at, (end = nameEnd(tokens, at)) + 1));
-        let builtin = t.isSymbol('@') || bare && isBuiltin(name);
-        let short = !t.isSymbol('@') && callAt(tokens, at, defs), n, rest, tail;
-        if (short) ({ name, n, rest, end, tail } = short);
-        let def = !builtin && defs[name];
-        let paren = tokens[end + 1];
-        if (!def || !tail && (!paren?.isSymbol('(') || !adjacent(tokens[end], paren))) {
+        let call = t.isSymbol('@') || bare && isBuiltin(name) ? null : callAt(tokens, at, defs);
+        if (!call) {
             i = end;
             continue;
         }
+        let { n, rest, tail } = call;
+        ({ name, end } = call);
+        let def = defs[name], paren = tokens[end + 1];
         let first = end + 2;
         if (!tail) end = closing(tokens, end + 1);
         if (end < 0) break;
