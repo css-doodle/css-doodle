@@ -413,19 +413,18 @@ export default function drawScene(code, extra, report = () => {}) {
                 if (!k.every(isFinite)) sym = 0;
                 return r;
             } else if (m.name === 'rotate') {
-                let axis = AXES.z, angle = '0.0', deg = 0;
+                let axis = AXES.z, turns = [];
                 for (let g of itemsOf(m.value)) {
                     let named = g.find(t => AXES[t.value]);
                     if (named) axis = AXES[named.value];
-                    let v = numbers(g.filter(t => t !== named), p, true);
-                    if (v.length === 3) axis = v.join(', ');
-                    else if (v.length === 4) [axis, angle, deg] = [v.slice(0, 3).join(', '), `radians(${v[3]})`, v[3]];
-                    else if (v.length === 1) angle = `radians(${deg = v[0]})`;
-                    else if (v.length) warn('invalid rotate');
+                    let v = numbers(g.filter(t => t !== named), p, true), n = v.length;
+                    if (n > 2) axis = v.slice(0, 3).join(', ');
+                    if (n === 1 || n === 4) turns.push([axis, v.at(-1)]);
+                    else if (n && n !== 3) warn('invalid rotate');
                 }
-                out += `vec3 ${q} = g_rotate(${p}, vec3(${axis}), ${angle});\n`;
-                moved = b => around(b, axis.split(',').map(Number));
-                kept = isFinite(+deg) && [1, 2, 4][Object.values(AXES).indexOf(axis)];
+                out += `vec3 ${q} = ${turns.reduceRight((q, [axis, a]) => `g_rotate(${q}, vec3(${axis}), radians(${a}))`, p)};\n`;
+                moved = b => turns.reduce((b, [axis]) => around(b, axis.split(',').map(Number)), b);
+                kept = turns.reduce((k, [axis, a]) => k & (isFinite(+a) && [1, 2, 4][Object.values(AXES).indexOf(axis)]), 7);
             } else if (m.name === 'mirror') {
                 let axes = [];
                 for (let t of m.value.filter(t => !t.isSpace() && !t.isSymbol(','))) {

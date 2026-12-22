@@ -101,7 +101,7 @@ as an image.
 |            | `@shape`                                                                 | `@scene`                                                                 |
 |------------|--------------------------------------------------------------------------|--------------------------------------------------------------------------|
 | Shapes     | the presets, `circle`, `square`, `star 6 .3`, `heart`, …; `shape` with `r`, `x`, `y`, `t` and `points`; `polygon { points }`; a body in parentheses | `sphere { r }`, `ellipsoid { r: x y z }`, `box { size }`, `cylinder { r; height }`, `cone { r: r1 r2; height }`, `torus { r: R r }`, `capsule { from; to; r }`, `polygon { points \| body; depth }`, `lathe { points \| body }`, `plane`, `sdf { d }`; a body in parentheses |
-| Steps      | `move: x y`, `rotate`, `scale: x [y]`, `mirror`, `grow`, `frame`         | the same in 3D, `rotate: [axis] angle`, and `repeat`, `place`, `twist`   |
+| Steps      | `move: x y`, `rotate`, `scale: x [y]`, `mirror`, `grow`, `frame`         | the same in 3D, `rotate: [axis] angle, …`, and `repeat`, `place`, `twist` |
 | Attributes | `round`, `smooth`, `fill-rule`, `unit`, `direction`, `seed`, `turn`      | `round` on `box`, `cylinder` and `polygon`, `smooth`, `fill`, `shine`    |
 | Groups     | `union`, `subtract`, `intersect`, `exclude`                              | `union`, `subtract`, `intersect`                                         |
 | Space      | the box is 2 across, `0 0` at its center                                 | the shorter side shows 1 unit around the origin                          |
@@ -114,9 +114,10 @@ reads are reported.
 `scale: .5; move: .5 0` halves the shape, then moves it a quarter of the
 box right. Other rows are attributes, the last one winning. `y` points
 up, and `rotate` turns counterclockwise in degrees, though a call such
-as `sin(90deg)` takes radians. `mirror: x y` keeps the shape and its
-copies with `x`, `y` or both negated as one shape. A `-` before a name negates its value, and only
-the angle of a `rotate`: `-move: .5 0`.
+as `sin(90deg)` takes radians. In `@scene`, `rotate: x 60, z 20` turns
+around `x`, then `z`. `mirror: x y` keeps the shape and its copies with
+`x`, `y` or both negated as one shape. A `-` before a name negates its
+value, and only the angle of a `rotate`: `-move: .5 0`.
 
 **Match blocks** set rows where a test holds, as in `@paint`:
 `sphere*6 { r: .1; match(n > 3) { r: .2 } }`. Elsewhere a row keeps the

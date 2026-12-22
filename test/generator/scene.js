@@ -129,7 +129,7 @@ test('angles are degrees, and turn converts', () => {
     assert.match(body, /rotate\(p\.xz, -radians\(30\.0\) \* p\.y\)/);
     assert.match(fragment, /g_x = g_rotate\(vec3\(1\.0, 0\.0, 0\.0\), vec3\(0\.0, 1\.0, 0\.0\), radians\(30\.0\)\)/);
     for (let bad of ['1 30', '1 0 0 1 30']) assert.deepEqual(scene(`box { rotate: ${bad} }`).warnings, ['invalid rotate'], bad);
-    assert.deepEqual(scene('box { rotate: 0 1 0, 30 }').warnings, []);
+    assert.match(scene('box { rotate: 0 1 0, 30 }').body, /= g_rotate\(p, vec3\(0\.0, 1\.0, 0\.0\), radians\(30\.0\)\);/);
 });
 
 test('an angle\'s own deg and turn are degrees; inside sin, cos and tan they are radians, and a variable may be named turn', () => {
@@ -138,6 +138,17 @@ test('an angle\'s own deg and turn are degrees; inside sin, cos and tan they are
     assert.match(scene('box { rotate: y min(.25turn, 180deg) }').body, /radians\(min\(\(\.25 \* 360\.0\), 180\.0\)\)/);
     assert.match(scene('box { match { t > 1 { rotate: .25turn } } }').body, /\? \(\.25 \* 360\.0\) : 0\.0\)\)/);
     assert.match(scene('turn: 2; box { rotate: turn * 45 }').body, /radians\(\(g_\d+ \* 45\.0\)\)/);
+});
+
+test('each angle of a rotate is a turn, in order, around the axis before it', () => {
+    let turns = code => scene(`sphere { r: .1 } union { sphere { r: .1; move: .3 .1 0 } box { size: .1; move: .3 .1 0 } ${code} }`);
+    let { dist, warnings } = turns('rotate: x 68, z -24');
+    assert.deepEqual(warnings, []);
+    assert.match(dist, /= g_rotate\(g_rotate\(p, vec3\(0\.0, 0\.0, 1\.0\), radians\(-24\.0\)\), vec3\(1\.0, 0\.0, 0\.0\), radians\(68\.0\)\);/);
+    assert.match(turns('-rotate: x 68, z 24').dist, /radians\(\(-1\.0 \* 24\.0\)\)\), [^;]*radians\(\(-1\.0 \* 68\.0\)\)\);/);
+    let ball = code => turns(code).dist.match(/length\(p - vec3\([^)]*\)\) - [\d.]+ - 1e-4/)[0];
+    assert.equal(ball('rotate: x 68, z -24'), ball('rotate: x 68; rotate: z -24'));
+    assert.notEqual(ball('rotate: x 68, z -24'), ball('rotate: z -24'));
 });
 
 test('commands apply top to bottom', () => {
@@ -326,6 +337,7 @@ test('repeat reads only its own cell when the shape is the same in each, mirrore
         ['sphere { r: .1; repeat: .5 0 .5 }', 1],
         ['sphere { r: .1; move: 0 .3 0; repeat: .5 0 .5 }', 1],
         ['cylinder { rotate: y 30; repeat: 0 .5 0 }', 1],
+        ['cylinder { rotate: y 30, y 20; repeat: 0 .5 0 }', 1],
         ['cone { repeat: .5 0 .5 }', 1],
         ['sphere { r: .1; repeat: (.4 + t) 0 0 }', 1],
         ['union { box { size: 1 .1 .1 } box { size: .1 1 .1 } fill: mix(red, white, random()); repeat: 1 1 1 }', 1],
@@ -336,6 +348,7 @@ test('repeat reads only its own cell when the shape is the same in each, mirrore
         ['sphere { r: .1; move: (t * .1) 0 0; repeat: 0 .5 0 }', 2],
         ['box { size: .2; rotate: y 30; repeat: .5 0 .5 }', 4],
         ['box { size: .2; rotate: y (p.y * 90); repeat: 0 .5 0 }', 2],
+        ['cylinder { rotate: x 20, y 30; repeat: 0 .5 0 }', 2],
         ['cone { repeat: 0 .5 0 }', 2],
         ['subtract { box { size: .4 } sphere { r: .1 + p.x * .1 } repeat: .5 0 0 }', 2],
         ['sphere { r: .1; move: 0 .3 0; repeat: 0 (.4 + t) 0 }', 2],
