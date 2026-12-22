@@ -266,7 +266,7 @@ function finishFunc(cur, name, end, isCalc, index, shaped, body) {
     if (isCalc) {
         let suffix = name.slice(1);
         func.name = suffix && hasArguments ? '$' + suffix : '@$';
-        if (suffix && !hasArguments) func.arguments.push(Node.argument([Node.text(suffix)]));
+        if (suffix && !hasArguments) func.arguments.push(Node.argument([Node.text(func.ref = suffix)]));
     } else {
         let [fname, extraArgs] = separateFuncName(name, body);
         func.name = fname;

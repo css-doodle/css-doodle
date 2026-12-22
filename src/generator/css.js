@@ -13,7 +13,7 @@ import gridStyleRules from './grid-style.js';
 import { cellId, isTreeGrid, cellVariables } from '../lib/cell.js';
 import { placeholder, hasPlaceholder, placeholderId, RE_PLACEHOLDER } from '../lib/placeholder.js';
 import { tidyNumber } from '../lib/math.js';
-import { isNil, getValue, removeQuotes, removeParens, hasEntries } from '../lib/type.js';
+import { isNil, getValue, removeQuotes, removeParens, dropParens, guardParens, hasEntries } from '../lib/type.js';
 import { join, removeEmptyValues } from '../lib/list.js';
 import { nextId } from '../lib/fn.js';
 import { startPath } from '../lib/svg.js';
@@ -84,23 +84,8 @@ const RE_POWER_HEAD = /^\s*(\^|\*\*)/;
 const RE_PAINT_VAR = new RegExp(String.raw`/\*[\s\S]*?\*/|\$(${NAME_CHAR}+)`, 'g');
 const RE_TEXTURE_OPEN = new RegExp(String.raw`\btexture\w*\s*\{(?!\s*(\$${NAME_CHAR}+|url\([^)]*\));?\s*\})|\btexture\(\s*@doodle\(`, 'g');
 
-function opened(text) {
-    let depth = 0;
-    for (let c of text) if ((depth += '{('.includes(c) - '})'.includes(c)) < 0) return false;
-    return true;
-}
-
-function dropParens(text) {
-    while (text !== (text = text.replace(/\([^()]*\)/g, '')));
-    return text;
-}
-
-function fixedAt(before, after) {
-    [before, after] = [before, after].map(text => text.replace(/\/\*[\s\S]*?\*\//g, ' '));
-    let head = dropParens(before).split(/[;{}]/).at(-1);
-    return /\b(grid|marks)\s*:[^;{}]*$|\brepeat\([^()]*$/.test(before)
-        || /^[\s(]*[^:<>=!(]*\*[^:<>=!(]*$/.test(head) && /^[-\w.$*\s)]*([;{}]|$)/.test(after)
-        || [...before.matchAll(RE_TEXTURE_OPEN)].some(t => opened(before.slice(t.index + t[0].length)));
+function bareText(text) {
+    return removeParens(String(text).trim()).replace(/;+$/, '');
 }
 
 const compiledValues = new WeakMap();
@@ -115,10 +100,10 @@ function compileValue(value) {
             compiled = () => constant;
         } else {
             compiled = frame => {
-                let output = '';
+                let output = '', live = '', named;
                 let extra = '', origin;
                 for (let i = 0; i < parts.length; i++) {
-                    let part = parts[i];
+                    let part = parts[i], text = value[i].ref && frame.env.rules.hasImage && frame.env.rules.liveText(value[i].ref, frame.cell.uid);
                     if (typeof part !== 'string') {
                         let evaluated = part(frame, EMPTY_EXTRA, false);
                         if (evaluated.extra) extra = evaluated.extra;
@@ -129,11 +114,14 @@ function compileValue(value) {
                         if (unit) {
                             part = withUnit(part, unit[0]) + next.slice(unit[0].length);
                             i++;
+                            text = '';
                         }
                     }
                     output += part;
+                    live += text || part;
+                    named ||= text;
                 }
-                return { value: output, extra, origin };
+                return { value: output, live: named && live, extra, origin };
             };
         }
         compiledValues.set(value, compiled);
@@ -408,6 +396,11 @@ function usesTile(nodes, read = false) {
     return false;
 }
 
+function usesImage(nodes) {
+    return nodes.some(({ type, name, arguments: args }) => type === 'func'
+        && (COMPOSABLE.has(name.slice(1)) || Func[name.slice(1)]?.shader || args.some(arg => usesImage(arg.values))));
+}
+
 function tileFirst(tokens) {
     let holds = (t, read) => t.type === 'rule' ? t.value.some(v => usesTile(v, read)) : !!t.styles?.some(s => holds(s, read));
     let g = tokens.findIndex(t => holds(t)), wait = tokens.filter((t, i) => i < g && holds(t, true));
@@ -456,6 +449,7 @@ class Rules {
         this.ruleOrder = [];
         this.hasPlace = false;
         this.hasTile = false;
+        this.hasImage = false;
         this.cells = [];
         this.bgSized = new Set();
         this.nextId = nextId(instance ? '-' + instance : '');
@@ -507,6 +501,13 @@ class Rules {
 
     scopedVars(uid) {
         return this.vars[uid] || this.vars.container;
+    }
+
+    liveText(name, uid) {
+        let group = this.scopedVars(uid), key = '--' + name;
+        if (group[key] !== undefined) return group[Symbol.for(key)];
+        let [, head, step] = /^(.+)(-(?:\d*\.)?\d+)$/.exec(name) || [], text = head && this.liveText(head, uid);
+        return text && `(${text}${step})`;
     }
 
     isRef(name, value) {
@@ -578,7 +579,7 @@ class Rules {
     readVar(name, uid, contextVariable, css) {
         let value = contextVariable?.[name] ?? this.groupVar(name, this.scopedVars(uid), css);
         if (value === undefined) return name;
-        return removeParens(String(value).trim()).replace(/;+$/, '');
+        return bareText(value);
     }
 
     composeComposable(fname, node, cell, env, selector, property) {
@@ -619,18 +620,10 @@ class Rules {
                     missing ??= full;
                     return '';
                 }
-                let value = this.readVar(key, cell.uid), before = source.slice(0, at), after = rest + source.slice(at + m.length);
-                if (!Object.hasOwn(group, key) && !Object.hasOwn(this.vars.container, key) && cssType(value) === 'number' && !fixedAt(before, after)) return `var(${key})` + rest;
+                let value = bareText(this.liveText(name, cell.uid) || this.readVar(key, cell.uid)), before = source.slice(0, at), after = rest + source.slice(at + m.length);
                 let id = placeholderId(value);
                 if (id && this.doodles[id]) return `@doodle(${this.doodles[id].doodle})` + rest;
-                let bare = dropParens(value);
-                let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());
-                if (/[\d.]$/.test(before) && /^[\d.]/.test(value)
-                    || math && (/[-+*/^<>=!&|]$/.test(before.trimEnd()) || /^\s*[-+*/^<>=!&|.]/.test(after))
-                    || /[;{}]/.test(bare) && /^\s*(\{|\*\s*[\d$])/.test(after)) {
-                    value = `(${value})`;
-                }
-                return value + rest;
+                return guardParens(value, before, after) + rest;
             });
             if (missing !== null) {
                 this.warn(`unknown $${missing}`, node);
@@ -678,19 +671,21 @@ class Rules {
     }
 
     getComposedValue(value, cell, env, context, selector, property) {
-        let extra, origin;
-        let group = [];
+        let extra, origin, named;
+        let group = [], live = [];
         let byRef = property !== undefined && !/^(content|@grid|@gap)$/.test(property) && !isSpecialSelector(selector);
         let frame = { cell, env, contextVariable: context || {}, selector, property, byRef };
         for (let v of value) {
             let composed = compileValue(v)(frame);
-            if (composed.value) group.push(composed.value);
+            if (composed.value) {
+                group.push(composed.value);
+                live.push(composed.live || composed.value);
+                named ||= composed.live;
+            }
             if (composed.extra) extra = composed.extra;
             if (composed.origin) origin = composed.origin;
         }
-        return {
-            extra, origin, group, value: group.join(',')
-        }
+        return { extra, origin, group, value: group.join(','), live: named && live.join(',') };
     }
 
     composeRule(token, cell, env, selector) {
@@ -714,9 +709,10 @@ class Rules {
     }
 
     composeVarRule(token, cell, env, selector, info) {
-        let prop = token.property, value = info.value;
+        let prop = token.property, value = info.value, live;
         if (value === undefined) {
-            value = startPaths(this.getComposedValue(token.value, cell, env, {}, selector, prop).value);
+            ({ value, live } = this.getComposedValue(token.value, cell, env, {}, selector, prop));
+            value = startPaths(value);
             if (token.value.hasFunc === false) info.value = value;
         }
         let [[tween] = []] = token.value;
@@ -725,7 +721,7 @@ class Rules {
             if (!type) this.warn(`invalid ${prop}`, tween);
             else this.tweens.add(prop), this.addRaw(`@property ${prop}{syntax:'<${type}>';inherits:true;initial-value:${value}}`);
         }
-        this.composeVars(cell.uid, selector, prop, value);
+        this.composeVars(cell.uid, selector, prop, value, live);
         return /^--\d/.test(prop) || value === `var(${prop})` ? '' : `${prop}:${value};`;
     }
 
@@ -883,11 +879,17 @@ class Rules {
         return rule;
     }
 
-    composeVars(uid, selector, prop, value) {
+    composeVars(uid, selector, prop, value, live) {
         let key = isHostSelector(selector) ? 'host'
             : isParentSelector(selector) ? 'container' : uid;
         let group = this.vars[key] ??= Object.create(this.vars.container), shared = this.shared;
         group[prop] = value;
+        if (this.hasImage) {
+            let text = live && bareText(live);
+            if (key === 'host' && cssType(bareText(value)) === 'number') live = `var(${prop}: ${bareText(value)})`;
+            else if (text && !(/[,;{}]/.test(text) && /[,;{}]/.test(dropParens(text)))) live = `(${text})`;
+            group[Symbol.for(prop)] = live;
+        }
         if (shared?.cell.uid === key && !this.isRef(prop, value)) {
             shared.context[prop.slice(2)] = shared.byRef ? value : this.expand(value, group);
         } else {
@@ -924,14 +926,15 @@ class Rules {
             let prop = token.property;
             let isVar = prop.startsWith('--');
             if (!isVar && prop !== '@grid') continue;
-            let value = this.getComposedValue(token.value, cell, env, {}, selector).value;
-            if (isVar) this.composeVars(cell.uid, selector, prop, value);
+            let { value, live } = this.getComposedValue(token.value, cell, env, {}, selector);
+            if (isVar) this.composeVars(cell.uid, selector, prop, value, live);
             else ({ grid: this.grid, aspect: this.aspect } = Property.grid(value, { maxGrid: env.maxGrid }));
         }
     }
 
     scanTokens(tokens, own = true) {
         let declare = (rule, own) => {
+            this.hasImage ||= !!rule.value?.some(usesImage);
             if (rule.property?.startsWith('--')) {
                 this.declared.set(rule.property, (this.declared.get(rule.property) || 0) + (own ? 1 : 2));
             }

@@ -1,5 +1,5 @@
 import parsePattern from '../parser/parse-pattern.js';
-import { used, armsOf } from '../parser/parse-body.js';
+import { used, still, armsOf } from '../parser/parse-body.js';
 import parseGrid from '../parser/parse-grid.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
@@ -325,7 +325,7 @@ function channels(rgba) {
 }
 
 export function cssColor(extra, value) {
-    return /^hsl\([^%]*\)$/i.test(value) ? null : extra.getRgbaColor(value);
+    return /^hsl\([^%]*\)$/i.test(value) ? null : extra.getRgbaColor(still(value));
 }
 
 export function colorReader(extra, miss, names = []) {
@@ -386,7 +386,8 @@ function generateStatement(name, value, scope, ctx) {
     id = scope.ids[name] = `g_${++ctx.id}`;
     ctx.declared.add(name);
     ctx.types[id] = v.type;
-    if (/^\d+$/.test(value)) ctx.counts.set(id, Number(value));
+    let count = still(value);
+    if (/^\d+$/.test(count)) ctx.counts.set(id, Number(count));
     keepScale(id, v, ctx);
     return `${v.type} ${id} = ${v.code};\n`;
 }
@@ -461,7 +462,7 @@ const stopsIn = tokens => tokens.some(t => t.type === 'statement' ? t.name === '
 
 function generateRepeat(token, scope, ctx, opts) {
     let [head = '', ...stops] = token.args;
-    let m = head.match(/^(?:(\w+)-)?(\w+)(?:\s+as\s+(\S+))?$/);
+    let m = still(head).match(/^(?:(\w+)-)?(\w+)(?:\s+as\s+(\S+))?$/);
     let [a, b] = m ? [m[1] || token.from || 0, m[2]].map(v => /^\d+$/.test(v) ? Number(v) : ctx.counts.get(scope.ids[v])) : [];
     let down = b < a;
     let times = m && (m[1] ? Math.abs(b - a) + 1 : b);
@@ -709,7 +710,7 @@ export default function drawPattern(code, extra, warn = () => {}, filter) {
     let grid = find('grid'), marks = find('marks');
     if (grid && marks) warn('grid ignored');
     let parts = [];
-    for (let w of ((marks || grid)?.value || '').split(/\s+/)) {
+    for (let w of still((marks || grid)?.value || '').split(/\s+/)) {
         if (/[^\d.,，x]/i.test(w)) warn(`unknown ${w}`);
         else parts.push(w);
     }

@@ -38,6 +38,19 @@ export function removeParens(text) {
     return text.slice(1, -1);
 }
 
+export function dropParens(text) {
+    while (text !== (text = text.replace(/\([^()]*\)/g, '')));
+    return text;
+}
+
+export function guardParens(value, before, after) {
+    let bare = dropParens(value);
+    let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());
+    return /[\d.]$/.test(before) && /^[-+\d.]/.test(value)
+        || math && (/[-+*/^<>=!&|]$/.test(before.trimEnd()) || /^\s*[-+*/^<>=!&|.]/.test(after))
+        || /[;{}]/.test(bare) && /^\s*(\{|\*\s*[\d$])/.test(after) ? `(${value})` : value;
+}
+
 export function getValue(input) {
     if (input && typeof input === 'object' && 'value' in input) {
         return input.value ?? '';

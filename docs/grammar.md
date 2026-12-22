@@ -560,9 +560,13 @@ space separates arguments like a comma, `hsl(h .75 .65)`, except in
 
 **`$name`** inserts the text of the cell's custom property `--name` when
 the `@paint` is generated, so `--k: @i` gives each cell its own value; a
-number declared on `:doodle` is read live, as `var(--name)`, except
-in a count (`grid`, `marks`, `repeat()`, `name*$n`) or a texture body,
-where its value is pasted. An undefined name skips the `@paint`.
+number declared on `:doodle` is read live, as `var(--name)`, also from
+a stored value, `--a: ($k * 2)`, except where a plain number is needed:
+a count (`grid`, `marks`, `repeat()`, `name*$n`), a `gradient()` stop's
+position, a CSS colour, `rgb($n 0 0)`, a `place` point, a 2D shape inside
+`polygon` or `lathe`, or a texture body takes the number declared.
+`$()` and `@` functions in a stored value compute once: `--a: $(k * 2)`
+stays still. An undefined name skips the `@paint`.
 
 ## 10. Directive values
 

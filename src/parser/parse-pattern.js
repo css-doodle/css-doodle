@@ -1,5 +1,5 @@
 import { scan, iterator, textOf, itemsOf } from './tokenizer.js';
-import { parseBody, readRaw, readValue, namesOf, rowsOf, callOf, readMatch } from './parse-body.js';
+import { parseBody, readRaw, readValue, still, namesOf, rowsOf, callOf, readMatch } from './parse-body.js';
 
 export function loopHeads(head) {
     let parts = [], loops = [], spaced = false;
@@ -34,11 +34,11 @@ function readMatchBlocks(iter, head) {
         while (body.at(-1)?.isSymbol(';') || body.at(-1)?.isSpace()) body.pop();
         body.forEach((t, i) => (depth += t.isSymbol('(', '{') - t.isSymbol(')', '}')) || !t.isSymbol(';', '}') || (start = i + 1));
         let inner = doodleOf(body.slice(start));
-        return [{ type: 'texture', name, value: inner ? textOf(body.slice(0, start)) + textOf(inner) : textOf(body) }];
+        return [{ type: 'texture', name, value: still(inner ? textOf(body.slice(0, start)) + textOf(inner) : textOf(body)) }];
     }
     let match = readMatch(iter, head, pattern);
     if (match) return [match];
-    let loops = loopHeads(head).map(([word, count]) => ({ type: 'block', name: 'repeat', args: [`${count} as ${word}`], from: 1 }));
+    let loops = loopHeads(scan(still(textOf(head)))).map(([word, count]) => ({ type: 'block', name: 'repeat', args: [`${count} as ${word}`], from: 1 }));
     if (loops.length) {
         loops.reduce((a, b) => (a.value = [b], b));
         parseBody(iter, loops.at(-1), pattern);
@@ -56,7 +56,7 @@ function inlineTextures(value) {
     for (let i = 0; i < value.length; i++) {
         if (value[i].value !== 'texture' || value[i - 1]?.isSymbol('_') || !value[i + 1]?.isSymbol('(') || !/^(url|@)$/.test(value[i + 2]?.value)) continue;
         let [arg = []] = itemsOf(value.slice(i + 2)), inner = doodleOf(arg);
-        let body = inner ? textOf(inner) : callOf(arg)?.name === 'url' && textOf(arg).trim();
+        let body = inner ? still(textOf(inner)) : callOf(arg)?.name === 'url' && textOf(arg).trim();
         if (!body) continue;
         if (!inline.has(body)) inline.set(body, 'texture_i' + inline.size);
         value.splice(i + 2, arg.length, ...scan(inline.get(body)));

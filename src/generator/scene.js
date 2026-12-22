@@ -1,11 +1,11 @@
 import { readShapes, degrees, partsOf } from '../parser/parse-shape-commands.js';
-import { textOf, itemsOf } from '../parser/tokenizer.js';
+import { scan, textOf, itemsOf } from '../parser/tokenizer.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
 import { outline } from './shapes.js';
 import { away, segments } from './tiling.js';
 import { bounds, lists, hull } from './polygon.js';
 import { HELPERS, DERIVATIVES, NAME, cssColor, colorReader, compileValue, words } from './pattern.js';
-import { reads, used } from '../parser/parse-body.js';
+import { reads, used, still } from '../parser/parse-body.js';
 import { glsl } from '../lib/tagged-template.js';
 import { memo } from '../lib/cache.js';
 
@@ -465,7 +465,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 moved = b => around(b, [0, 1, 0]);
                 twist = a;
             } else if (m.name === 'place') {
-                let P = itemsOf(m.value).map(g => numbers(g, p).map(Number));
+                let P = itemsOf(scan(still(textOf(m.value)))).map(g => numbers(g, p).map(Number));
                 if (!P.length || !P.every(v => v.length === 2 && v.every(isFinite))) {
                     warn('invalid place');
                     return chain(node, inner, p);

@@ -1,4 +1,5 @@
 import { scan, textOf, itemsOf } from './tokenizer.js';
+import { guardParens } from '../lib/type.js';
 
 
 function parseBody(iter, parent, { readBlocks, readStatement, readTail }) {
@@ -97,6 +98,8 @@ const reads = (code, name) => new RegExp(`(?<![a-zA-Z_]\\w*\\.?|\\)\\.)${name}\\
 
 const used = (code, name) => /^\w+_\d+_/.test(name) || reads(code, name);
 
+const still = text => text.replace(/var\(--[^():]+:\s*([^()]+)\)/g, (m, n, at) => guardParens(n, text.slice(0, at), text.slice(at + m.length)));
+
 const namesOf = head => itemsOf(head).map(t => textOf(t).trim());
 
 function rowsOf(names, value, split) {
@@ -137,4 +140,4 @@ function armsOf(arms, warn) {
 
 const armIndex = arms => `match(${arms.map(({ test }, k) => test === 'else' ? '' : `(${test}), ${k + 1}, `).join('')}${arms.findIndex(a => a.test === 'else') + 1})`;
 
-export { parseBody, readRaw, readValue, reads, used, namesOf, rowsOf, callOf, readMatch, armsOf, armIndex };
+export { parseBody, readRaw, readValue, reads, used, still, namesOf, rowsOf, callOf, readMatch, armsOf, armIndex };

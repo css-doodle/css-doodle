@@ -223,11 +223,11 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
 
     function live(t) {
         if (t.value !== 'var' || !vars) return null;
-        const end = close(), name = end < tokens.length && source.slice(tokens[pos].index + 1, tokens[end].index).trim();
-        if (!/^--[\w-]+$/.test(name)) return null;
+        const end = close(), [name, now] = (end < tokens.length ? source.slice(tokens[pos].index + 1, tokens[end].index) : '').split(':').map(v => v.trim());
+        if (!/^--[^\s,()]+$/.test(name)) return null;
         pos = end + 1;
         if (!vars.includes(name)) vars.push(name);
-        return { type: 'Var', val: `u_var[${vars.indexOf(name)}]` };
+        return { type: 'Var', val: `u_var[${vars.indexOf(name)}]`, now };
     }
 
     function call(name) {
@@ -353,8 +353,9 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         if (!stops.length) return gen(ZERO, type);
         const at = fillStops(stops.map(s => {
             if (s.type !== 'Stop') return NaN;
-            if (s.right.type !== 'Lit') report('invalid gradient');
-            return +s.right.val;
+            const { now, val } = s.right;
+            if (isNaN(now ?? val)) report('invalid gradient');
+            return +(now ?? val);
         }));
         const n = at.length - 1;
         const v = gen(t, 'float');

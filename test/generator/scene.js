@@ -23,6 +23,18 @@ function field(code) {
     return (x, y) => data[Math.floor((y0 + S - y) / S * 256) * 256 + Math.floor((x - x0) / S * 256)];
 }
 
+test('a live number is a count after a shape or a group, plain in place and a 2D shape, and live in a row', () => {
+    for (let code of ['sphere*N { r: .2; move: n 0 0 }', 'box*N x N { size: .2; move: nx ny 0 }', '(box { size: 1 })*N', '(box; sphere*N)*2', 'sphere*N;',
+        'sphere { r: .1; place: 5 N, N 0 }', 'polygon { circle { r: N } }', 'polygon { circle*3 { scale: N; move: 0 -N } }', 'lathe { union { circle { r: N } heart } }', 'polygon { path: M0 0 L N 0 L 0 N Z }',
+    ]) {
+        let live = scene(code.replaceAll('N', 'var(--n: 3)')), written = scene(code.replaceAll('N', '3'));
+        assert.deepEqual([live.fragment, live.vertex, live.textures[0]?.value.key, live.warnings], [written.fragment, written.vertex, written.textures[0]?.value.key, []], code);
+    }
+    let { fragment, warnings } = scene('sphere*var(--n: 3) { r: var(--n: 3) }');
+    assert.match(fragment, /u_var\[0\]/);
+    assert.deepEqual(warnings, []);
+});
+
 test('var(--name) reads a live uniform that every stage declares', () => {
     let { vars, vertex, fragment, probe } = draw('sphere { r: var(--r); fill: vec3(var(--k), 0., 0.) }', extra);
     assert.deepEqual(vars.toSorted(), ['--k', '--r']);

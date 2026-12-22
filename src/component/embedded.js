@@ -215,6 +215,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         if (host._generation !== generation || renders.has(id)) return;
     }
     if (!fixed) ({ width, height } = measure());
+    if (parsed.vars?.length) props = read(element);
     let turned = [0, 0, 1], pointer, queued, asked, redraw, scale = 1, soft = 1, quick, rest, pending;
     if (filter) element.onpaint = () => {
         if (!drawChildren(element)) return;
@@ -410,7 +411,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             textures = result;
         }
         try {
-            let drawing = generateShaders({ ...parsed, textures, width, height, transfer: content || filter, live: () => props ||= read(element) }, host.seed, () => {
+            let drawing = generateShaders({ ...parsed, textures, width, height, transfer: content || filter, live: () => props }, host.seed, () => {
                 host.report([{ message: 'WebGL lost' }]);
             });
             await drawing.ready;

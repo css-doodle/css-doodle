@@ -1,5 +1,5 @@
 import { scan, iterator, textOf } from './tokenizer.js';
-import { parseBody, readValue, namesOf, rowsOf, readMatch, armsOf, armIndex } from './parse-body.js';
+import { parseBody, readValue, still, namesOf, rowsOf, readMatch, armsOf, armIndex } from './parse-body.js';
 import parseValueGroup from './parse-value-group.js';
 import { ANGLE_TAKERS } from '../core/calc.js';
 
@@ -10,7 +10,7 @@ const SEMICOLON = scan(';')[0];
 const NONE = { __proto__: null, move: '0', rotate: '0', scale: '1', grow: '0', twist: '0' };
 
 function shapeOf(text, value, lower) {
-    let [, name, id, x, y = 1, after] = text.match(/^([^]*?)(?:#([\w-]+))?(?:\s*\*\s*(\d+)(?:\s*x\s*(\d+))?)?(?:#([\w-]+))?$/);
+    let [, name, id, x, y = 1, after] = still(text).match(/^([^]*?)(?:#([\w-]+))?(?:\s*\*\s*(\d+)(?:\s*x\s*(\d+))?)?(?:#([\w-]+))?$/);
     let count = x ? [+x, +y] : 0;
     id ||= after;
     let node = { name, id, count, rows: [], children: [] };
@@ -73,7 +73,7 @@ function groupsOf(head) {
     for (let [i, t] of head.entries()) {
         if (!depth && t.isSpace()) continue;
         if (!depth && !t.isSymbol('(')) {
-            groups.count = groups.length && textOf(head.slice(i)).match(/^\*\s*\d+(\s*x\s*\d+)?\s*$/)?.[0];
+            groups.count = groups.length && still(textOf(head.slice(i))).match(/^\*\s*\d+(\s*x\s*\d+)?\s*$/)?.[0];
             return groups.count ? groups : null;
         }
         if (t.status) quote = t.status == 'open';
@@ -197,7 +197,7 @@ function readShapes(input, warn = () => {}, options) {
 function commandsOf(node) {
     let commands = {};
     for (let { name, value } of node.rows) {
-        let text = textOf(value);
+        let text = still(textOf(value));
         if (name == 'steps' || name == 'blocks') continue;
         commands[name] = text;
         if (STEPS.includes(name)) (commands.steps ||= []).push([name, text]);
@@ -212,7 +212,7 @@ function commandsOf(node) {
 function member(node) {
     let body = n => GROUPS.includes(n.name) || n.children.length
         ? commandsOf(n)
-        : [n.name, ...n.rows.map(r => r.name + ':' + textOf(r.value))].join(';');
+        : [n.name, ...n.rows.map(r => r.name + ':' + still(textOf(r.value)))].join(';');
     if (!node.count) return [body(node)];
     let [X, Y] = node.count, list = node.copies || Array(X * Y).fill(node);
     return list.slice(0, X * Y).map((c, i) => {

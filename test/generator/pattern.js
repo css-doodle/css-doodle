@@ -439,6 +439,43 @@ test('unknown names are reported once each', () => {
     assert.deepEqual(messages, ['unknown u_mouse', 'unknown u_time', 'unknown gl_FragCoord']);
 });
 
+test('a live number reads by name in math, and as its number where only a number works', () => {
+    let read = code => ({ ...draw(code, extra), said: warnings(code) });
+    // the same picture as the number written out, and nothing live
+    for (let code of [
+        'grid: N x 2; fill: x', 'grid: 5xN; fill: x', 'marks: N; place: pos; fill: red',
+        'c: 0; repeat(N) { c+: 1 } fill: c', 'c: 0; repeat(2-N as k) { c+: k } fill: c',
+        'c: 0; j*N-5 i*N { c+: i * j } fill: c', 'c: 0; i*N /* i */ { c+: i } fill: c',
+        'fill: rgb(N 0 0)', 'fill: oklch(.7 .1 N)',
+    ]) {
+        let live = read(code.replaceAll('N', 'var(--n: 3)')), written = read(code.replaceAll('N', '3'));
+        assert.deepEqual([live.fragment, live.vertex, live.said, live.vars], [written.fragment, written.vertex, [], []], code);
+    }
+    // live in a test, also one with a product or in the head of repeat()
+    for (let code of [
+        'match { uv.x*N { fill: 1 } else { fill: 0 } }', 'match { uv.x > .5*N { fill: 1 } }',
+        'c: 0; repeat(20, uv.x > N) { c+: 1 } fill: c', 'c: 0; repeat(20, length(uv) > N) { c+: 1 } fill: c',
+    ]) {
+        let { fragment, vars, said } = read(code.replace('N', 'var(--n: 3)'));
+        assert.ok(fragment.includes('u_var[0]'), code);
+        assert.deepEqual([vars, said], [['--n'], []], code);
+    }
+    // a local holding one is live in math and counts its number
+    let local = read('k: var(--n: 3); c: 0; repeat(k) { c+: k } fill: c');
+    assert.match(local.fragment, /float (g_\d+) = u_var\[0\];[^]*< 3\.0;[^]*\+ \1\)/);
+    assert.deepEqual(local.said, []);
+    // a stop's position is a number too, and one that has none is still reported
+    let stop = read('fill: gradient(uv.y, #fff, #000 var(--s: .3), #f00)');
+    assert.match(stop.fragment, /g_seg\(uv\.y, 0\.0, 0\.3\)[^]*g_seg\(uv\.y, 0\.3, 1\.0\)/);
+    assert.deepEqual(stop.said, []);
+    assert.deepEqual(warnings('fill: gradient(uv.y, #fff, #000 uv.x, #f00)'), ['invalid gradient']);
+    // any name CSS takes
+    assert.deepEqual(read('fill: var(--λ: 2) + var(--my-n: 4)').vars, ['--λ', '--my-n']);
+    // a texture body is CSS: numbers, with the parentheses a value pasted there needs
+    let { textures } = read('texture_0 { @grid: var(--n: 3); width: $(2var(--n: 3))px; height: $(2var(--m: -2))px; rotate: $(-var(--m: -2))deg; left: var(--m: -2); top: var(--t, 3px) } fill: texture(texture_0, uv)');
+    assert.equal(textures[0].value, '@grid:3;width:$(2(3))px;height:$(2(-2))px;rotate:$(-(-2))deg;left:-2;top:var(--t,3px)');
+});
+
 test('var(--name) reads a live uniform, one slot a name', () => {
     let { fragment, vars } = draw('a: var(--k) + var( --j ) * var(--k); fill: a, 0, 0', extra);
     assert.deepEqual(vars, ['--k', '--j']);

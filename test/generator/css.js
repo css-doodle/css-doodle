@@ -565,28 +565,46 @@ test('a variable read in @paint or @scene math is one operand', () => {
     assert.equal(source('--k: (.5 - .25); background: @paint(fill: vec3(2. * $k));'), 'fill: vec3(2. * (.5 - .25))');
     assert.equal(source('--k: .5 - .25; background: @scene(sphere { r: $k / 2; move: 0 -$k 0 });'), 'sphere { r: (.5 - .25) / 2; move: 0 -(.5 - .25) 0 }');
     assert.equal(source('--k: 12; background: @paint(fill: 2$k);'), 'fill: 2(12)');
+    assert.equal(source('--k: -2; background: @paint(fill: 2$k);'), 'fill: 2(-2)');
     assert.equal(source('--k: (1, 2, 3); --h: (box{size:1}); background: @scene(sphere { $h; fill: vec3($k) * 2 });'), 'sphere { box{size:1}; fill: vec3(1,2,3) * 2 }');
 });
 
-test('a number declared on :doodle is read live in @paint and @scene math, and pasted in a count or a texture body', () => {
+test('a number declared on :doodle goes into @paint and @scene with its name, for the reader to take either', () => {
     let source = code => Object.values(compile(':doodle { --n: 3 } background: ' + code).patterns)[0].source;
-    assert.equal(source('@paint(grid: $n x 2; fill: t*$n);'), 'grid: 3 x 2; fill: t*var(--n)');
-    assert.equal(source('@paint(marks: $n; repeat($n) { i*1-$n { place: $n * i } });'), 'marks: 3; repeat(3) { i*1-3 { place: var(--n) * i } }');
-    assert.equal(source('@scene(sphere*$n { r: $n });'), 'sphere*3 { r: var(--n) }');
-    assert.equal(source('@paint(j*$n-5 i*$n { fill: i*$n; });'), 'j*3-5 i*3 { fill: i*var(--n); }');
-    assert.equal(source('@paint(j*$n-$n i*$n /* i */ { fill: i });'), 'j*3-3 i*3 /* i */ { fill: i }');
-    assert.equal(source('@scene(sphere*$n; box*$n x $n { size: $n } (box; sphere*$n)*2; (box { size: 1 })*$n);'),
-        'sphere*3; box*3 x 3 { size: var(--n) } (box; sphere*3)*2; (box { size: 1 })*3');
-    assert.equal(source('@paint(a: (match { u > .5: 1; else: 2 })*$n; match { u > .5*$n { fill: a*$n } });'),
-        'a: (match { u > .5: 1; else: 2 })*var(--n); match { u > .5*var(--n) { fill: a*var(--n) } }');
-    assert.equal(source('@paint(texture_0 { @grid: $n } fill: texture(@doodle(width: @r($n)px), uv * $n));'),
-        'texture_0 {:doodle {--n: 3;} @grid: 3 } fill: texture(@doodle(:doodle {--n: 3;}width: @r(3)px), uv * var(--n))');
+    assert.equal(source('@paint(grid: $n x 2; i*$n { fill: t*$n })'), 'grid: var(--n: 3) x 2; i*var(--n: 3) { fill: t*var(--n: 3) }');
+    assert.equal(source('@scene(sphere*$n { r: $n });'), 'sphere*var(--n: 3) { r: var(--n: 3) }');
+    assert.equal(source('@paint(texture_0 { @grid: $n } fill: texture(texture_0, uv * $n));'),
+        'texture_0 {:doodle {--n: 3;} @grid: var(--n: 3) } fill: texture(texture_0, uv * var(--n: 3))');
+});
+
+test('a stored value keeps the name of a number of :doodle for @paint and @scene, and gives CSS the number', () => {
+    let compiled = code => compile(':doodle { --k: 3; --j: .5 } ' + code);
+    let source = code => Object.values(compiled(code).patterns)[0].source;
+    assert.equal(source('--a: ($k * 2); background: @paint(fill: $a / 3);'), 'fill: (var(--k: 3) * 2) / 3');
+    assert.equal(source('--a: $k + 1; --b: (2 * $a); background: @paint(fill: $b);'), 'fill: 2 * (var(--k: 3) + 1)');
+    assert.equal(source('--a: (2 * $k-1); background: @paint(fill: $a);'), 'fill: 2 * (var(--k: 3)-1)');
+    assert.equal(source('--v: ($k, $j, 1); background: @paint(fill: vec3($v));'), 'fill: vec3(var(--k: 3),var(--j: .5),1)');
+    assert.equal(source('--b: (sphere*$k { r: $j }); background: @scene($b);'), 'sphere*var(--k: 3){r:var(--j: .5)}');
+    assert.equal(source('--a: ($k + 1); background: @paint(grid: $a; repeat($a) { x+: $a } fill: x);'), 'grid: var(--k: 3) + 1; repeat(var(--k: 3) + 1) { x+: var(--k: 3) + 1 } fill: x');
+    assert.equal(source('--a: (2$k); background: @paint(repeat(2$k) { x+: 2$k } repeat($a) { x+: $a } fill: x);'), 'repeat(2var(--k: 3)) { x+: 2var(--k: 3) } repeat(2var(--k: 3)) { x+: 2var(--k: 3) } fill: x');
+    // the cell's own number, one that a later row hides, and one computed on the spot
+    assert.equal(source('--k: 5; --a: ($k * 2); background: @paint(fill: $a);'), 'fill: 5 * 2');
+    assert.equal(source('--a: ($k * 2); --k: 5; background: @paint(fill: $a, $k);'), 'fill: var(--k: 3) * 2, 5');
+    assert.equal(source('--a: $(k * 2); --b: ($(k)px * 2); background: @paint(fill: $a, $b);'), 'fill: 6, 3px * 2');
+    assert.equal(source('--a: $(k); --b: $(k-1); background: @paint(fill: $a, $b);'), 'fill: 3, 2');
+    assert.equal(Object.values(compile('--a: ($k * 2); --p: @m1(@paint(fill: $a)); background: $p; :doodle { --k: 3 }').patterns)[0].source, 'fill: var(--k: 3) * 2');
+    // a number stored on :doodle is still its own
+    assert.equal(source(':doodle { --a: $k } background: @paint(fill: $a);'), 'fill: var(--a: 3)');
+    // drawn once, for the CSS and the image alike
+    let { patterns, styles } = compiled('--a: ($k * @r(9)); opacity: $(a / 3); background: @paint(fill: $a);');
+    let drawn = Object.values(patterns)[0].source.match(/^fill: var\(--k: 3\) \* ([\d.]+)$/)[1];
+    assert.ok(styles.all.includes(`--a:(3 * ${drawn});`));
 });
 
 test('a variable holding a body keeps its parentheses before a count or a block, as a call does', () => {
     let source = code => Object.values(compile(code).patterns)[0].source;
     assert.equal(source('--h: (box{size:1}); background: @scene($h { move: 1 0 0 } $h*2 { rotate: y 9n });'), '(box{size:1}) { move: 1 0 0 } (box{size:1})*2 { rotate: y 9n }');
-    assert.equal(source(':doodle { --n: 3 } --h: (box{size:1}); background: @scene($h*$n; $h*$n { move: 1 0 0 });'), '(box{size:1})*3; (box{size:1})*3 { move: 1 0 0 }');
+    assert.equal(source(':doodle { --n: 3 } --h: (box{size:1}); background: @scene($h*$n; $h*$n { move: 1 0 0 });'), '(box{size:1})*var(--n: 3); (box{size:1})*var(--n: 3) { move: 1 0 0 }');
     // a name alone still takes the block as its own rows
     assert.equal(source('--s: (sphere); background: @scene($s { r: .2 });'), 'sphere { r: .2 }');
 });
@@ -599,6 +617,8 @@ test('a minus adjacent after a name subtracts what follows', () => {
     assert.deepEqual(compile(all + '--c: ($k-(1+2));').warnings, []);
     // inside a name it is still a part of it
     assertContains('--a-b: 9; --c: $a-b; --d: $a-b-$a-b;', '--c:9;', '--d:9-9;');
+    let { patterns } = compile(':doodle { --k: 5; --j: 2 } --a: ($k-$j); --b: ($k-.5); background: @paint(fill: $a, $b);');
+    assert.equal(Object.values(patterns)[0].source, 'fill: var(--k: 5)-var(--j: 2), (var(--k: 5)-.5)');
 });
 
 test('$ inside a sequence tracks the iteration variables', () => {
