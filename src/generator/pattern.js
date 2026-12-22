@@ -710,7 +710,7 @@ export default function drawPattern(code, extra, warn = () => {}, filter) {
     if (grid && marks) warn('grid ignored');
     let parts = [];
     for (let w of ((marks || grid)?.value || '').split(/\s+/)) {
-        if (/^(?!x$)[a-z]+$/i.test(w)) warn(`unknown ${w}`);
+        if (/^(?!x\d*$)[a-z]/i.test(w)) warn(`unknown ${w}`);
         else parts.push(w);
     }
     ctx.marks = !!marks || drawsMarks(tokens);
