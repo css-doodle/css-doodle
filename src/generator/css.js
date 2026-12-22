@@ -28,8 +28,9 @@ function shorthandSize(layer) {
     return /^(auto|[\d.]|(calc|min|max|clamp|var)\()/.test(b) ? `${a} ${b}` : a;
 }
 
-const TWEEN = [['number', ''], ['angle', 'deg|grad|rad|turn'], ['time', 'm?s'], ['percentage', '%'], ['length', '[a-z]+']]
+const CSS_TYPES = [['number', ''], ['angle', 'deg|grad|rad|turn'], ['time', 'm?s'], ['percentage', '%'], ['length', '[a-z]+']]
     .map(([type, unit]) => [type, new RegExp(`^[-+]?\\d*\\.?\\d+(e[-+]?\\d+)?(${unit})$`, 'i')]);
+const cssType = value => CSS_TYPES.find(([, type]) => type.test(value))?.[0];
 
 const NO_SPACE = { noSpace: true };
 const COMPOSABLE = new Set(['doodle', 'paint', 'pattern', 'scene']);
@@ -200,10 +201,6 @@ function compileFunc(node) {
         let collect = (frame, e) => {
             let input = [];
             for (let arg of args) {
-                if (arg.split) {
-                    input.push(...arg.split);
-                    continue;
-                }
                 if (isMath && arg.calcTemplate) {
                     let t = arg.calcTemplate;
                     let { context, values } = evalTemplateHoles(t, frame, e);
@@ -214,7 +211,7 @@ function compileFunc(node) {
                     }
                     continue;
                 }
-                pushInput(input, arg(frame, e), arg.cluster || arg.composed);
+                pushInput(input, arg(frame, e), arg.whole);
             }
             return removeEmptyValues(input);
         };
@@ -253,7 +250,6 @@ function compileArgument(argument, parent) {
             let value = values[0].value;
             compiled = () => value;
             compiled.constant = true;
-            if (!argument.cluster) compiled.split = parseValueGroup(value, NO_SPACE);
         } else {
             let segments = [''];
             let holes = [];
@@ -295,7 +291,6 @@ function compileArgument(argument, parent) {
                     frame.env.extra.pop();
                     return value;
                 };
-                compiled.composed = true;
             }
             if (!argument.cluster) {
                 let template = compileTemplate(segments);
@@ -304,7 +299,7 @@ function compileArgument(argument, parent) {
                 }
             }
         }
-        compiled.cluster = argument.cluster;
+        compiled.whole = argument.cluster || values.length > 1;
         compiledArguments.set(argument, compiled);
     }
     return compiled;
@@ -625,7 +620,7 @@ class Rules {
                     return '';
                 }
                 let value = this.readVar(key, cell.uid), before = source.slice(0, at), after = rest + source.slice(at + m.length);
-                if (Object.hasOwn(this.vars.host, key) && !Object.hasOwn(group, key) && !Object.hasOwn(this.vars.container, key) && /^[-+]?(\d*\.)?\d+(e[-+]?\d+)?$/i.test(value) && !fixedAt(before, after)) return `var(${key})` + rest;
+                if (!Object.hasOwn(group, key) && !Object.hasOwn(this.vars.container, key) && cssType(value) === 'number' && !fixedAt(before, after)) return `var(${key})` + rest;
                 let id = placeholderId(value);
                 if (id && this.doodles[id]) return `@doodle(${this.doodles[id].doodle})` + rest;
                 let bare = dropParens(value);
@@ -726,7 +721,7 @@ class Rules {
         }
         let [[tween] = []] = token.value;
         if (tween?.name === '@tween' && token.value.length === 1 && token.value[0].length === 1 && !this.tweens.has(prop)) {
-            let type = TWEEN.find(([, unit]) => unit.test(value))?.[0] ?? (globalThis.CSS?.supports('color', value) && 'color');
+            let type = cssType(value) ?? (globalThis.CSS?.supports('color', value) && 'color');
             if (!type) this.warn(`invalid ${prop}`, tween);
             else this.tweens.add(prop), this.addRaw(`@property ${prop}{syntax:'<${type}>';inherits:true;initial-value:${value}}`);
         }
@@ -1061,18 +1056,15 @@ class Rules {
             }
         }
 
-        let meets = (e, seen) => seen.size > 0 && (seen.has('*') || e.families.has('*') || [...e.families].some(f => seen.has(f)));
         let seen = new Set();
-        for (let e of entries) {
-            e.before = e.kind !== 'cells' && !meets(e, seen);
-            if (!e.before) for (let f of e.families) seen.add(f);
-        }
+        let place = (e, where) => {
+            let { kind, families } = e;
+            if (!e.where && kind !== 'cells' && (!seen.size || !seen.has('*') && !families.has('*') && families.isDisjointFrom(seen))) e.where = where;
+            else for (let f of families) seen.add(f);
+        };
+        for (let e of entries) place(e, 'before');
         seen.clear();
-        for (let i = entries.length - 1; i >= 0; i--) {
-            let e = entries[i];
-            e.where = e.before ? 'before' : e.kind !== 'cells' && !meets(e, seen) ? 'after' : 'run';
-            if (e.where !== 'after') for (let f of e.families) seen.add(f);
-        }
+        for (let e of entries.toReversed()) place(e, 'after');
 
         let sections = { before: '', after: '' };
         let runText = new Map();
@@ -1081,7 +1073,7 @@ class Rules {
         for (let i = 0; i < entries.length; i++) {
             let e = entries[i];
             let { selector, texts, where } = e;
-            if (where === 'run') {
+            if (!where) {
                 let lists = runText.get(selector);
                 if (!lists) runText.set(selector, lists = []);
                 for (let j = 0; j < texts.length; j++) {
@@ -1178,9 +1170,7 @@ class Rules {
                             let { fn, args, not } = chain[j], input = [];
                             if (!fn) break;
                             for (let arg of args) {
-                                let compiled = compileArgument(arg);
-                                if (compiled.split) input.push(...compiled.split);
-                                else pushInput(input, this.composeArgument(arg, cell, env), compiled.composed || compiled.cluster);
+                                pushInput(input, this.composeArgument(arg, cell, env), compileArgument(arg).whole);
                             }
                             let hit = this.callFunc(fn, { cell, env }, token.position + '.' + i + (j ? '.' + j : ''), removeEmptyValues(input));
                             if (not ? hit : !hit) break;
