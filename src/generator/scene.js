@@ -60,10 +60,6 @@ const SCENE_HELPERS = glsl`
         bvec3 c = bvec3(q.y >= a.y, q.y < b.y, e.x * w.y > e.y * w.x);
         return all(c) || all(not(c));
     }
-    float g_capsule(vec3 p, vec3 a, vec3 b, float r) {
-        vec3 pa = p - a, ba = b - a;
-        return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - r;
-    }
     float g_capsule(vec3 p, vec3 a, vec3 b, vec2 r) {
         vec3 pa = p - a, ba = b - a;
         float l = dot(ba, ba), h = dot(pa, ba) / l, k = r.y - r.x;
@@ -644,7 +640,8 @@ export default function drawScene(code, extra, report = () => {}) {
                 [a, b] = [get('from'), get('to')];
                 r1 ||= '0.1';
                 r2 ||= r1;
-                d = glsl`g_capsule(${p}, ${vec3(a)}, ${vec3(b)}, ${r2 == r1 ? r1 : `vec2(${r1}, ${r2})`})`;
+                let line = `${p}, ${vec3(a)}, ${vec3(b)}`;
+                d = r2 == r1 ? glsl`segment(${line}) - ${r1}` : glsl`g_capsule(${line}, vec2(${r1}, ${r2}))`;
                 ball = enclose([[...xyz(a, 0), +r1], [...xyz(b, 0), +r2]]);
             } else if (name === 'plane') d = drop && !held ? (open = true, '1e5') : `${p}.y`;
             else if (name === 'sdf') {

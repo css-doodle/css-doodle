@@ -191,6 +191,8 @@ test('segment and arc give distances', async () => {
     assert.ok(await passes(`
         return abs(segment(vec2(0.5, 1.0), vec2(0.0), vec2(1.0, 0.0)) - 1.0) < 1e-6
             && abs(segment(vec2(2.0, 0.0), vec2(0.0), vec2(1.0, 0.0)) - 1.0) < 1e-6
+            && abs(segment(vec3(0.0, 3.0, 4.0), vec3(-1.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0)) - 5.0) < 1e-5
+            && abs(segment(vec3(1.0, 1.0, 3.0), vec3(1.0), vec3(1.0, 1.0, 2.0)) - 1.0) < 1e-6
             && abs(arc(vec2(0.0, 0.5), 0.5, 0.0, PI)) < 1e-5
             && abs(arc(vec2(0.0, -0.5), 0.5, 0.0, PI) - sqrt(0.5)) < 1e-5;
     `));

@@ -404,7 +404,7 @@ default is a `@tween()`, which moves through the values between:
 | `circle(p, r)`              | signed distance to a circle, below 0 inside                    |
 | `rect(p, size)`             | signed distance to a rectangle `size` wide, `vec2`, float or `w, h`; with a 3D `p` and a `vec3` size, a box |
 | `polygon(p, r, n)`          | signed distance to the regular `n`-gon inside radius `r`, a corner up |
-| `segment(p, a, b)`          | distance to the segment from `a` to `b`                        |
+| `segment(p, a, b)`          | distance to the segment from `a` to `b`, all three 2D or all three 3D |
 | `arc(p, r, a, b)`           | distance to the arc of radius `r` between the angles `a` and `b`, in radians counterclockwise from the x axis; 2π or more, the circle |
 | `union(a, b [, k])`, `intersect(…)`, `subtract(…)` | two distances joined as the groups of `@scene` join them, rounded by `k` |
 | `shape(d [, size])`         | the inside of `d < 0`, antialiased; with `size`, the edge at half of it |

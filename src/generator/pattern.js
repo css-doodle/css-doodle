@@ -269,6 +269,10 @@ export const HELPERS = glsl`
         float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
         return length(pa - ba * h);
     }
+    float segment(vec3 p, vec3 a, vec3 b) {
+        vec3 pa = p - a, ba = b - a;
+        return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+    }
     float arc(vec2 p, float r, float a, float b) {
         float h = abs(b - a) * 0.5;
         p = rotate(p, -(a + b) * 0.5);
