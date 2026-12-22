@@ -159,6 +159,14 @@ test('@use inlines a variable at the top level, in pseudos and in conds', () => 
     assert.equal(cond.styles[0].property, 'color');
 });
 
+test('a call in a stored body binds bare names, also when the body is only calls', () => {
+    let value = code => parseCss(code).find(r => r.property === '--w').value[0].map(n => n.value).join('').replace(/\s+/g, ' ');
+    let step = '--step(k): (box { size: .2 * k }); ';
+    assert.equal(value(step + '--w: ($step(1) $step(2));'), '((box{size:.2 * 1}) (box{size:.2 * 2}))');
+    assert.equal(value(step + '--two(k): $step(k) $step(3); --w: ($two(1));'), '((box{size:.2 * 1}) (box{size:.2 * 3}))');
+    assert.equal(value('--inc(k): { result: $k + 1 } --w: ($inc(2) * 3px);'), '(2 + 1 * 3px)');
+});
+
 test('@use skips a variable that refers to itself', () => {
     let vars = {
         '--self': '@use: var(--self); color: red;',

@@ -166,11 +166,12 @@ const RE_COUNTER = /@(n|nx|ny|N|nN|Nn|nd)(?![\w-])/;
 const RE_LOOP = /@(m|M|rep|repeat)\d*\(|\{(?<=\w\*[^{};]*\{)|\brepeat\s*\(/;
 const RE_SIMPLE_ARG = /^(#[\da-f]+|[a-z_][\w.]*|(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?)$/i;
 
-function paintBodyAt(tokens, i, text) {
+function paintBodyAt(tokens, i, text, defs) {
     let t = tokens[i], j;
     if (t.isSymbol('(')) {
         let close = tokens[i - 1]?.isSymbol(':') ? closing(tokens, i) : -1;
-        return close > 0 && isStatements(text.slice(tokenEnd(t), tokens[close].index)) ? i : -1;
+        let inner = text.slice(tokenEnd(t), tokens[close]?.index);
+        return close > 0 && (isStatements(inner) || callsBody(inner, defs)) ? i : -1;
     }
     if (!t.isSymbol('@') || !tokens[i + 1] || !adjacent(t, tokens[i + 1]) || (j = callEnd(tokens, i + 1)) < 0) return -1;
     let head = textOf(tokens.slice(i + 1, j + 1));
@@ -191,7 +192,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         if (t.status) quote = t.status === 'open';
         if (quote) continue;
         if (mode === CSS) {
-            let open = paintBodyAt(tokens, i, text);
+            let open = paintBodyAt(tokens, i, text, defs);
             if (open > 0) {
                 let close = closing(tokens, open);
                 if (close < 0) break;
@@ -355,6 +356,14 @@ function isStatements(text) {
         else if (!depth && t.isSymbol(';', '{', ':')) return true;
     }
     return false;
+}
+
+function callsBody(text, defs, depth = 8) {
+    return depth && tokensOf(text).some((t, i, tokens) => {
+        let def = t.isSymbol('$') && isNameStart(tokens[i + 1]) && defs[callAt(tokens, i + 1, defs)?.name];
+        let kind = def && kindOf(def, defs);
+        return kind === INCLUDE || kind === EXPRESSION && callsBody(def.body, defs, depth - 1);
+    });
 }
 
 export function solidAt(tokens, j) {
