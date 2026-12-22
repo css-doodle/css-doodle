@@ -95,8 +95,10 @@ function dropParens(text) {
 }
 
 function fixedAt(before, after) {
+    [before, after] = [before, after].map(text => text.replace(/\/\*[\s\S]*?\*\//g, ' '));
+    let head = dropParens(before).split(/[;{}]/).at(-1);
     return /\b(grid|marks)\s*:[^;{}]*$|\brepeat\([^()]*$/.test(before)
-        || /\*([\w.]+-)?\s*$/.test(before) && /^[-\w.$*\s]*\{/.test(after)
+        || /^[\s(]*[^:<>=!(]*\*[^:<>=!(]*$/.test(head) && /^[-\w.$*\s)]*([;{}]|$)/.test(after)
         || [...before.matchAll(RE_TEXTURE_OPEN)].some(t => opened(before.slice(t.index + t[0].length)));
 }
 

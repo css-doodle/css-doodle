@@ -574,6 +574,11 @@ test('a number declared on :doodle is read live in @paint and @scene math, and p
     assert.equal(source('@paint(marks: $n; repeat($n) { i*1-$n { place: $n * i } });'), 'marks: 3; repeat(3) { i*1-3 { place: var(--n) * i } }');
     assert.equal(source('@scene(sphere*$n { r: $n });'), 'sphere*3 { r: var(--n) }');
     assert.equal(source('@paint(j*$n-5 i*$n { fill: i*$n; });'), 'j*3-5 i*3 { fill: i*var(--n); }');
+    assert.equal(source('@paint(j*$n-$n i*$n /* i */ { fill: i });'), 'j*3-3 i*3 /* i */ { fill: i }');
+    assert.equal(source('@scene(sphere*$n; box*$n x $n { size: $n } (box; sphere*$n)*2; (box { size: 1 })*$n);'),
+        'sphere*3; box*3 x 3 { size: var(--n) } (box; sphere*3)*2; (box { size: 1 })*3');
+    assert.equal(source('@paint(a: (match { u > .5: 1; else: 2 })*$n; match { u > .5*$n { fill: a*$n } });'),
+        'a: (match { u > .5: 1; else: 2 })*var(--n); match { u > .5*var(--n) { fill: a*var(--n) } }');
     assert.equal(source('@paint(texture_0 { @grid: $n } fill: texture(@doodle(width: @r($n)px), uv * $n));'),
         'texture_0 {:doodle {--n: 3;} @grid: 3 } fill: texture(@doodle(:doodle {--n: 3;}width: @r(3)px), uv * var(--n))');
 });
