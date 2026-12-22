@@ -146,7 +146,7 @@ export default function expandFunctions(source, ctx, chain = []) {
     let names = [];
     for (let name in defs) names.push(name);
     if (!names.length && !(tokens.length && /@svg\(/i.test(text))) return source;
-    CALLS.set(defs, new RegExp(`(${names.join('|')})([\\w.%$@-]*\\(|\\.[@$])`));
+    CALLS.set(defs, new RegExp(`(${names.join('|')})[\\w.%$@-]*(\\(|\\.[@$])`));
     return expandCalls(text, defs, ctx, chain);
 }
 
