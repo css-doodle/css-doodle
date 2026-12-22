@@ -542,6 +542,14 @@ test('unknown may answer with a color, which is a vec3 or vec4 literal', () => {
     assert.equal(transform('red', { unknown, names: { __proto__: null, red: 'g_1' } }), 'g_1');
 });
 
+test('a relative color keeps its #hex for the browser', () => {
+    const seen = [];
+    const unknown = n => { seen.push(n); return [1, 0, 0]; };
+    assert.equal(transform('mix(oklch(from #5a8cda l c calc(h + 30)), #000, .5)', { unknown }), 'mix(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 0.0), .5)');
+    transform('gradient(x, #fff, rgb(from  #fc8 r g b / .5) 40%)', { unknown });
+    assert.deepEqual(seen, ['oklch(from #5a8cda l c calc(h + 30))', 'x', 'rgb(from  #fc8 r g b / .5)']);
+});
+
 test('shape(d, size) is the mask of the shape and size statements, shape(d) the inside of d = 0', () => {
     assert.equal(transform('shape(d, .5)'), 'g_shape(d, .5)');
     assert.equal(transform('shape(length(uv) - .3)'), 'g_shape((length(uv) - .3))');

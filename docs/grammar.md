@@ -552,11 +552,11 @@ ends the innermost loop once the test holds.
 
 **Expressions** use GLSL syntax and the operators of §8, `^` and `**`
 being power. There are no units or `?:`: `2px` is 2 times `px`, `deg`
-is π/180 and `turn` 2π. A color name or `#rgb` is a `vec3`, `#rgba` a
-`vec4`. A number adjacent to a name, a call or `(` multiplies, `2t`,
-`2sin(t)`; other values side by side are reported. Inside a call a
-space separates arguments like a comma, `hsl(h .75 .65)`, except in
-`gradient()` stops.
+is π/180 and `turn` 2π. A color name, `#rgb` or a CSS color function,
+`oklch(from #5a8cda l c h)` too, is a `vec3`, with alpha a `vec4`. A
+number adjacent to a name, a call or `(` multiplies, `2t`, `2sin(t)`;
+other values side by side are reported. Inside a call a space separates
+arguments like a comma, `hsl(h .75 .65)`, except in `gradient()` stops.
 
 **`$name`** inserts the text of the cell's custom property `--name` when
 the `@paint` is generated, so `--k: @i` gives each cell its own value; a

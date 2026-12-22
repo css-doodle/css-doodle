@@ -78,7 +78,7 @@ function cast(out, res, exp) {
 export const float = v => /^0x/i.test(v) ? Number(v) + '.0' : /[.e]/i.test(v) ? v : v + '.0';
 
 function hexColors(code) {
-    return code.replace(/#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi, (_, hex) => {
+    return code.replace(/(?<!\bfrom\s+)#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi, (_, hex) => {
         if (hex.length < 6) hex = hex.replace(/./g, '$&$&');
         const channels = hex.match(/../g).map(h => parseInt(h, 16) / 255);
         return `vec${channels.length}(${channels.join(', ')})`;
