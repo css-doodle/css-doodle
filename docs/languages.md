@@ -324,7 +324,8 @@ its own scope.
 
 **Output.** `fill` is a CSS color, an expression, or a list whose
 channels add up to three or four, `x / X, y / Y, .5` or `red, .5`. A
-later `fill` paints over the earlier one. After the body the cell is
+later `fill` paints over the earlier one, and `fill` reads the color so
+far, black at first: `fill+: .2` lightens it. After the body the cell is
 masked by `shape`: `circle`, `square` or `diamond`, each `size` wide,
 `none`, or a signed distance, below 0 inside:
 `shape: polygon(du, dv, .4, 6)`. `size` alone masks with a square.

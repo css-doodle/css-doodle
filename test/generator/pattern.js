@@ -112,9 +112,9 @@ test('a match block assigns to a variable of an enclosing scope', () => {
 
 test('a name nothing knows reads 0, so the shader still compiles', () => {
     let messages = [];
-    let s = draw('grid: 4; k: fill; fill: grid / 4, foo.xy;', extra, m => messages.push(m)).fragment;
+    let s = draw('grid: 4; k: shape; fill: grid / 4, foo.xy;', extra, m => messages.push(m)).fragment;
     assert.match(s, /float g_1 = 0\.0;\s*g_color = vec4\(vec3\(\(0\.0 \/ 4\.0\), vec2\(0\.0\)\), 1\.0\);/);
-    assert.deepEqual(messages, ['invalid fill', 'use X,Y', 'unknown foo', 'unused k']);
+    assert.deepEqual(messages, ['invalid shape', 'use X,Y', 'unknown foo', 'unused k']);
 });
 
 test('an assignment to a swizzle writes those channels', () => {
@@ -330,6 +330,17 @@ test('fill accepts vec2 and bool; other vector types are rejected', () => {
     let messages = [];
     draw('fill: mat2(1)', extra, m => messages.push(m));
     assert.deepEqual(messages, ['invalid fill']);
+});
+
+test('fill reads the color so far', () => {
+    let messages = [];
+    let read = code => draw(code, extra, m => messages.push(m)).fragment.replace(/\s+/g, ' ');
+    assert.ok(read('fill: red; fill+: .5uv.y').includes('g_color = vec4((g_color.rgb + (.5 * uv.y)), 1.0);'));
+    assert.ok(read('fill: red; k*3 { fill: mix(fill, red, .2) }').includes('g_color = vec4(mix(g_color.rgb, vec3(1.0, 0.0, 0.0), .2), 1.0);'));
+    assert.ok(read('fill: red; match(x > 1) { fill*: .5 }').includes('g_color = vec4((g_color.rgb * .5), 1.0);'));
+    assert.ok(read('fill: red; lum: dot(fill, vec3(.3, .6, .1)); fill: lum').includes('float g_1 = dot(g_color.rgb, vec3(.3, .6, .1));'));
+    assert.ok(draw('marks: 9; fill: red; fill+: .3random()', extra, m => messages.push(m)).vertex.includes('g_color = vec4((g_color.rgb + '));
+    assert.deepEqual(messages, []);
 });
 
 test('size and shape reject vectors', () => {

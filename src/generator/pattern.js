@@ -708,7 +708,7 @@ export default function drawPattern(code, extra, warn = () => {}, filter) {
     if (filter) tokens.unshift({ type: 'texture', name: 'source' });
     let ctx = {
         extra, warn, id: 0, sites: 0, vars: [], types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2' }, counts: new Map(), readonly: new Set(), declared: new Set(),
-        unknown: colorReader(extra, name => warn(name == 'grid' ? 'use X,Y' : `${/^(fill|shape)$/.test(name) ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
+        unknown: colorReader(extra, name => warn(name == 'grid' ? 'use X,Y' : `${name === 'shape' ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
     };
     let find = name => tokens.findLast(t => t.type === 'statement' && t.name === name);
     let grid = find('grid'), marks = find('marks');
@@ -730,6 +730,8 @@ export default function drawPattern(code, extra, warn = () => {}, filter) {
         }
     }
     let body = '', root = newScope();
+    root.ids.fill = 'g_color.rgb';
+    ctx.types['g_color.rgb'] = 'vec3';
     if (ctx.marks) {
         root.ids.place = 'g_place';
         ctx.types.g_place = 'vec2';
