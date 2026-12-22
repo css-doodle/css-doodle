@@ -1159,6 +1159,7 @@ test('the grid of a pattern takes a space as a separator and no words', () => {
     assert.deepEqual(warnings('grid: dots 10; fill: red;'), ['unknown dots']);
     assert.deepEqual(warnings('grid: var(--n) x2; fill: red;'), ['unknown var(--n)']);
     assert.deepEqual(warnings('marks: var(--n); place: pos;'), ['unknown var(--n)']);
+    assert.deepEqual(warnings('grid: 5xvar(--n); fill: red;'), ['unknown 5xvar(--n)']);
     assert.deepEqual(warnings('marks: 4; place: 1;'), ['invalid place']);
     assert.deepEqual(warnings('marks: 4; shape: abs(du) - .3;'), ['unnamed shape']);
     assert.deepEqual(warnings('marks: 4; repeat(3) { place: pos; }'), ['misplaced place']);
