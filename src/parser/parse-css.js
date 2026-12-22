@@ -589,7 +589,7 @@ function parseUse(cur) {
     let pos = head?.pos;
     let ctx = cur.ctx;
     let extra = ctx.extra;
-    let read = name => extra?.getVariable ? extra.getVariable(name) : '';
+    let read = name => extra?.getVariable?.(name);
     let statements = [];
     for (let [node] of parseValue(cur)) {
         if (!node || node.type !== 'text') continue;
@@ -601,6 +601,10 @@ function parseUse(cur) {
             let names = [p, ...p.fallback || []].map(n => n.name);
             let name = names.find(read) ?? names.at(-1);
             let rule = read(name);
+            if (!rule) {
+                if (rule === '') warn(ctx, 'empty ' + name, pos);
+                continue;
+            }
             if (ctx.using.includes(name)) {
                 warn(ctx, 'recursive ' + name, pos);
                 continue;

@@ -9,7 +9,7 @@ export default async function image(code = '', options = {}) {
     let skip = () => (needs.add('shader'), Promise.resolve());
     let svg = '';
     let host = {
-        extra: { getVariable: () => '', getRgbaColor: () => void needs.add('color') },
+        extra: { getRgbaColor: () => void needs.add('color') },
         getMaxGrid: () => 64,
         report: list => warnings.push(...list),
         hasAttribute: () => false,

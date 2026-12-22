@@ -53,7 +53,7 @@ export default async function prerender(code = '', options = {}) {
         extra: {
             getVariable: name => {
                 let value = variables[name];
-                if (value === undefined) needs.add('variables');
+                if (value === undefined) return void needs.add('variables');
                 return removeParens(String(value ?? '').trim());
             },
             getRgbaColor: () => void needs.add('color'),

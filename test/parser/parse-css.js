@@ -159,6 +159,15 @@ test('@use inlines a variable at the top level, in pseudos and in conds', () => 
     assert.equal(cond.styles[0].property, 'color');
 });
 
+test('@use warns on a variable that reads empty, not on one it has no way to read', () => {
+    let code = '@use: var(--none); margin: 0;';
+    let messages = extra => parseCss(code, extra).warnings.map(w => w.message);
+    assert.deepEqual(messages({ getVariable: () => '' }), ['empty --none']);
+    assert.deepEqual(messages(), []);
+    code = '@use: var(--none, var(--rule));';
+    assert.deepEqual(messages({ getVariable: name => name === '--rule' ? 'color: red;' : '' }), []);
+});
+
 test('a call in a stored body binds bare names, also when the body is only calls', () => {
     let value = code => parseCss(code).find(r => r.property === '--w').value[0].map(n => n.value).join('').replace(/\s+/g, ' ');
     let step = '--step(k): (box { size: .2 * k }); ';

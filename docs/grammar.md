@@ -90,7 +90,9 @@ the whole value each: `--x, --y: 1, 2` ≡ `--x: 1; --y: 2`.
 `@use: var(--rule)` inserts the statements stored in a custom property;
 a name, `@use: gradient-2d`, first loads that addon from
 `@css-doodle/addons`. Inserted text calls the sheet's functions, and
-the ones it defines stay inside it.
+the ones it defines stay inside it. A property that reads empty warns:
+a browser with CSS `@function` empties a page property that holds
+`--name(`, so define functions in the doodle.
 
 ### Function definitions
 
@@ -633,6 +635,6 @@ No error is fatal: every input produces a doodle, unknown properties
 and at-rules pass through, and an unknown function emits as `@name`.
 Each problem is reported once per component: an unclosed `(`, a
 function that calls itself, an undefined `$name()`, or `$name` in
-`@paint`, a `@use` cycle, an unknown or unused name, a misplaced
-statement, or an expression part that cannot be placed. In `@paint`
+`@paint`, a `@use` cycle or empty property, an unknown or unused name,
+a misplaced statement, or an expression part that cannot be placed. In `@paint`
 and `@scene` an undeclared name reads 0.
