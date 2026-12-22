@@ -598,13 +598,9 @@ function parseUse(cur) {
             continue;
         }
         for (let p of parseVar(node.value)) {
-            let name = p.name;
+            let names = [p, ...p.fallback || []].map(n => n.name);
+            let name = names.find(read) ?? names.at(-1);
             let rule = read(name);
-            for (let n of p.fallback || []) {
-                if (rule) break;
-                name = n.name;
-                rule = read(name);
-            }
             if (ctx.using.includes(name)) {
                 warn(ctx, 'recursive ' + name, pos);
                 continue;

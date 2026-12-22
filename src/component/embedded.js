@@ -429,8 +429,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                 if (host.observers.get(id) !== observer) return;
                 let size = measure();
                 if (size.width === width && size.height === height) return;
-                width = size.width;
-                height = size.height;
+                ({ width, height } = size);
                 if (renders.get(id).animated) {
                     let token = ++latest;
                     loadTextures().then(result => {

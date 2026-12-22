@@ -2,7 +2,7 @@ import { readShapes, degrees, partsOf } from '../parser/parse-shape-commands.js'
 import { textOf, itemsOf } from '../parser/tokenizer.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
 import { outline } from './shapes.js';
-import { away } from './tiling.js';
+import { away, segments } from './tiling.js';
 import { bounds, lists, hull } from './polygon.js';
 import { HELPERS, DERIVATIVES, NAME, cssColor, colorReader, compileValue, words } from './pattern.js';
 import { reads, used } from '../parser/parse-body.js';
@@ -128,11 +128,7 @@ const enclose = (balls, k = 0, n = balls.length) => {
 const TILE = 256;
 
 const bake = memo((key, x0, y0, S) => {
-    let rings = JSON.parse(key), F = [], C = [], at = 0, step = S / TILE, data = new Float32Array(TILE * TILE);
-    for (let ring of rings) ring.forEach(([bx, by], i) => {
-        let [ax, ay] = ring.at(i - 1), dx = bx - ax, dy = by - ay;
-        F.push(ax, ay, dx, dy, 1 / (dx * dx + dy * dy || Infinity));
-    });
+    let rings = JSON.parse(key), F = segments(rings), C = [], at = 0, step = S / TILE, data = new Float32Array(TILE * TILE);
     let size = 5 * Math.ceil(Math.sqrt(F.length / 5));
     for (let ring of rings) {
         let end = at + 5 * ring.length;

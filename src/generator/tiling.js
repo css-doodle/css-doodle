@@ -529,12 +529,17 @@ function inset(p, x, y, d, q = p) {
     return f > 0 ? scale(q, [x, y], f) : [];
 }
 
-function nearest(rings) {
+function segments(rings) {
     let segs = [];
     for (let ring of rings) ring.forEach(([bx, by], i) => {
         let [ax, ay] = ring.at(i - 1), dx = bx - ax, dy = by - ay;
         segs.push(ax, ay, dx, dy, 1 / (dx * dx + dy * dy || Infinity));
     });
+    return segs;
+}
+
+function nearest(rings) {
+    let segs = segments(rings);
     return (x, y) => {
         let d = Infinity;
         for (let i = 0; i < segs.length; i += 5) d = min(d, away(segs, i, x, y));
@@ -710,5 +715,5 @@ function simplify({ f, g, n }, tol) {
 
 export {
     scatter, voronoi, colors, shrink, lattice, penrose, conway, delaunay, border, reacher, tiles, shake, bend,
-    inset, nearest, away, halfplane, pack, slice, centre, contains, edges, noiseOf, PHI,
+    inset, segments, nearest, away, halfplane, pack, slice, centre, contains, edges, noiseOf, PHI,
 };

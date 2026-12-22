@@ -89,6 +89,11 @@ function opened(text) {
     return true;
 }
 
+function dropParens(text) {
+    while (text !== (text = text.replace(/\([^()]*\)/g, '')));
+    return text;
+}
+
 function fixedAt(before, after) {
     return /\b(grid|marks)\s*:[^;{}]*$|\brepeat\([^()]*$/.test(before)
         || /\*([\w.]+-)?\s*$/.test(before) && /^[-\w.$*\s]*\{/.test(after)
@@ -621,8 +626,7 @@ class Rules {
                 if (Object.hasOwn(this.vars.host, key) && !Object.hasOwn(group, key) && !Object.hasOwn(this.vars.container, key) && /^[-+]?(\d*\.)?\d+(e[-+]?\d+)?$/i.test(value) && !fixedAt(before, after)) return `var(${key})` + rest;
                 let id = placeholderId(value);
                 if (id && this.doodles[id]) return `@doodle(${this.doodles[id].doodle})` + rest;
-                let bare = value;
-                while (bare !== (bare = bare.replace(/\([^()]*\)/g, '')));
+                let bare = dropParens(value);
                 let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());
                 if (/[\d.]$/.test(before) && /^[\d.]/.test(value)
                     || math && (/[-+*/^<>=!&|]$/.test(before.trimEnd()) || /^\s*[-+*/^<>=!&|.]/.test(after))
@@ -670,8 +674,7 @@ class Rules {
             let text = String(group[name]);
             let bare = text.replace(/"[^"]*"|'[^']*'/g, '');
             if (hasPlaceholder(bare)) continue;
-            while (bare !== (bare = bare.replace(/\([^()]*\)/g, '')));
-            if (!/[;{}]/.test(bare)) variables += `${name}: ${inherit && text.includes('var(') ? `var(${name})` : text};`;
+            if (!/[;{}]/.test(dropParens(bare))) variables += `${name}: ${inherit && text.includes('var(') ? `var(${name})` : text};`;
         }
         variables = variables.replace(/var\(--cssd-(utime|UTime)\)/g, (_, n) => n == 'utime' ? '@t' : '@T');
         return variables ? `:doodle {${variables}}` + value : value;

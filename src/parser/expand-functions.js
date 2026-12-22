@@ -1,7 +1,6 @@
 import { textOf, itemsOf } from './tokenizer.js';
 import { RE_NAME_TOKEN, tokenEnd, adjacent, nameLength, isNamePart, isNameStart, tokensOf } from './css-tokens.js';
 import { loopHeads } from './parse-pattern.js';
-import { hasEntries } from '../lib/type.js';
 import { defaultContext } from '../core/calc.js';
 
 export function warn(ctx, msg, pos) {
@@ -49,6 +48,11 @@ function nameEnd(tokens, i, dash) {
 
 function runEnd(tokens, i) {
     while (tokens[i + 1] && adjacent(tokens[i], tokens[i + 1]) && (RE_NAME_TOKEN.test(tokens[i + 1].value) || tokens[i + 1].isSymbol('$', '@'))) i++;
+    return i;
+}
+
+function runStart(tokens, i) {
+    while (i >= 0 && RE_NAME_TOKEN.test(tokens[i].value) && adjacent(tokens[i], tokens[i + 1])) i--;
     return i;
 }
 
@@ -139,9 +143,9 @@ export default function expandFunctions(source, ctx, chain = []) {
         }
     }
     let text = rest + source.slice(from);
-    if (!hasEntries(defs) && !(tokens.length && /@svg\(/i.test(text))) return source;
     let names = [];
     for (let name in defs) names.push(name);
+    if (!names.length && !(tokens.length && /@svg\(/i.test(text))) return source;
     CALLS.set(defs, new RegExp(`(${names.join('|')})([\\w.%$@-]*\\(|\\.[@$])`));
     return expandCalls(text, defs, ctx, chain);
 }
@@ -539,15 +543,13 @@ function inWord(tokens, i, end) {
 }
 
 function linkAt(tokens, i) {
-    let j = i - 1;
-    if (!tokens[j]?.value.endsWith('.')) return false;
-    while (j >= 0 && RE_NAME_TOKEN.test(tokens[j].value) && adjacent(tokens[j], tokens[j + 1])) j--;
+    if (!tokens[i - 1]?.value.endsWith('.')) return false;
+    let j = runStart(tokens, i - 1);
     return !!tokens[j]?.isSymbol('@') && adjacent(tokens[j], tokens[j + 1]);
 }
 
 function mathOpen(tokens, i, defs) {
-    let j = i - 1;
-    while (j >= 0 && RE_NAME_TOKEN.test(tokens[j].value) && adjacent(tokens[j], tokens[j + 1])) j--;
+    let j = runStart(tokens, i - 1);
     if (!tokens[j] || !adjacent(tokens[j], tokens[j + 1])) return PLAIN;
     let name = textOf(tokens.slice(j + 1, i));
     if (tokens[j].isSymbol('$')) return name && callAt(tokens, j + 1, defs) ? ARGS : MATH;
