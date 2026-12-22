@@ -260,7 +260,7 @@ before a letter composes calls, rightmost first, or calls a variant,
 `@plot.scatter()`. `$(expr)` evaluates an expression (§8), and a unit
 adjacent after it is appended. `$name()` calls the function `--name()`
 (§2) and composes as a built-in does; `$name` reads the variable `name`
-(§8).
+(§8). Neither `@name` nor `$name` ends in `-`: `@i-$b` is `@i - $b`.
 
 ```text
 --s: 50

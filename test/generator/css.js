@@ -591,6 +591,16 @@ test('a variable holding a body keeps its parentheses before a count or a block,
     assert.equal(source('--s: (sphere); background: @scene($s { r: .2 });'), 'sphere { r: .2 }');
 });
 
+test('a minus adjacent after a name subtracts what follows', () => {
+    let all = '--k: 5; --j: 2; ';
+    assertContains(all + '--a: ($k-$j); --b: ($k-@i); --c: ($k-(1+2)); --d: $k-$j-$j;', '--a:(5-2);', '--b:(5-1);', '--c:(5-(1+2));', '--d:5-2-2;');
+    assertContains(all + '--e: $(2 * ($k-$j)); --f: $(k-2)px; --g: ($k-.5);', '--e:6;', '--f:3px;', '--g:(4.5);');
+    assertContains(all + '--h: (@i-$k); --l: $(2 * (@i-$k)); --m: @m2(@n-@N);', '--h:(1-5);', '--l:-8;', '--m:1-2,2-2;');
+    assert.deepEqual(compile(all + '--c: ($k-(1+2));').warnings, []);
+    // inside a name it is still a part of it
+    assertContains('--a-b: 9; --c: $a-b; --d: $a-b-$a-b;', '--c:9;', '--d:9-9;');
+});
+
 test('$ inside a sequence tracks the iteration variables', () => {
     assertContains('@grid: 1; --l: @M4($(@n*2));', '--l:2 4 6 8;');
     assertContains('@grid: 1; --l: @m(3.8, @n);', '--l:1,2,3,4;');

@@ -203,6 +203,11 @@ function parseFunc(cur) {
         end += t.value.length;
         cur.next();
     }
+    while (/[^@-]-+$/.test(name)) {
+        name = name.slice(0, -1);
+        end--;
+        cur.i--;
+    }
     let last = cur.peek(-1), dots = last.value.match(/\.*$/)[0].length;
     let next = cur.peek();
     if (!bare && dots && name.length - dots > 1 && !(next?.index === end && next.isSymbol('@', '$', '('))) {
