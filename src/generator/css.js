@@ -632,7 +632,7 @@ class Rules {
                 let math = !/[,;{}]/.test(bare) && /[-+*/^<>=!&|\s]/.test(bare.trim());
                 if (/[\d.]$/.test(before) && /^[\d.]/.test(value)
                     || math && (/[-+*/^<>=!&|]$/.test(before.trimEnd()) || /^\s*[-+*/^<>=!&|.]/.test(after))
-                    || /[;{}]/.test(bare) && /^\s*(\{|\*\s*\d)/.test(after)) {
+                    || /[;{}]/.test(bare) && /^\s*(\{|\*\s*[\d$])/.test(after)) {
                     value = `(${value})`;
                 }
                 return value + rest;

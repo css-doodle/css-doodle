@@ -586,6 +586,7 @@ test('a number declared on :doodle is read live in @paint and @scene math, and p
 test('a variable holding a body keeps its parentheses before a count or a block, as a call does', () => {
     let source = code => Object.values(compile(code).patterns)[0].source;
     assert.equal(source('--h: (box{size:1}); background: @scene($h { move: 1 0 0 } $h*2 { rotate: y 9n });'), '(box{size:1}) { move: 1 0 0 } (box{size:1})*2 { rotate: y 9n }');
+    assert.equal(source(':doodle { --n: 3 } --h: (box{size:1}); background: @scene($h*$n; $h*$n { move: 1 0 0 });'), '(box{size:1})*3; (box{size:1})*3 { move: 1 0 0 }');
     // a name alone still takes the block as its own rows
     assert.equal(source('--s: (sphere); background: @scene($s { r: .2 });'), 'sphere { r: .2 }');
 });
