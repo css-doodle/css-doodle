@@ -746,6 +746,38 @@ describe('component', { concurrency: 4 }, () => {
         assertColor(image, 30, 30, '#f00');
     }));
 
+    test('a var() that keeps changing draws a slow image smaller, and sharp once it rests, unless others change with it', () => chrome.withPage(async page => {
+        await page.evaluate(() => {
+            let P = WebGL2RenderingContext.prototype, fence = P.fenceSync, get = P.getSyncParameter, made = new WeakMap();
+            P.fenceSync = function (...a) {
+                let sync = fence.apply(this, a);
+                made.set(sync, performance.now());
+                return sync;
+            };
+            P.getSyncParameter = function (sync, name) {
+                return performance.now() - made.get(sync) < 80 ? this.UNSIGNALED : get.call(this, sync, name);
+            };
+        });
+        let widths = async (grid, change) => {
+            let el = await mount(page, `:doodle { --k: @tween(0); transition: --k ${change} linear } @grid: ${grid}; @content: @pattern(fill: var(--k), 0, 0);`);
+            await settle(page, el);
+            return el.evaluate(async el => {
+                let canvas = el.shadowRoot.querySelector('canvas'), seen = [], end = performance.now() + 1600;
+                el.style.setProperty('--k', 1);
+                while (performance.now() < end) {
+                    await new Promise(requestAnimationFrame);
+                    seen.push(canvas.width);
+                }
+                return [Math.min(...seen), seen.at(-1)];
+            });
+        };
+        let [least, last] = await widths('1 / 100px', '.8s');
+        assert.ok(least < 100, `${least}`);
+        assert.equal(last, 100);
+        assert.deepEqual(await widths('1 / 100px', '0s'), [100, 100]);
+        assert.deepEqual(await widths('2x1 / 200px 100px', '.8s'), [100, 100]);
+    }));
+
     test('var() holding something other than a number is reported', () => chrome.withPage(async page => {
         let el = await mount(page, ':doodle { --c: red; --a: 30deg; --p: .5 .3 } @grid: 1 / 60px; background: @pattern(fill: var(--c), var(--a), var(--p));');
         await shot(page, el);

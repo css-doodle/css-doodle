@@ -345,7 +345,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     const listen = () => {
         let probe = host.shadowRoot.appendChild(document.createElement('i')), still, check = () => {
             let next = read(element);
-            if (String(next) !== String(props)) props = next, still = 0, queue();
+            if (String(next) !== String(props)) props = next, still = 0, quick ||= queued && checks.size < 2, queue();
             if (++still >= 3) checks.delete(check);
         }, wake = () => {
             still = 0;
