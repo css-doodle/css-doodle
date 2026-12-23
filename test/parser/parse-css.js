@@ -1184,6 +1184,12 @@ test('a value function reads the caller until it assigns a name, and never write
         'k*5 {f_1_s: 0; f_1_i*2 f_1_k*3 { f_1_s: f_1_s + k; } f_1_result: f_1_s; fill: f_1_result; }');
     assert.equal(paintOf(`--f(): { s: 0; match { k*2 { s: 1; } else { k*1-3 { s: s + k; } } } result: s; }; @content: @pattern(k: 1; fill: $f(););`),
         'k: 1;f_1_s: 0; match { k*2 { f_1_s: 1; } else { f_1_k*1-3 { f_1_s: f_1_s + f_1_k; } } } f_1_result: f_1_s; fill: f_1_result;');
+    assert.equal(paintOf(`--f(k): { s: 0; k*3 { s: s + k; } result: s + k; }; @content: @pattern(fill: $f(7););`),
+        'f_1_s: 0; f_1_k*3 { f_1_s: f_1_s + f_1_k; } f_1_result: f_1_s + 7; fill: f_1_result;');
+    assert.equal(paintOf(`--f(k): { s: 0; k*3 { s: s + k; k: 1 } result: s + k; }; @content: @pattern(fill: $f(7););`),
+        'f_1_s: 0; f_1_k*3 { f_1_s: f_1_s + f_1_k; f_1_k: 1 } f_1_result: f_1_s + 7; fill: f_1_result;');
+    assert.equal(paintOf(`--f(): { k: 5; k*3 { k*2 { s: k; } s: k; } result: k; }; @content: @pattern(fill: $f(););`),
+        'f_1_k: 5; f_1_k*3 { f_1_k*2 { f_1_s: f_1_k; } f_1_s: f_1_k; } f_1_result: f_1_k; fill: f_1_result;');
     assert.equal(paintOf(`--f(c): { k*2 { c: c * .5; } result: c; }; @content: @pattern(col: vec3(1.); fill: $f(col););`),
         'col: vec3(1.);f_1_c: col; f_1_k*2 { f_1_c: f_1_c * .5; } f_1_result: f_1_c; fill: f_1_result;');
     // a texture block is CSS, its declarations are no names

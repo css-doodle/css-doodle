@@ -451,7 +451,7 @@ function valueCall(name, def, args, defs, ctx, chain) {
 function renameLocals(text, prefix) {
     let tokens = tokensOf(text);
     let declared = new Set(), waiting = [], targets = new Set(), nested = new Set(), arms = [];
-    let out = '', from = 0, depth = 0, atStart = true, quote = false, item = 0, count = 1, head = 0, list = -1, row = 0;
+    let out = '', from = 0, depth = 0, atStart = true, quote = false, item = 0, count = 1, head = 0, list = -1, row = 0, loops = [];
     let named = t => t.isWord() && t.value[0] !== '.' || t.isSymbol('_');
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i];
@@ -470,11 +470,11 @@ function renameLocals(text, prefix) {
         if (!depth && t.isSymbol(';', '{', '}')) {
             if (t.isSymbol('{')) {
                 let lead = textOf(tokens.slice(head, i)).trim(), close = RE_TEXTURE_HEAD.test(lead) && closing(tokens, i);
-                arms.push(lead === 'match');
+                arms.push(lead === 'match' ? null : loops);
                 if (close !== false) i = close < 0 ? tokens.length : close - 1;
             }
-            if (t.isSymbol('}')) arms.pop();
             waiting.forEach(n => declared.add(n));
+            if (t.isSymbol('}')) arms.pop()?.forEach(n => declared.delete(n));
             waiting = [];
             atStart = true;
             item = 0;
@@ -484,7 +484,8 @@ function renameLocals(text, prefix) {
             head = i;
             list = listColon(tokens, i);
             row = out.length + t.index - from;
-            if (!arms.at(-1)) loopNames(tokens, i).forEach(n => declared.add(n));
+            loops = arms.at(-1) === null ? [] : loopNames(tokens, i).filter(n => !declared.has(n));
+            loops.forEach(n => declared.add(n));
         }
         if (item && !depth && t.isSymbol(',')) {
             out += text.slice(from, t.index) + `; ${prefix}_result_${++item}:`;
