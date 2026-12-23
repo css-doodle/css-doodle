@@ -33,7 +33,7 @@ import { css } from '../lib/tagged-template.js';
 const RE_OP_PREFIX = /^[\+\*\-\/%][\-\.\d\s]/;
 const RE_OP_SUFFIX = /[\+\*\-\/]$|\D%$/;
 const RE_LIVE = /\b(var|calc)\(/;
-const RE_LETTER = /^[a-zA-Z]/;
+const RE_EASING = /^[a-zA-Z]|^(?![+*\/%]|-[-.\d\s]).*(\b|\d)t\b/s;
 
 const MAX_SCATTER = 8192;
 const SCATTER_OUTLINE = 360;
@@ -80,7 +80,7 @@ function calcWith(base) {
 
 function calcWithEasing(t) {
     return (head = '', ...args) => {
-        if (RE_LETTER.test(head)) {
+        if (RE_EASING.test(head)) {
             return calcWith(getEasingFunction(head)(t))(...args);
         }
         return calcWith(t)(head, ...args);

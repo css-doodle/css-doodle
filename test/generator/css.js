@@ -115,6 +115,23 @@ test('@xX, @Xx, @iI and @Ii run from either end, eased like @nN', () => {
     assert.deepEqual(values('--a: @dx;', '--a'), ['-1.5', '-0.5', '0.5', '1.5']);
 });
 
+test('an easing is any expression that reads t, an operation starts with its operator', () => {
+    let values = head => [...cells(`--a: @iI(${head});`, '4x1').matchAll(/--a:([^;]+)/g)].map(m => m[1]);
+    let same = (head, fn) => assert.deepEqual(values(head).map(v => +(+v).toFixed(6)), [.25, .5, .75, 1].map(t => +fn(t).toFixed(6)), head);
+    same('1 - t^2', t => 1 - t * t);
+    same('1-t', t => 1 - t);
+    same('(1 - t)^2', t => (1 - t) ** 2);
+    same('2 - 2t', t => 2 - 2 * t);
+    same('-(cos(π * t) - 1) / 2', t => (1 - Math.cos(Math.PI * t)) / 2);
+    same('π * t', t => Math.PI * t);
+    same('1 - t^2, *100', t => (1 - t * t) * 100);
+    assert.deepEqual(values('* t'), ['calc(0.25 * t)', 'calc(0.5 * t)', 'calc(0.75 * t)', 'calc(1 * t)']);
+    assert.equal(values('* var(--t)')[0], 'calc(0.25 * var(--t))');
+    assert.equal(values('*var(--t)')[0], values('*var(--k)')[0]);
+    assert.deepEqual(values('*10pt'), ['2.5pt', '5pt', '7.5pt', '10pt']);
+    assert.deepEqual(values('-1'), ['-0.75', '-0.5', '-0.25', '0']);
+});
+
 test('@rep repeats with no separator, @once evaluates once per site, @lr repeats the last value, @p() the last list', () => {
     assert.equal(cells('--a: @rep(3, ab);'), '#c-1-1-1 {--a:ababab;}');
     let [first, ...rest] = cells('--a: @m3(@once(@r(100)));').match(/--a:([^;]+)/)[1].split(',');
