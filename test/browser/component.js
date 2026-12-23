@@ -778,6 +778,46 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await widths('2x1 / 200px 100px', '.8s'), [100, 100]);
     }));
 
+    test('a var() that changes out of view waits to draw until it rests or comes back into view', () => chrome.withPage(async page => {
+        await page.evaluate(() => {
+            document.body.style.height = '5000px';
+            let P = WebGL2RenderingContext.prototype, draw = P.drawArrays;
+            window.draws = 0;
+            P.drawArrays = function (...a) {
+                window.draws++;
+                return draw.apply(this, a);
+            };
+        });
+        const scroll = async (el, y, away) => {
+            await page.evaluate(y => window.scrollTo(0, y), y);
+            await within(el.evaluate((el, away) => new Promise(resolve => {
+                (function check() { el.hasAttribute('cssd-offscreen') === away ? resolve() : setTimeout(check, 20); })();
+            }), away), 5000, 'the viewport was not seen to change');
+            await frames(page, 4);
+        };
+        const drawn = async ms => {
+            let start = await page.evaluate(() => window.draws);
+            await page.waitForTimeout(ms);
+            return await page.evaluate(() => window.draws) - start;
+        };
+        let el = await mount(page, ':doodle { --k: @tween(0); transition: --k .6s linear } @grid: 1 / 60px; @content: @pattern(fill: var(--k), 0, 0);');
+        await settle(page, el);
+        await scroll(el, 3000, true);
+        await el.evaluate(el => el.style.setProperty('--k', 1));
+        assert.equal(await drawn(300), 0);
+        assert.equal(await drawn(900), 1);
+        assertColor((await shot(page, el)).image, 30, 30, '#f00');
+        await el.evaluate(el => el.remove());
+
+        el = await mount(page, ':doodle { --k: @tween(0); animation: a 1s infinite alternate } @keyframes a { to { --k: 1 } } @grid: 1 / 60px; @content: @pattern(fill: var(--k), 0, 0);');
+        await scroll(el, 0, false);
+        assert.ok(await drawn(400) > 3, 'still in view');
+        await scroll(el, 3000, true);
+        assert.equal(await drawn(400), 0);
+        await scroll(el, 0, false);
+        assert.ok(await drawn(400) > 3, 'still once back in view');
+    }));
+
     test('var() holding something other than a number is reported', () => chrome.withPage(async page => {
         let el = await mount(page, ':doodle { --c: red; --a: 30deg; --p: .5 .3 } @grid: 1 / 60px; background: @pattern(fill: var(--c), var(--a), var(--p));');
         await shot(page, el);
