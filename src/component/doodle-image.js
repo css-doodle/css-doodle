@@ -24,37 +24,21 @@ export function frameSvg(svg, width, height) {
 
 export function createReplacer(host, compiled, inside) {
     const { doodles, patterns } = compiled;
-    const unset = () => Promise.resolve();
-    const { pattern = unset } = host.draw ?? {};
-    const groups = [
-        [doodles, (id, v) => doodleToImage(host, v.doodle, { ...v, instance: id, compiled })
-            .then(url => `url("${url}")`)],
-        [patterns, (id, v) => pattern(host, { ...v, compiled, inside }).then(url => url ?? `var(--${id})`)],
-    ];
-    return input => {
-        let present = new Set();
-        for (let [, id] of input.matchAll(RE_PLACEHOLDER)) {
-            present.add(id);
-        }
-        let tasks = [];
-        for (let [map, toImage] of groups) {
-            for (let [id, value] of Object.entries(map)) {
-                if (present.has(id)) {
-                    tasks.push(toImage(id, value).then(text => [id, text]));
-                }
-            }
-        }
-        if (!tasks.length) {
-            return Promise.resolve(input);
-        }
-        return Promise.all(tasks).then(mappings => {
-            let targets = new Map(mappings);
-            return input.replace(RE_PLACEHOLDER, (m, id) => targets.get(id) ?? m);
-        }).catch(err => {
+    const { pattern = async () => {} } = host.draw ?? {};
+    const toImage = async id => doodles[id]
+        ? `url("${await doodleToImage(host, doodles[id].doodle, { ...doodles[id], instance: id, compiled })}")`
+        : await pattern(host, { ...patterns[id], compiled, inside }) ?? `var(--${id})`;
+    return async input => {
+        let present = new Set(Array.from(input.matchAll(RE_PLACEHOLDER), ([, id]) => id));
+        let ids = Object.keys({ ...doodles, ...patterns }).filter(id => present.has(id));
+        try {
+            let images = new Map(await Promise.all(ids.map(async id => [id, await toImage(id)])));
+            return input.replace(RE_PLACEHOLDER, (m, id) => images.get(id) ?? m);
+        } catch (err) {
             console.error(err);
             return input;
-        });
-    }
+        }
+    };
 }
 
 const renders = new WeakMap();
