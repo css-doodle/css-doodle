@@ -542,7 +542,7 @@ export const shapeWarnings = memo((input, paint) => {
 export default function generateShape(input, range = {}, modifier) {
     if (input.includes('(')) input = unwrap(input);
     let [head, more = ''] = input.split(/;([^]*)/);
-    let preset = input.includes('{') ? undefined : presetOf(head);
+    let preset = input.includes('{') && parseShapeCommands(input).blocks ? undefined : presetOf(head);
     let rules = parseShapeCommands(preset === undefined ? input : preset + ';' + more);
     if (!rules.blocks) {
         if (pairsOf(rules.points)) {

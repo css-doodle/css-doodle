@@ -693,6 +693,9 @@ test('a match block draws its rows where its test holds', () => {
     let tri = 'points: 0 .8, .7 -.5, -.7 -.5';
     assert.equal(shape(`${tri}; match(1 > 0) { grow: .1 }`), shape(`${tri}; grow: .1`));
     assert.equal(shape(`${tri}; grow: max(.1, 0)`), shape(`${tri}; grow: .1`));
+    assert.equal(shape('square; match(1 > 0) { scale: .5 }'), shape('square; scale: .5'));
+    assert.equal(shape('star 5; match { 1 < 0 { rotate: 9 } else { rotate: 20 } }'), shape('star 5; rotate: 20'));
+    assert.equal(shape('square; circle { scale: .5 }'), shape('circle { scale: .5 }'));
 });
 
 test('a row that runs into the next row or shape is reported', () => {
