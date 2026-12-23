@@ -173,10 +173,13 @@ function atlas(fields, cols, rows) {
 const repeating = r => r.name === 'repeat' || r.name === 'place';
 const repeats = node => node.rows.some(repeating);
 
+const unlit = node => textOf(node.rows.findLast(r => r.name === 'light')?.value || []).trim() === 'none';
+
 function isVar(node, name) {
     return !COMMANDS.has(name) && name !== 'fill' && name !== 'shine' && !SHAPES[node.name]?.includes(name)
         && !(name === 'smooth' && (GROUPS[node.name] || node.count))
-        && !(name === 'skip' && repeats(node));
+        && !(name === 'skip' && repeats(node))
+        && !(name === 'light' && unlit(node));
 }
 
 function checkAll(node, warn, unread, code, copy) {
@@ -288,6 +291,7 @@ export default function drawScene(code, extra, report = () => {}) {
             else if (first.p === p) return;
             else sites = first.sites;
             names = { __proto__: names };
+            if (unlit(node)) names.light = '1.0';
             for (let { name, value: text } of vars(node)) {
                 if (node !== root) misplacedColor(textOf(text));
                 let { type: t, code: c } = value(textOf(text), p), id = again && names['=' + c];
@@ -302,7 +306,7 @@ export default function drawScene(code, extra, report = () => {}) {
             }
             if (again) sites = end;
         };
-        let base = fill = next(), none = dist ? '1e5' : `vec4(${base}, 1e5)`;
+        let base = fill = next(), tint = ['vec3(0.9)', 'p'], plain = false, none = dist ? '1e5' : `vec4(${base}, 1e5)`;
         let T = dist ? 'float' : 'vec4', W = dist ? '' : '.w';
         let declare = (r, v = none) => out += `${T} ${r} = ${v};\n`;
         if (!dist) out += `vec3 ${base} = vec3(0.9)${SHADE};\n`;
@@ -565,19 +569,21 @@ export default function drawScene(code, extra, report = () => {}) {
         }
 
         function atom(node, p) {
-            let saved = [fill, gloss], outer = names, f = row(node, 'fill'), g = row(node, 'shine');
+            let saved = [fill, gloss, tint, plain], outer = names, f = row(node, 'fill'), g = row(node, 'shine'), off = unlit(node);
+            if (off) [gloss, plain] = ['', true];
             scope(node, p, true);
             misplacedColor(textOf(f) + textOf(g));
-            let c = f.length && color(textOf(f), p);
+            if (f.length) tint = [textOf(f), p];
+            let c = (f.length || off) && color(...tint);
             if (c && !dist) {
                 fill = next();
-                out += `vec3 ${fill} = ${c}${selfLit(c) ? (self = 1, '') : SHADE};\n`;
+                out += `vec3 ${fill} = ${c}${plain || selfLit(c) ? (self = 1, '') : SHADE};\n`;
             }
-            let k = g.length && first(g, p);
+            let k = g.length && !plain && first(g, p);
             if (k && !dist) out += `vec3 ${gloss = shiny = next()} = g_shine(${k});\n`;
             let r = shape(node, p);
             if (!GROUPS[node.name]) sym = ball.every(isFinite) && isFinite(+textOf(row(node, 'round'))) && MIRRORED[node.name];
-            [fill, gloss] = saved;
+            [fill, gloss, tint, plain] = saved;
             names = outer;
             return r;
         }

@@ -102,7 +102,7 @@ as an image.
 |------------|--------------------------------------------------------------------------|--------------------------------------------------------------------------|
 | Shapes     | the presets, `circle`, `square`, `star 6 .3`, `heart`, …; `shape` with `r`, `x`, `y`, `t` and `points`; `polygon { points }`; a body in parentheses | `sphere { r }`, `ellipsoid { r: x y z }`, `box { size }`, `cylinder { r; height }`, `cone { r: r1 r2; height }`, `torus { r: R r }`, `capsule { from; to; r }`, `polygon { points \| body; depth }`, `lathe { points \| body }`, `plane`, `sdf { d }`; a body in parentheses |
 | Steps      | `move: x y`, `rotate`, `scale: x [y]`, `mirror`, `grow`, `frame`         | the same in 3D, `rotate: [axis] angle, …`, and `repeat`, `place`, `twist` |
-| Attributes | `round`, `smooth`, `fill-rule`, `unit`, `direction`, `seed`, `turn`      | `round` on `box`, `cylinder` and `polygon`, `smooth`, `fill`, `shine`    |
+| Attributes | `round`, `smooth`, `fill-rule`, `unit`, `direction`, `seed`, `turn`      | `round` on `box`, `cylinder` and `polygon`, `smooth`, `fill`, `shine`, `light: none` |
 | Groups     | `union`, `subtract`, `intersect`, `exclude`                              | `union`, `subtract`, `intersect`                                         |
 | Space      | the box is 2 across, `0 0` at its center                                 | the shorter side shows 1 unit around the origin                          |
 
@@ -296,6 +296,10 @@ reaches the point, shadows included, and the scene leaves that fill as
 it is. `fill: #c3a066 * light` looks like `fill: #c3a066` under white
 light, and `floor(light * 4) / 4` paints in four steps. With
 `light: none` it reads 1.
+
+`light: none` on a shape or a group does the same for it alone, for a
+lamp, a lit window or a silhouette: `sphere { fill: #ffd878; light: none }`
+keeps its color in the shade, and still casts a shadow.
 
 **Sky.** `sky: c` paints where the rays miss the model, so the picture
 is no longer see-through. It reads `ray`, the way the pixel looks, `pos`

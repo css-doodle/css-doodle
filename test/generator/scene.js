@@ -662,6 +662,20 @@ test('a fill that reads light is lit already, and the others are shaded', () => 
     assert.deepEqual(scene('sphere { move: light 0 0 }').warnings, ['misplaced light']);
 });
 
+test('light: none on a shape or a group leaves its fill as the final color, and the others are shaded', () => {
+    let { body, warnings } = scene('plane { fill: white } sphere { light: none; shine: 1; fill: red } box { fill: red }');
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(body.match(/= vec3\(1\.0, 0\.0, 0\.0\).*;/g), ['* g_L', '', '* g_L'].map(v => `= vec3(1.0, 0.0, 0.0)${v && ' ' + v};`));
+    assert.doesNotMatch(body, /g_shine/);
+    let group = scene('union { light: none; sphere { fill: red * light } } box { fill: red * light }');
+    assert.deepEqual(group.warnings, []);
+    assert.deepEqual(group.body.match(/\(vec3\(1\.0, 0\.0, 0\.0\) \* .*?\)/g), ['(vec3(1.0, 0.0, 0.0) * 1.0)', '(vec3(1.0, 0.0, 0.0) * light)']);
+    let taken = scene('union { fill: red * light; shine: .5; box; sphere { light: none } }');
+    assert.match(taken.body, /\(vec3\(1\.0, 0\.0, 0\.0\) \* 1\.0\);\nvec4 g_\d+ = vec4\(g_\d+, length\(p\)/);
+    assert.deepEqual(scene('sphere { light: .5; fill: red * light }').warnings, []);
+    assert.deepEqual(scene('sphere { light: .5; fill: red }').warnings, ['unused light']);
+});
+
 test('shine adds the lights\' highlight on top of the lit fill, shapes taking their group\'s', () => {
     let { body, fragment, warnings } = scene('shadow: 1; union { shine: .8; sphere { r: .3 } box { size: .2; move: .4 0 0; shine: .2; fill: red } }');
     assert.deepEqual(warnings, []);
