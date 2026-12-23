@@ -15,7 +15,7 @@ import {
     insideTest, corners, hermite, wave, bounds, flatten, bridge, overlay, offset, recount, resample, toPairs,
 } from './polygon.js';
 import {
-    conway, reacher, scatter, voronoi, colors, lattice, penrose, delaunay, border, tiles, shake, bend, inset, shrink, nearest, halfplane, contains, pack, slice, centre, edges, noiseOf, PHI,
+    conway, reacher, scatter, voronoi, colors, lattice, penrose, delaunay, border, tiles, shake, bend, inset, swell, shrink, nearest, halfplane, contains, pack, slice, centre, edges, noiseOf, PHI,
 } from './tiling.js';
 import { glyphs, pathRings } from './trace.js';
 
@@ -440,7 +440,10 @@ function createShapePoints(props, lo, hi, raw) {
             let p = pieces[0]?.[0] || [], len = 0;
             for (let i = 0; i < p.length; i += 2) len = max(len, hypot(p[(i + 2) % p.length] - p[i], p[(i + 3) % p.length] - p[i + 1]));
             let tol = wide * 5e-4 / len;
-            return pieces.map(([p, c, kind, marks]) => tile([inset(p, ...c, gap / 2, edge ? bend(p, c, edge, classes, tol, toShape, marks) : p), c, kind]));
+            return pieces.map(([p, c, kind, marks]) => {
+                let q = edge ? bend(p, c, edge, classes, tol, toShape, marks) : p;
+                return tile([edge && gap < 0 ? swell(q, -gap / 2, isEmpty(props.gap) && !radius ? p : []) : inset(p, ...c, gap / 2, q), c, kind]);
+            });
         }
         let context = Object.assign(Object.create(defaultContext), props), near, seen;
         if (!Object.hasOwn(props, 'd')) Object.defineProperty(context, 'd', { get() {

@@ -809,6 +809,14 @@ test('with no gap, pieces overlap a hair, so the background never shows where th
         assert.deepEqual(plain.map(String), tiles(fn, 'square; gap: -.3').map(String));
     }
     assert.deepEqual(tiles(Function.tile.circle, 'square').map(String), tiles(Function.tile.circle, 'square; gap: 0').map(String));
+    for (let [fn, edge] of [[Function.tile.triangle, '.17sin(t)'], [Function.tile.grid, '.25sin(t)'], [Function.tile.grid, '(e - 1) * .1sin(5t)'], [Function.tile.hex, '.35sin(t)'], [Function.tile.hex, '0']]) {
+        let plain = tiles(fn, `square; edge: ${edge}`), outlines = plain.map(verts), over = (x, y) => outlines.filter(vs => inside(vs, [x, y])).length;
+        for (let t of tiles(fn, `square; edge: ${edge}; gap: 0`).filter(whole)) {
+            let vs = verts(t);
+            assert.ok(vs.every(([x, y], i) => over(x + .02, y + .01) && over(x - .02, y - .01) && over((x + vs.at(i - 1)[0]) / 2, (y + vs.at(i - 1)[1]) / 2) > 1), edge);
+            assert.ok(outlines[plain.findIndex(u => u.origin == t.origin)].some(p => String(p) == String(vs[0])), edge);
+        }
+    }
 });
 
 test('gap is worked out like the other numbers of a tiling', () => {

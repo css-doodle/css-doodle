@@ -529,6 +529,25 @@ function inset(p, x, y, d, q = p) {
     return f > 0 ? scale(q, [x, y], f) : [];
 }
 
+function swell(p, d, corners) {
+    let n = p.length, out = [], j = 0, ux, uy, last;
+    for (let i = -2; i < n; i += 2) {
+        let x = p.at(i), y = p.at(i + 1), dx = p[(i + 2) % n] - x, dy = p[(i + 3) % n] - y, len = hypot(dx, dy) || 1;
+        dx /= len, dy /= len;
+        if (x == corners[j] && y == corners[j + 1]) {
+            j += 2;
+            if (last > 4 * d) out.push(x + (uy - 4 * ux) * d, y - (ux + 4 * uy) * d);
+            out.push(x, y);
+            if (len > 4 * d) out.push(x + (dy + 4 * dx) * d, y - (dx - 4 * dy) * d);
+        } else if (i >= 0) {
+            let k = d / max(.5, 1 + ux * dx + uy * dy);
+            out.push(x + (uy + dy) * k, y - (ux + dx) * k);
+        }
+        ux = dx, uy = dy, last = len;
+    }
+    return out;
+}
+
 function segments(rings) {
     let segs = [];
     for (let ring of rings) ring.forEach(([bx, by], i) => {
@@ -714,5 +733,5 @@ function simplify({ f, g, n }, tol) {
 
 export {
     scatter, voronoi, colors, shrink, lattice, penrose, conway, delaunay, border, reacher, tiles, shake, bend,
-    inset, segments, nearest, away, halfplane, pack, slice, centre, contains, edges, noiseOf, PHI,
+    inset, swell, segments, nearest, away, halfplane, pack, slice, centre, contains, edges, noiseOf, PHI,
 };
