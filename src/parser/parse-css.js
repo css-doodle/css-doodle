@@ -6,6 +6,7 @@ import parseVar from './parse-var.js';
 import parseSvg from './parse-svg.js';
 import svgSourceOf from './svg-source.js';
 import { isSpecialSelector } from '../lib/selector.js';
+import { removeParens } from '../lib/type.js';
 
 const PI = String(Math.PI);
 const RE_KEYED = /^@(p|pick|r|ri|rand|random)$/;
@@ -416,7 +417,7 @@ function normalizeArgument(values) {
     if (ft?.type === 'text' && ed.type === 'text') {
         let cf = ft.value[0];
         let ce = ed.value.at(-1);
-        if (PAIRS[cf] === ce && (cf === '(' ? parensWrapWhole(values) : quotesWrapWhole(values, cf))) {
+        if (PAIRS[cf] === ce && wrapsWhole(values, cf)) {
             ft.value = ft.value.slice(1);
             ed.value = ed.value.slice(0, -1);
             cluster = true;
@@ -431,34 +432,10 @@ function normalizeArgument(values) {
     return Node.argument(values, cluster);
 }
 
-function textOfNodes(values) {
-    let str = '';
-    for (let v of values) {
-        if (v.type === 'text') str += v.value;
-    }
-    return str;
-}
-
-function parensWrapWhole(values) {
-    let str = textOfNodes(values);
-    let depth = 0;
-    for (let i = 0; i < str.length; ++i) {
-        let c = str[i];
-        if (c === '(') depth++;
-        else if (c === ')') {
-            depth--;
-            if (!depth && i !== str.length - 1) return false;
-        }
-    }
-    return !depth;
-}
-
-function quotesWrapWhole(values, quote) {
-    let str = textOfNodes(values);
-    for (let i = 1; i < str.length - 1; ++i) {
-        if (str[i] === quote && str[i - 1] !== '\\') return false;
-    }
-    return true;
+function wrapsWhole(values, open) {
+    let text = values.map(v => v.type === 'text' ? v.value : '').join('');
+    if (open === '(') return removeParens(text) !== text;
+    return !text.slice(1, -1).replaceAll('\\' + open, '').includes(open);
 }
 
 function parseDoodleBody(cur, start, name) {
@@ -791,22 +768,10 @@ function parseCondSelector(cur, brace) {
 }
 
 function parseKeyframes(cur, brace) {
-    let keyframes = { type: 'keyframes', name: '', steps: [] };
-    cur.next();
-    cur.next();
-    while (cur.peek().isSpace()) cur.next();
-
-    let start = cur.peek();
-    let end = start.index;
-    while (cur.i < brace) {
-        let t = cur.peek();
-        if (t.index !== end || t.isSpace()) break;
-        end += t.value.length;
-        cur.next();
-    }
-    keyframes.name = cur.source.slice(start.index, end);
-    if (!keyframes.name.length) {
-        warn(cur.ctx, 'unnamed @keyframes', start.pos);
+    let [name] = textOf(cur.tokens.slice(cur.i + 2, brace)).trim().split(/\s/);
+    let keyframes = { type: 'keyframes', name, steps: [] };
+    if (!name) {
+        warn(cur.ctx, 'unnamed @keyframes', solidAt(cur.tokens, cur.i + 2).pos);
     }
     cur.i = brace + 1;
 
