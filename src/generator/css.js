@@ -1216,9 +1216,11 @@ class Rules {
 
         styles.cells += this.layoutCells(this.root) + this.printGroups(this.root);
 
-        let nested = Object.values(this.doodles).map(d => d.doodle).join('');
-        let read = new Set([...(keyframes + Object.values(styles).join('') + nested).matchAll(/var\(\s*(--[\w-]+)/g)].map(m => m[1]));
-        for (let k in styles) styles[k] = styles[k].replace(/(?<![\w-])(--[\w-]+):\$\{[^}]*\};/g, (m, name) => read.has(name) ? m : '');
+        if (Object.values(styles).some(text => text.includes(':${'))) {
+            let nested = Object.values(this.doodles).map(d => d.doodle).join('');
+            let read = new Set([...(keyframes + Object.values(styles).join('') + nested).matchAll(/var\(\s*(--[\w-]+)/g)].map(m => m[1]));
+            for (let k in styles) styles[k] = styles[k].replace(/(?<![\w-])(--[\w-]+):\$\{[^}]*\};/g, (m, name) => read.has(name) ? m : '');
+        }
 
         if (this.uniforms.time) {
             styles.container += `:host,.host {animation:${timePrefix.animation};}`;
