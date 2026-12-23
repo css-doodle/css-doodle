@@ -149,7 +149,7 @@ export function squeezeGlslTemplates(src) {
     return src;
 }
 
-function walk(node, visit) {
+export function walk(node, visit) {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
         for (const n of node) walk(n, visit);

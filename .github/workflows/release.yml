@@ -30,7 +30,7 @@ jobs:
 
       - run: npm test
 
-      - run: npm run build
+      - run: npm run build -- --fit
 
       # the runner's Google Chrome, drawing WebGL on SwiftShader, with the built file
       - run: npm run test:browser

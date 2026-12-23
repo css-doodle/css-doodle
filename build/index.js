@@ -3,18 +3,27 @@ import { gzipSync } from 'node:zlib';
 import { join, basename } from 'node:path';
 import * as esbuild from 'esbuild';
 import swc from '@swc/core';
+import * as oxc from 'oxc-minify';
 import packageInfo from '../package.json' with { type: 'json' };
 import { TAG_RE, stripTaggedTemplates, squeezeGlslTemplates, mangleGlsl, seedGlslNames } from './tagged-template.js';
+import { inlineWebConstants } from './web-constants.js';
+import { aliasBuiltins } from './alias-builtins.js';
+import { unifySpelling } from './unify-spelling.js';
+import { fit } from './fit.js';
 
 const GLSL_NAMES = ['pattern', 'scene', 'glsl-math-transformer', 'shaders'];
 const GLSL_FILES = new RegExp(String.raw`(?:^|[/\\])(${GLSL_NAMES.join('|')})\.js$`);
+
+const sourceWords = new Set();
 
 const collapseTaggedTemplates = {
     name: 'collapse-tagged-templates',
     setup(build) {
         build.onLoad({ filter: /\.js$/ }, async (args) => {
-            let source = await fs.readFile(args.path, 'utf8');
-            let changed = false;
+            const original = await fs.readFile(args.path, 'utf8');
+            for (const word of original.match(/[\w$]+/g)) sourceWords.add(word);
+            let source = inlineWebConstants(original);
+            let changed = source !== original;
             if (TAG_RE.test(source)) {
                 source = stripTaggedTemplates(source);
                 changed = true;
@@ -77,6 +86,10 @@ const INTERNAL_PROPS = [
     'symbol', 'angle', 'kind', 'maxGrid', 'types', 'unknown', 'isSpecialSelector',
     'group', 'names', 'since', 'inner', 'valid', 'rand', 'live', 'glue', 'items',
     'weight', 'center', 'instance', 'template',
+    'val', 'env', 'uid', 'ctx', 'base', 'outer', 'waiting', 'seeded', 'probe', 'parens',
+    'hasFilter', 'hasImage', 'painter', 'redraw', 'tweens', 'whole', 'used', 'urls', 'google', 'reaches',
+    'paths', 'nested', 'output', 'generation', 'resultTokens', 'argument',
+    'liveText', 'composeVarRule', 'gridLike', 'bgImage', 'hueRotate', 'enlarge', 'persp', 'p3d',
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
 
@@ -89,7 +102,7 @@ const RESERVE_PROPS = new RegExp(`^(?:${PUBLIC_PROPS.join('|')})$`);
 
 seedGlslNames(await Promise.all(GLSL_NAMES.map(name => fs.readFile(`./src/generator/${name}.js`, 'utf8'))));
 
-const { metafile, outputFiles } = await esbuild.build({
+const { metafile, outputFiles, mangleCache } = await esbuild.build({
     entryPoints: ['./src/index.js'],
     bundle: true,
     write: false,
@@ -98,10 +111,11 @@ const { metafile, outputFiles } = await esbuild.build({
     minify: true,
     mangleProps: MANGLE_PROPS,
     reserveProps: RESERVE_PROPS,
+    mangleCache: {},
     plugins: [collapseTaggedTemplates],
 });
 
-const { code } = await swc.minify(outputFiles[0].text, {
+const minified = await swc.minify(aliasBuiltins(outputFiles[0].text), {
     ecma: 2020,
     module: false,
     compress: {
@@ -116,11 +130,22 @@ const { code } = await swc.minify(outputFiles[0].text, {
         asciiOnly: true,
     },
 });
+const { code } = oxc.minifySync('css-doodle.js', minified.code, {
+    compress: { target: 'esnext' },
+    mangle: true,
+});
 
 const unrenamed = code.match(/g_(?!place\b|to\b)[a-zA-Z]\w+/);
 if (unrenamed) throw new Error(`unrenamed ${unrenamed[0]}`);
 
-const output = `/*! css-doodle v${packageInfo.version} MPL-2.0 licensed */\n${code.replace(/\n/g, '\\n')}`;
+let script = unifySpelling(code)
+    .replace(/\n/g, '\\n')
+    .replace(/[^\x00-\x7f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+if (process.argv.includes('--fit')) {
+    script = await fit(script, Object.values(mangleCache).filter(name => !sourceWords.has(name)));
+}
+
+const output = `/*! css-doodle v${packageInfo.version} MPL-2.0 licensed */\n${script}`;
 await fs.writeFile(outputFile, output, 'utf8');
 
 console.log(await esbuild.analyzeMetafile(metafile));
