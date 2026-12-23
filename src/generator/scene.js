@@ -306,7 +306,7 @@ export default function drawScene(code, extra, report = () => {}) {
             }
             if (again) sites = end;
         };
-        let base = fill = next(), tint = ['vec3(0.9)', 'p'], plain = false, none = dist ? '1e5' : `vec4(${base}, 1e5)`;
+        let base = fill = next(), tint = 'vec3(0.9)', plain = false, none = dist ? '1e5' : `vec4(${base}, 1e5)`;
         let T = dist ? 'float' : 'vec4', W = dist ? '' : '.w';
         let declare = (r, v = none) => out += `${T} ${r} = ${v};\n`;
         if (!dist) out += `vec3 ${base} = vec3(0.9)${SHADE};\n`;
@@ -573,8 +573,8 @@ export default function drawScene(code, extra, report = () => {}) {
             if (off) [gloss, plain] = ['', true];
             scope(node, p, true);
             misplacedColor(textOf(f) + textOf(g));
-            if (f.length) tint = [textOf(f), p];
-            let c = (f.length || off) && color(...tint);
+            let c = f.length ? color(textOf(f), p) : off && tint.replace(/\blight\b/g, '1.0');
+            if (c) tint = c;
             if (c && !dist) {
                 fill = next();
                 out += `vec3 ${fill} = ${c}${plain || selfLit(c) ? (self = 1, '') : SHADE};\n`;

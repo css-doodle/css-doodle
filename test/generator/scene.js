@@ -676,6 +676,14 @@ test('light: none on a shape or a group leaves its fill as the final color, and 
     assert.deepEqual(scene('sphere { light: .5; fill: red }').warnings, ['unused light']);
 });
 
+test('light: none on a shape keeps the fill of its group, random number and names included', () => {
+    let hues = code => scene(code).body.match(/hsl\(.*?, 1\.0, \.5\)/g);
+    let random = hues('union { fill: hsl(random(), 1, .5); sphere; sphere { light: none } }');
+    assert.deepEqual(random, ['hsl(g_r[0], 1.0, .5)', 'hsl(g_r[0], 1.0, .5)']);
+    let [group, shape] = hues('union { k: 1; fill: hsl(k, 1, .5); sphere; sphere { k: 4; light: none } }');
+    assert.equal(shape, group);
+});
+
 test('shine adds the lights\' highlight on top of the lit fill, shapes taking their group\'s', () => {
     let { body, fragment, warnings } = scene('shadow: 1; union { shine: .8; sphere { r: .3 } box { size: .2; move: .4 0 0; shine: .2; fill: red } }');
     assert.deepEqual(warnings, []);
