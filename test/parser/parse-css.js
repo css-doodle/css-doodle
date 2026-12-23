@@ -840,6 +840,11 @@ test('a number after a user function name is its first argument, and a . compose
     same(`a: $m3.@i;`, `a: $m(3, @i);`);
     // a bare parameter binds in them, and they work in @pattern
     same(`--row(k): $m3(k) $g.g(k); a: $row(7);`, `a: $m(3, 7) $g($g(7));`);
+    same(`--row(k): $g.$k $g.$g.$k $m3.$k @m2.$k; a: $row(7);`, `a: $g(7) $g($g(7)) $m(3, 7) @m2(7);`);
+    same(`--row(k): $(g.$k + 1); a: $row(7 + x);`, `--row(k): $(g($k) + 1); a: $row(7 + x);`);
+    same(`--row(k): $g.$k; a: @pattern(o: $row(7););`, `a: @pattern(o: $g(7););`);
+    same(`--row(k): @p.$k; a: $row((1, 2));`, `a: @p(1, 2);`);
+    same(`--row(k): $x.$k 1.$k b.$k url(a.$k); a: $row(7);`, `a: $x.7 1.7 b.7 url(a.7);`);
     same(`a: @pattern(o: $g.m3(uv.x););`, `a: @pattern(o: $g($m(3, uv.x)););`);
     same(`a: $g.m + $m(2);`, `a: $g.m + [2|1];`);
     // a variable stays a variable: no parentheses, no function at the head, no number

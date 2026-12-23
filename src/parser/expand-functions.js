@@ -552,10 +552,11 @@ function inWord(tokens, i, end) {
         || c?.isSymbol('-') && d?.isWord() && adjacent(tokens[end], c) && adjacent(c, d));
 }
 
-function linkAt(tokens, i) {
+function linkAt(tokens, i, defs, math) {
     if (!tokens[i - 1]?.value.endsWith('.')) return false;
-    let j = runStart(tokens, i - 1);
-    return !!tokens[j]?.isSymbol('@') && adjacent(tokens[j], tokens[j + 1]);
+    let j = runStart(tokens, i - 1), glued = tokens[j] && adjacent(tokens[j], tokens[j + 1]);
+    if (glued && tokens[j].isSymbol('@')) return true;
+    return !!defs && (math || glued && tokens[j].isSymbol('$')) && !!callAt(tokens, j + 1, defs);
 }
 
 function mathOpen(tokens, i, defs) {
@@ -617,6 +618,7 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
         let call = next?.isSymbol('(') && adjacent(last, next);
         if (dollar && callAt(tokens, first, defs)) continue;
         let wrap = parens.at(-1) === MATH && !call;
+        let link = dollar && !call && linkAt(tokens, first - 1, defs, wrap);
         let one = paint && !!arg && (!RE_SIMPLE_ARG.test(arg.trim())
             || /^[\d.]/.test(arg.trim()) && ahead?.isNumber() && adjacent(ahead, dollar ? prev : t));
         let lead = body.slice(head, start);
@@ -636,6 +638,10 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
         let list = !paint && parens.at(-1) !== ARGS && /^\s*\(.*,.*\)\s*$/s.test(arg) && tokensOf(arg.trim());
         if (list && closing(list, 0) === list.length - 1 && itemsOf(list.slice(1, -1)).length > 1) arg = arg.trim().slice(1, -1);
         else if (wrap) arg = '(' + arg + ')';
+        if (link) {
+            arg = '(' + arg + ')';
+            start--;
+        }
         out += body.slice(from, start) + arg;
         from = dot > 0 ? t.index + dot : tokenEnd(last);
     }
