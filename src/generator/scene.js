@@ -1045,7 +1045,7 @@ export default function drawScene(code, extra, report = () => {}) {
         }
         vec3 g_ro = g_vc + g_v * g_o, g_rd = g_v * g_r;
         float g_tn = g_t, g_near = 1e9, g_dt = 0.0;
-        for (int k = 0; k < 128; k++) {
+        for (int k = 0; k < 256; k++) {
             float d = g_dist(g_ro + g_rd * g_t);
             float e = d * g_px / (g_d > 0.0 ? g_t * g_f : g_k);
             if (e < -1.0 && g_dt > 0.0) {

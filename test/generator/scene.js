@@ -600,6 +600,12 @@ test('light points toward each light as normal does, white by default', () => {
     assert.doesNotMatch(fragment, /g_lit/);
 });
 
+test('a camera ray takes up to 256 steps, so a ground seen from eye height reaches the horizon', () => {
+    let { fragment, warnings } = scene('eye: 0 1.7 14; look: 0 2.5 0; plane');
+    assert.deepEqual(warnings, []);
+    assert.match(fragment, /for \(int k = 0; k < 256; k\+\+\) \{\s*float d = g_dist\(g_ro \+ g_rd \* g_t\);/);
+});
+
 test('shadow dims the light that shapes block, and where they crowd', () => {
     assert.doesNotMatch(scene('sphere').fragment, /g_shadow|g_open/);
     let { fragment, warnings } = scene('light: 1 1 0, 0 1 1; shadow: .5; sphere');
