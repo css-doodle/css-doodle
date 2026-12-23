@@ -61,6 +61,9 @@ function units(gl, program, textures) {
     gl.uniform1i(gl.getUniformLocation(program, 'u_fit'), textures.length);
 }
 
+const locate = (gl, program) => Object.fromEntries(['resolution', 'seed', 'time', 'drag', 'px', 'mouse', 'slot', 'vary', 'var']
+    .map(name => [name, gl.getUniformLocation(program, 'u_' + name)]));
+
 async function settle(surface, entry, warm, textures) {
     const { gl, parallel } = surface;
     gl.flush();
@@ -331,18 +334,14 @@ export default function drawShader(shaders, seed, onLost) {
         }
         gl.useProgram(program);
         units(gl, program, textures);
-        uniforms = {};
-        for (const name of ['resolution', 'seed', 'time', 'drag', 'px', 'mouse', 'slot', 'vary', 'var']) {
-            uniforms[name] = gl.getUniformLocation(program, 'u_' + name);
-        }
+        uniforms = locate(gl, program);
         drawing.animated = !!uniforms.time;
         drawing.mouse = !!uniforms.mouse;
         if (marks) resolution = gl.getUniformLocation(entries[1].program, 'u_resolution');
         if (reach) {
-            const fit = reach.entry.program;
-            gl.useProgram(fit);
-            units(gl, fit, textures);
-            reach.uniforms = ['time', 'seed', 'vary', 'var'].map(name => gl.getUniformLocation(fit, 'u_' + name));
+            gl.useProgram(reach.entry.program);
+            units(gl, reach.entry.program, textures);
+            reach.uniforms = locate(gl, reach.entry.program);
         }
     }
 
@@ -395,20 +394,22 @@ export default function drawShader(shaders, seed, onLost) {
             }
         });
         const live = shaders.vars?.length ? shaders.live() : [];
+        const feed = at => {
+            gl.uniform2f(at.seed, seeds[0], seeds[1]);
+            gl.uniform1f(at.time, t * 0.001);
+            if (at.vary) gl.uniform1fv(at.vary, shaders.values);
+            if (at.var) gl.uniform1fv(at.var, live);
+        };
         if (reach) {
             const at = reaches.height > 1 ? t : 0, read = String(live);
             if (reach.t !== at || reach.read !== read) {
-                const [time, seed, vary, own] = reach.uniforms;
                 gl.bindFramebuffer(gl.FRAMEBUFFER, reach.buffer);
                 gl.viewport(0, 0, reaches.width, reach.read !== read ? reaches.height : 1);
                 reach.t = at;
                 reach.read = read;
                 gl.disable(gl.SCISSOR_TEST);
                 gl.useProgram(reach.entry.program);
-                gl.uniform1f(time, t * 0.001);
-                gl.uniform2f(seed, seeds[0], seeds[1]);
-                if (vary) gl.uniform1fv(vary, shaders.values);
-                if (own) gl.uniform1fv(own, live);
+                feed(reach.uniforms);
                 gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
                 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
                 gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
@@ -437,13 +438,10 @@ export default function drawShader(shaders, seed, onLost) {
         gl.uniform2f(uniforms.resolution, width, height);
 
         gl.clear(gl.COLOR_BUFFER_BIT);
-        if (uniforms.seed) gl.uniform2f(uniforms.seed, seeds[0], seeds[1]);
-        if (uniforms.time) gl.uniform1f(uniforms.time, t * 0.001);
-        if (uniforms.drag) gl.uniform3f(uniforms.drag, ...drag);
-        if (uniforms.mouse) gl.uniform2f(uniforms.mouse, x / w * width, (1 - y / h) * height);
-        if (uniforms.px) gl.uniform1f(uniforms.px, 1 / Math.min(w, h));
-        if (uniforms.vary) gl.uniform1fv(uniforms.vary, shaders.values);
-        if (uniforms.var) gl.uniform1fv(uniforms.var, live);
+        feed(uniforms);
+        gl.uniform3f(uniforms.drag, ...drag);
+        gl.uniform2f(uniforms.mouse, x / w * width, (1 - y / h) * height);
+        gl.uniform1f(uniforms.px, 1 / Math.min(w, h));
         if (!marks) {
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
             return true;

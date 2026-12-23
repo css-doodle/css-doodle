@@ -9,13 +9,7 @@ export function getAllVariables(element) {
         return '';
     }
     let styles = getComputedStyle(element);
-    let result = [];
-    for (let prop of styles) {
-        if (prop.startsWith('--')) {
-            result.push(prop + ':' + styles.getPropertyValue(prop));
-        }
-    }
-    return result.join(';');
+    return [...styles].filter(prop => prop.startsWith('--')).map(prop => prop + ':' + styles.getPropertyValue(prop)).join(';');
 }
 
 export function getRgbaColor(root, value, space = 'srgb') {

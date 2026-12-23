@@ -1,21 +1,12 @@
 import { u, U, umousex, umousey, uwidth, uheight } from '../core/uniforms.js';
 
-export function bindUniforms(host, uniforms) {
-    let { mousex, mousey, width, height } = uniforms;
+export function bindUniforms(host, { mousex, mousey, width, height }) {
     if (host._uframe !== host.frame) {
         unbindUniforms(host);
         host._uframe = host.frame;
     }
-    if (mousex || mousey) {
-        regUmouse(host);
-    } else {
-        offUmouse(host);
-    }
-    if (width || height) {
-        regUsize(host);
-    } else {
-        offUsize(host);
-    }
+    toggle(host, '_umouse', mousex || mousey, trackMouse);
+    toggle(host, '_usize', width || height, trackSize);
 }
 
 export function syncUTime(host) {
@@ -32,46 +23,40 @@ export function syncUTime(host) {
 }
 
 export function unbindUniforms(host) {
-    offUmouse(host);
-    offUsize(host);
+    toggle(host, '_umouse');
+    toggle(host, '_usize');
 }
 
-function regUmouse(host) {
-    if (host._umouse_fn) return;
-    host._umouse_fn = e => {
+function toggle(host, key, on, track) {
+    if (on) host[key] ||= track(host, host._uframe);
+    else host[key] = host[key]?.();
+}
+
+function trackMouse(host, frame) {
+    let move = e => {
         let box = host._cells && e.currentTarget?.getBoundingClientRect();
         host.vars.setProperty(umousex, box ? e.clientX - box.left : e.offsetX);
         host.vars.setProperty(umousey, box ? e.clientY - box.top : e.offsetY);
-    }
-    host._uframe.addEventListener('pointermove', host._umouse_fn);
-    host._umouse_fn({ offsetX: 0, offsetY: 0 });
-}
-
-function offUmouse(host) {
-    if (host._umouse_fn) {
+    };
+    frame.addEventListener('pointermove', move);
+    move({ offsetX: 0, offsetY: 0 });
+    return () => {
         host.vars.removeProperty(umousex);
         host.vars.removeProperty(umousey);
-        host._uframe.removeEventListener('pointermove', host._umouse_fn);
-        host._umouse_fn = null;
-    }
+        frame.removeEventListener('pointermove', move);
+    };
 }
 
-function regUsize(host) {
-    if (!host._usize_observer) {
-        host._usize_observer = new ResizeObserver(() => {
-            let box = host._uframe.getBoundingClientRect();
-            host.vars.setProperty(uwidth, box.width);
-            host.vars.setProperty(uheight, box.height);
-        });
-        host._usize_observer.observe(host._uframe);
-    }
-}
-
-function offUsize(host) {
-    if (host._usize_observer) {
+function trackSize(host, frame) {
+    let observer = new ResizeObserver(() => {
+        let box = frame.getBoundingClientRect();
+        host.vars.setProperty(uwidth, box.width);
+        host.vars.setProperty(uheight, box.height);
+    });
+    observer.observe(frame);
+    return () => {
         host.vars.removeProperty(uwidth);
         host.vars.removeProperty(uheight);
-        host._usize_observer.disconnect();
-        host._usize_observer = null;
-    }
+        observer.disconnect();
+    };
 }

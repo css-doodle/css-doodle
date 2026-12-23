@@ -572,7 +572,7 @@ function pack(rings, box, inside, count, seed, size) {
     if (!(cap > 0)) return out;
     cap = max(cap, avg);
     let cols = ceil(w / cap) + 1, rows = ceil(h / cap) + 1, sides = lists(cols * rows);
-    let edge = [], segs = [], cell = (v, o) => floor((v - o) / cap);
+    let edge = [], segs = segments(rings), cell = (v, o) => floor((v - o) / cap);
     let span = 3 * avg, gx = ceil(w / span) + 1, gy = ceil(h / span) + 1, grid = lists(gx * gy);
     let slot = (v, o, n) => clamp(floor((v - o) / span), 0, n - 1);
     let under = (x, y, r, fn) => {
@@ -580,13 +580,12 @@ function pack(rings, box, inside, count, seed, size) {
             for (let m = slot(x - r, x0, gx), m1 = slot(x + r, x0, gx); m <= m1; ++m) fn(grid[m + gx * j]);
         }
     };
-    for (let ring of rings) ring.forEach(([bx, by], a) => {
-        let [ax, ay] = ring.at(a - 1), dx = bx - ax, dy = by - ay;
+    for (let a = 0; a < segs.length; a += 5) {
+        let ax = segs[a], ay = segs[a + 1], bx = ax + segs[a + 2], by = ay + segs[a + 3];
         for (let j = max(0, cell(min(ay, by), y0) - 2); j <= min(rows - 1, cell(max(ay, by), y0) + 2); ++j) {
-            for (let m = max(0, cell(min(ax, bx), x0) - 2); m <= min(cols - 1, cell(max(ax, bx), x0) + 2); ++m) sides[m + cols * j].push(segs.length);
+            for (let m = max(0, cell(min(ax, bx), x0) - 2); m <= min(cols - 1, cell(max(ax, bx), x0) + 2); ++m) sides[m + cols * j].push(a);
         }
-        segs.push(ax, ay, dx, dy, 1 / (dx * dx + dy * dy || Infinity));
-    });
+    }
     let room = i => {
         let x = xs[i], y = ys[i], r = edge[i];
         if (r === undefined) {

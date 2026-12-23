@@ -11,26 +11,18 @@ function endsEntity(tokens) {
 const MAX_BLOCKS = 65536;
 
 function resolveId(block) {
-    let selector = block.pureName || block.name;
-    let baseName = selector.split(/[#.]/)[0];
-    if (!baseName) {
-        return block;
-    }
-    let id = selector.match(/#([^.#]+)/);
-    if (id && !block.value.find(n => n.type === 'statement' && n.name === 'id')) {
-        block.value.push({ type: 'statement', name: 'id', value: id[1] });
-    }
-    let classes = selector.match(/\.([^.#]+)/g);
+    let [name, ...marks] = (block.pureName || block.name).split(/(?=[#.])/);
+    if (!name || /^[#.]/.test(name)) return block;
+    let { value } = block, find = name => value.findIndex(n => n.type === 'statement' && n.name === name);
+    let id = marks.find(m => /^#./.test(m));
+    let classes = marks.filter(m => /^\../.test(m)).map(m => m.slice(1)).join(' ');
+    if (id && find('id') < 0) value.push({ type: 'statement', name: 'id', value: id.slice(1) });
     if (classes) {
-        let names = classes.map(c => c.slice(1)).join(' ');
-        let at = block.value.findIndex(n => n.type === 'statement' && n.name === 'class');
-        if (at >= 0) {
-            block.value[at] = { ...block.value[at], value: names + ' ' + block.value[at].value };
-        } else {
-            block.value.push({ type: 'statement', name: 'class', value: names });
-        }
+        let at = find('class');
+        if (at < 0) value.push({ type: 'statement', name: 'class', value: classes });
+        else value[at] = { ...value[at], value: classes + ' ' + value[at].value };
     }
-    block.name = baseName;
+    block.name = name;
     return block;
 }
 

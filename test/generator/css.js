@@ -1031,6 +1031,7 @@ test('@match(test) in @svg reads the cell variables and the @n around it', () =>
     assert.equal(svgImage('background: @svg(@match(1) { circle*2 { r: $(n) } } @match(0) { rect*2 {} })'),
         '<svg><circle r="1"/><circle r="2"/></svg>');
     assert.equal(svgImage('background: @svg(@match(1) { text { content: "a (b" } })'), '<svg><text>a (b</text></svg>');
+    assert.equal(svgImage('background: @svg(@match(1) { text { content: "a b)" } })'), '<svg><text>a b)</text></svg>');
     // as a value it is still the @match function
     assert.equal(svgImage('background: @svg(g { fill: @match(1 > 0, red, blue) })'), '<svg><g fill="red"/></svg>');
     // a test with a top-level comma is reported and its block left out

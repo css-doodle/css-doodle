@@ -434,7 +434,7 @@ function normalizeArgument(values) {
 
 function wrapsWhole(values, open) {
     let text = values.map(v => v.type === 'text' ? v.value : '').join('');
-    if (open === '(') return removeParens(text) !== text;
+    if (open === '(') return removeParens(text = text.replace(/"[^"]*"|'[^']*'/g, '')) !== text;
     return !text.slice(1, -1).replaceAll('\\' + open, '').includes(open);
 }
 
