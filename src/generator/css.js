@@ -927,6 +927,7 @@ class Rules {
             let isVar = prop.startsWith('--');
             if (!isVar && prop !== '@grid') continue;
             let { value, live } = this.getComposedValue(token.value, cell, env, {}, selector);
+            if (isVar && selector && selector !== ':host' && prop in this.vars.host) continue;
             if (isVar) this.composeVars(cell.uid, selector, prop, value, live);
             else ({ grid: this.grid, aspect: this.aspect } = Property.grid(value, { maxGrid: env.maxGrid }));
         }
@@ -1104,6 +1105,19 @@ class Rules {
         return sections.before + run + sections.after;
     }
 
+    composeWithin(token, cell, env, selectors) {
+        let { host, container } = this.vars, own = this.vars[cell.uid] ??= Object.create(container);
+        let saved = [host, container, own].map(group => [group, Object.assign(Object.create(Object.getPrototypeOf(group)), group)]);
+        this.compose(cell, env, token.styles, selectors);
+        for (let [group, before] of saved) {
+            for (let key of Reflect.ownKeys(group)) {
+                if (Object.hasOwn(before, key)) group[key] = before[key];
+                else if (key in before) delete group[key];
+            }
+        }
+        this.shared = null;
+    }
+
     composeGroup(token, cell, env, selectors) {
         let outer = this.scope;
         let prelude = this.condSelector(token, cell, env);
@@ -1112,7 +1126,7 @@ class Rules {
             outer.groups.set(prelude, scope = { rules: new Map(), entries: new Map(), groups: new Map() });
         }
         this.scope = scope;
-        this.compose(cell, env, token.styles, selectors);
+        this.composeWithin(token, cell, env, selectors);
         this.scope = outer;
     }
 
@@ -1153,7 +1167,9 @@ class Rules {
                         if (this.skips.has(token)) selectors = selectors.filter(s => !isSpecialSelector(s));
                         else this.skips.add(token);
                     }
-                    if (selectors.length) this.compose(cell, env, token.styles, selectors);
+                    if (!selectors.length) break;
+                    if (selectors.every(s => /^(&|:host|:container)$/.test(s))) this.compose(cell, env, token.styles, selectors);
+                    else this.composeWithin(token, cell, env, selectors);
                     break;
                 }
 

@@ -526,6 +526,18 @@ test('$ reads the variables as they stand where it is written, in every value of
         'content:calc(counter(time) * 2);');
 });
 
+test('a variable set in :hover, @media or ::after stays in that block', () => {
+    assertContains(':doodle { --k: 1; &:hover { --k: 2; scale: $(k * 10); } } width: $(k)px;', 'scale:20;', 'width:1px;');
+    assertContains(':doodle { --k: @tween(1); &:hover { --k: 2; } } width: $(k)px;', 'width:1px;');
+    assertContains('width: $(k)px; :doodle { --k: 1; } :doodle:hover { --k: 2; }', 'width:1px;');
+    for (let block of [':hover', '@media (width > 1px)', '::after']) {
+        assertContains(`--k: 1; ${block} { --k: 2; height: $(k * 10)px; } width: $(k)px;`, 'height:20px;', 'width:1px;');
+        assertContains(`:doodle { --k: 1; } ${block} { --k: 2; height: $(k * 10)px; } width: $(k)px;`, 'height:20px;', 'width:1px;');
+        assertContains(`${block} { --k: 2; } width: $(k)px;`, 'width:2px;');
+    }
+    assertContains('--k: 1; & { --k: 2; } width: $(k)px;', 'width:2px;');
+});
+
 test('numbers print without float noise', () => {
     assertContains('width: $(0.1+0.2)px;', 'width:0.3px;');
     assertContains('rotate: @calc(0.1+0.7)deg;', 'rotate:0.8deg;');
