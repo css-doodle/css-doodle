@@ -303,25 +303,13 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
                 }
             }
             let id = el.attrs.id;
-            let existedTag = !fresh && id !== undefined && element.body.find(tag => tag.name === el.name && tag.attrs.id === id);
-            if (existedTag) {
-                if (existedTag !== el) {
-                    Object.assign(existedTag.attrs, el.attrs);
-                    existedTag.body.push(...el.body);
-                }
-            } else {
-                if (name === 'defs') {
-                    let defsElement = root.findSpareDefs();
-                    if (defsElement && !el.attrs.id) {
-                        if (el !== defsElement) {
-                            defsElement.body.push(...el.body);
-                        }
-                    } else {
-                        root.append(el);
-                    }
-                } else {
-                    element.append(el);
-                }
+            let same = !fresh && id !== undefined && element.body.find(tag => tag.name === el.name && tag.attrs.id === id);
+            if (name === 'defs' && !id) same ||= root.findSpareDefs();
+            if (!same) {
+                (name === 'defs' ? root : element).append(el);
+            } else if (same !== el) {
+                if (id) Object.assign(same.attrs, el.attrs);
+                same.body.push(...el.body);
             }
         }
     }
