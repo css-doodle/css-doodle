@@ -26,9 +26,14 @@ export function fillStops(at) {
     return at;
 }
 
+const POWERS = Array.from({ length: 21 }, (_, i) => Number('1e' + i));
+
 export function tidyNumber(n) {
     if (!Number.isFinite(n) || Number.isInteger(n)) return n;
-    if (Math.abs(n) < 1e-9) return 0;
+    let size = Math.abs(n);
+    if (size < 1e-9) return 0;
+    let unit = POWERS[11 - Math.floor(Math.log10(size))], scaled = size * unit, whole = Math.round(scaled);
+    if (whole >= 1e11 && whole < 1e12 && Math.abs(scaled - whole) < .499) return (n < 0 ? -whole : whole) / unit;
     return Number(n.toPrecision(12));
 }
 
