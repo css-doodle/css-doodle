@@ -393,6 +393,20 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await el.evaluate(el => [el.offsetWidth, el.offsetHeight]), [120, 120]);
     }));
 
+    test('doodles out of view are parked without a layout for each', () => chrome.withPage(async page => {
+        let client = await page.context().newCDPSession(page);
+        await client.send('Performance.enable');
+        const layouts = async () => (await client.send('Performance.getMetrics')).metrics.find(m => m.name === 'LayoutCount').value;
+        let start = await layouts();
+        await page.evaluate(() => {
+            document.body.innerHTML = '<div style="height:3000px"></div>' + '<css-doodle>@grid: 2 / 40px; background: #09f;</css-doodle>'.repeat(60);
+        });
+        await page.waitForTimeout(500);
+        assert.equal(await page.evaluate(() => document.querySelectorAll('[cssd-offscreen]').length), 60);
+        let count = await layouts() - start;
+        assert.ok(count < 20, `${count} layouts`);
+    }));
+
     test('a nested doodle keeps its render event to itself', () => chrome.withPage(async page => {
         let events = await page.evaluate(code => new Promise(resolve => {
             let el = document.createElement('css-doodle');

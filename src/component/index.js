@@ -396,7 +396,7 @@ if (typeof HTMLElement !== 'undefined') {
             if (typeof IntersectionObserver === 'undefined') return;
             this._viewport = new IntersectionObserver(entries => {
                 this._offscreen = !entries.at(-1).isIntersecting;
-                this.toggleAttribute('cssd-offscreen', this._offscreen && this.offsetWidth);
+                this.toggleAttribute('cssd-offscreen', this._offscreen && entries.at(-1).boundingClientRect.width);
                 if (this.hasAttribute('cssd-paused')) return;
                 for (let am of this.animations) {
                     this._offscreen ? am.pause() : am.resume();
