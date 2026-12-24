@@ -346,8 +346,11 @@ function parseArguments(cur, copying, whole, name) {
             buf += ' ';
         }
         if (tok.isSymbol('@', '$')) {
+            let link = /^@(calc)?$/.test(name) && /[a-z]\w*\.$/i.test(buf);
+            if (link) buf += '(';
             flush(true);
             values.push(parseFunc(cur));
+            if (link) buf = ')';
             continue;
         }
         if (!quote && tok.isSymbol()) {
@@ -753,7 +756,7 @@ function parseCondSelector(cur, brace) {
             end(tok.index);
         } else if (tok.isSymbol('(')) {
             flush();
-            let args = parseArguments(cur).args;
+            let { args } = parseArguments(cur, false, false, '@');
             segments.push({ arguments: args, spaced });
             spaced = false;
         } else if (tok.isSpace()) {

@@ -485,8 +485,8 @@ function compileVariable(name) {
 }
 
 function compileFunction(node) {
-    const name = node.name == 'rand' ? 'random' : node.name;
-    const chain = name.split('.');
+    const chain = (node.name == 'rand' ? 'random' : node.name).split('.').filter(Boolean);
+    const name = chain.join('.');
     const argFns = node.value.map(compile);
 
     if (name === 'match' && argFns.length >= 2) {
@@ -549,7 +549,6 @@ function compileFunction(node) {
     return (ctx, history) => {
         let output = argFns.map(f => f(ctx, history));
         for (let i = chain.length - 1; i >= 0; i--) {
-            if (!chain[i]) break;
             const fn = ctx[chain[i]];
             if (typeof fn !== 'function') {
                 output = miss(history);

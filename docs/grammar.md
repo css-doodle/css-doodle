@@ -275,6 +275,7 @@ nor `$name` ends in `-`: `@i-$b` is `@i - $b`.
 @i.png              ⇒  1.png
 $(1+1)px            ⇒  2px
 $.hypot(3, 4)       ⇒  5
+$(sin.$k)           ≡  $(sin($k))
 $s%                 ⇒  50%
 @p.$list()          ≡  @p(red, blue)
 ```

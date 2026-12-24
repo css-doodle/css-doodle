@@ -503,6 +503,14 @@ test('a leading --name in an argument reads the variable', () => {
     assertContains('--x: 3; width: @p(var(--x));', 'width:var(--x);');
 });
 
+test('a dot in math passes on a $name or an @ call as it does a group', () => {
+    let vars = '--k: 16; --n: -16;';
+    assertContains(`${vars} --a: $(sqrt.$k); --b: $(1 + sqrt.abs.$n * 2); --c: $(sqrt.@i); --d: @calc(sqrt.$k);`, '--a:4;', '--b:9;', '--c:1;', '--d:4;');
+    assertContains('--f(k): $(sqrt.$k); --g(k): $(sqrt.abs.$k); --a: $f(16); --b: $g(-16);', '--a:4;', '--b:4;');
+    assert.equal(cells(`${vars} @match(sqrt.$k = 4) { --a: 1 } @cell(sqrt.$k = 5) { --b: 1 }`).match(/--[ab]:1/g).join(), '--a:1');
+    assertContains(`${vars} --a: @p(img.$k); --b: @m2(x.@n);`, '--a:img.16;', '--b:x.1,x.2;');
+});
+
 test('a name after a dot that is no function is text', () => {
     let code = '--a: url(photo-@i.png); --b: url("@x-@y.svg"); --c: @m2(@n.jpg); --d: @p1.jpg; --e: me@mail.com; --f: @i.;';
     assertContains(code, '--a:url(photo-1.png);', '--b:url("1-1.svg");', '--c:1.jpg,2.jpg;', '--d:1.jpg;', '--e:me@mail.com;', '--f:1.;');
