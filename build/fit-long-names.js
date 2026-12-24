@@ -63,21 +63,26 @@ function readPools(code, vars, mangledProps) {
     const { globalScope } = analyze(ast, { ecmaVersion: 2022 });
     const top = new Set(globalScope.childScopes[0].variables.flatMap(v => v.identifiers.map(id => id.start)));
     const isTop = v => v.at.some(at => top.has(at));
-    const long = vars.filter(v => v.name.length === 2);
 
     const words = new Set();
     const shorthand = new Set();
+    const fixed = new Set();
     const props = new Map();
     walk(ast, node => {
         const key = node.type === 'MemberExpression' ? node.property : node.key;
         if (key?.type === 'Identifier' && !node.computed) {
-            if (node.shorthand) shorthand.add(key.name);
+            if (node.shorthand) {
+                shorthand.add(key.name);
+                fixed.add(key.start);
+            }
             if (!props.has(key.name)) props.set(key.name, new Set());
             props.get(key.name).add(key.start);
         }
         const text = node.type === 'TemplateElement' ? node.value.raw : node.type === 'Literal' ? node.raw : '';
         for (const word of text.match(/[\w$]+/g) ?? []) words.add(word);
     });
+    const long = vars.filter(v => v.name.length === 2 && !v.at.some(at => fixed.has(at)));
+
     return [
         {
             list: long.filter(isTop),
