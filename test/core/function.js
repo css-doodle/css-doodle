@@ -1151,6 +1151,7 @@ test('@cycle rotates a list, @code reads char codes', () => {
     assert.deepEqual(Function.cycle()('a x2', 'b'), ['a,a,b', 'a,b,a', 'b,a,a']);
     assert.deepEqual(Function.cycle()(['a', 'b']), ['a,b', 'b,a']);
     assert.deepEqual(Function.code()('65', '66'), ['A', 'B']);
+    assert.deepEqual(Function.code()('128512', '65.7'), ['\u{1f600}', 'A']);
 });
 
 test('@stripe splits 100% evenly, or shares what the sized stripes leave', () => {

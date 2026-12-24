@@ -640,7 +640,7 @@ Function.cycle = () => expand(args => {
     return list.map((_, i) => list.slice(i).concat(list.slice(0, i)).join(separator));
 });
 
-Function.code = () => (...args) => args.map(code => String.fromCharCode(code));
+Function.code = () => (...args) => args.map(code => String.fromCodePoint(clamp(code, 0, 0x10ffff) | 0));
 
 const shapePolygon = memo((input, seed, svg) => {
     if (svg) {
