@@ -7,14 +7,17 @@ import { removeQuotes } from '../lib/type.js';
 export const fonts = { google: new Set(), wait: null };
 
 const declared = name => !fonts.google.has(name) || [...document.fonts].some(face => removeQuotes(face.family) == name);
-const load = memo((face, text) => document.fonts.load(face, text).catch(() => {}));
+const settled = new Set();
+const load = memo((face, text) => document.fonts.load(face, text).catch(() => {}).then(() => settled.add(face + text)));
+const swapping = names => [...document.fonts].some(face => face.status == 'error' && names.includes(removeQuotes(face.family)));
 
 export function glyphs(text, font, axis) {
     let [, lead, size, unit, family] = (font + ' ').match(/^((?:(?:italic|oblique|bold|bolder|lighter|small-caps|\d+)\s+)*)(?:([\d.]+)(\S*)\s+)?(.*)/);
     family = (family.trim() || 'sans-serif').split(',').map(f => (f = f.trim(), /^(['"]|-?[a-z_][\w-]*(\s+-?[a-z_][\w-]*)*$)/i.test(f) ? f : `"${f}"`));
     let face = lead + '100px ' + family.join(', '), ready;
     try {
-        ready = document.fonts.check(face, text) && family.every(f => declared(removeQuotes(f)));
+        let names = family.map(removeQuotes);
+        ready = document.fonts.check(face, text) && names.every(declared) && (settled.has(face + text) || !swapping(names));
     } catch {
         return [];
     }

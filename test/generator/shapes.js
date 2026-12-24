@@ -745,7 +745,7 @@ test('text: traced in a canvas, holes wound against the outline, nothing without
     assert.equal(generateShape('text: Q').clip, 'polygon(50% 50%)');
     let fonts = [];
     // whatever the text, the canvas inks a ring
-    globalThis.document = { fonts: { check: () => true }, createElement: () => {
+    globalThis.document = { fonts: Object.assign([], { check: () => true }), createElement: () => {
         let canvas = { getContext: () => ({
             set font(f) { fonts.push(f); },
             measureText: () => ({ width: 100, fontBoundingBoxAscent: 80, fontBoundingBoxDescent: 20 }),
@@ -791,7 +791,7 @@ test('text: traced in a canvas, holes wound against the outline, nothing without
         globalThis.document.fonts.check = face => { if (/2P/.test(face)) throw new SyntaxError(face); return true; };
         assert.equal(generateShape('text: B; font: Press Start 2P').clip, 'polygon(50% 50%)');
         let loaded = false, loads = 0;
-        globalThis.document.fonts = { check: () => loaded, load: () => (loads++, Promise.resolve()) };
+        globalThis.document.fonts = Object.assign([], { check: () => loaded, load: () => (loads++, Promise.resolve()) });
         generateShape('text: C; font: Pacifico');
         generateShape('text: C; font: Pacifico');
         let count = fonts.length;

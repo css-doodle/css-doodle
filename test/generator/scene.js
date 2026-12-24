@@ -919,7 +919,7 @@ test('a lathe turns an outline around y', () => {
     assert.deepEqual(xs('lathe { path: M0 0 L5 0 L5 10 L0 10 Z }'), [0, 1]);
     assert.deepEqual(xs('lathe { path: M-5 0 L5 0 L5 10 L-5 10 Z }'), [-1, 1]);
     assert.deepEqual(xs('lathe { shape { path: M0 0 L5 0 L5 10 L0 10 Z } }'), [-.5, .5]);
-    globalThis.document = { fonts: { check: () => true }, createElement: () => {
+    globalThis.document = { fonts: Object.assign([], { check: () => true }), createElement: () => {
         let canvas = { getContext: () => ({
             measureText: () => ({ width: 100, fontBoundingBoxAscent: 80, fontBoundingBoxDescent: 20 }),
             setTransform() {},

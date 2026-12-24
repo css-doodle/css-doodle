@@ -293,6 +293,36 @@ test('a render waiting for a font draws nothing, and the redraw prints each warn
     }
 });
 
+test('a face that failed, or that Safari is still swapping in, is waited for once', async () => {
+    let face = { family: 'Swap Late', status: 'error' }, loads = 0, renders = 0, mounts = 0, doc = globalThis.document;
+    globalThis.document = {
+        createElement: () => ({ getContext: () => ({ measureText: () => ({}) }) }),
+        fonts: { check: () => true, load: async () => { loads++; }, [Symbol.iterator]: () => [face].values() },
+    };
+    let make = () => Object.assign(Object.create(CSSDoodle.prototype), {
+        getAttribute: () => null, hasAttribute: () => false,
+        _warned: new Set(), _generation: 0, extra: {},
+        cleanup() { this._generation++; },
+        style: { removeProperty() {} },
+        shouldRebuild: () => false, patch() { mounts++; },
+        triggerEvent: () => true,
+        render(...args) { renders++; return CSSDoodle.prototype.render.apply(this, args); },
+    });
+    let settle = () => new Promise(resolve => setTimeout(resolve, 10));
+    try {
+        make().render("clip-path: @shape(text: A; font: 900 'Swap Late')");
+        assert.equal(mounts, 0);
+        await settle();
+        assert.deepEqual([loads, renders, mounts], [1, 2, 1]);
+        make().render("clip-path: @shape(text: A; font: 900 'Swap Late')");
+        assert.deepEqual([loads, renders, mounts], [1, 3, 2]);
+        make().render('clip-path: @shape(text: A; font: 900 Georgia)');
+        assert.deepEqual([loads, renders, mounts], [1, 4, 3]);
+    } finally {
+        globalThis.document = doc;
+    }
+});
+
 test('a generator warning reports the line and column of its offset', () => {
     let printed = [];
     let warn = console.warn;
