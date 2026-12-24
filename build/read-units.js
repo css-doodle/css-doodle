@@ -50,7 +50,7 @@ export function readUnits(code) {
                 units.push({ node: d, text: slice(d), declared: true, runs: d.id.type !== 'Identifier' || !isStill(d.init) });
             }
         } else {
-            units.push({ node, text: i === body.length - 1 ? slice(node) + ';' : slice(node), runs: true });
+            units.push({ node, text: i === body.length - 1 ? slice(node).replace(/;?$/, ';') : slice(node), runs: true });
         }
     });
 

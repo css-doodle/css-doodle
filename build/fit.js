@@ -6,7 +6,7 @@ import { fitNames } from './fit-names.js';
 import { fitLongNames } from './fit-long-names.js';
 import { fitSpelling } from './fit-spelling.js';
 
-const ROUNDS = 9;
+const ROUNDS = 7;
 const CALM_ROUNDS = 3;
 
 export async function fit(code, mangledProps) {
@@ -18,8 +18,8 @@ export async function fit(code, mangledProps) {
         if (gzipSync(code).length < gzipSync(smallest).length) smallest = code;
     };
     for (let round = 0; round < ROUNDS; round++) {
-        if (round % CALM_ROUNDS === 0) code = await fitMethods(code);
-        keep(await fitOrder(fitSpelling(fitLongNames(code, mangledProps)), 1));
+        if (round % CALM_ROUNDS === 0) code = await fitOrder(await fitMethods(code), 1);
+        code = fitSpelling(fitLongNames(code, mangledProps));
         keep(await fitNames(code, 2, round < ROUNDS - CALM_ROUNDS ? 1.2 : 0));
     }
     return smallest;

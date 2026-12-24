@@ -8,6 +8,7 @@ const CODE_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1
 const REACH = 32768;
 const TRIES = 48;
 const SIDE = 22;
+export const DOUBT = 8;
 
 export function createEstimator(buf) {
     const blocks = readBlocks(buf);
@@ -78,7 +79,8 @@ export function createEstimator(buf) {
         }
         return total;
     };
-    return { write, windowsOf, cost };
+    const sizeOf = at => deflateRawSync(buf.subarray(Math.max(0, Math.min(...at) - REACH), Math.max(...at) + REACH)).length;
+    return { write, windowsOf, cost, sizeOf };
 }
 
 function readBlocks(buf) {

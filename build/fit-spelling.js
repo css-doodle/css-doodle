@@ -1,7 +1,7 @@
 import * as acorn from 'acorn';
 import { walk } from './tagged-template.js';
 import { createModel } from './text-model.js';
-import { createEstimator } from './deflate-cost.js';
+import { createEstimator, DOUBT } from './deflate-cost.js';
 
 const OPPOSITE = { '==': '!=', '!=': '==', '===': '!==', '!==': '===' };
 const MIRRORED = { ...OPPOSITE, '==': '==', '!=': '!=', '===': '===', '!==': '!==', '<': '>', '>': '<', '<=': '>=', '>=': '<=', '*': '*' };
@@ -11,7 +11,7 @@ const MODEL_WEIGHT = .3;
 export function fitSpelling(code) {
     const buf = Buffer.from(code);
     const { count, price } = createModel(buf);
-    const { write, windowsOf, cost } = createEstimator(buf);
+    const { write, windowsOf, cost, sizeOf } = createEstimator(buf);
     const done = [];
     const choices = readChoices(code).sort((a, b) => (a.end - a.start) - (b.end - b.start));
     for (const { start, end, text } of choices) {
@@ -22,8 +22,13 @@ export function fitSpelling(code) {
         count(spots, -1);
         const bits = price(spots);
         write(start, text);
-        if (before - cost(windows) + MODEL_WEIGHT * (bits - price(spots)) > 0) done.push({ start, end });
-        else write(start, code.slice(start, end));
+        const check = cost(windows) - before + MODEL_WEIGHT * (price(spots) - bits) < DOUBT;
+        const size = check && sizeOf([start, end]);
+        write(start, code.slice(start, end));
+        if (check && size < sizeOf([start, end])) {
+            write(start, text);
+            done.push({ start, end });
+        }
         count(spots, 1);
     }
     return buf.toString();

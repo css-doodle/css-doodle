@@ -8,9 +8,12 @@ export function readVars(code) {
     const main = globalScope.childScopes[0];
 
     const fixed = new Set();
+    const props = new Map();
     walk(ast, node => {
         if (node.type === 'Property' && node.shorthand) fixed.add(node.start);
         if (node.type === 'ClassDeclaration') fixed.add(node.id.start);
+        const key = node.type === 'MemberExpression' ? node.property : node.key;
+        if (key?.type === 'Identifier' && !node.computed) props.set(key.name, [...props.get(key.name) ?? [], key.start]);
     });
 
     const vars = new Map();
@@ -58,10 +61,12 @@ export function readVars(code) {
             }
         }
     }
-    return [...vars.values()];
+    return Object.assign([...vars.values()], { props: [...props.values()].join('\n') });
 }
 
 export function checkVars(code, vars) {
     const print = list => list.map(v => `${v.name}:${v.at}`).join('\n');
-    if (print(readVars(code)) !== print(vars)) throw new Error('renaming broke a binding');
+    const now = readVars(code);
+    if (print(now) !== print(vars)) throw new Error('renaming broke a binding');
+    if (now.props !== vars.props) throw new Error('renaming broke a property');
 }

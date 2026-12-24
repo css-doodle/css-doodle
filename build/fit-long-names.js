@@ -3,7 +3,7 @@ import { analyze } from 'eslint-scope';
 import { walk } from './tagged-template.js';
 import { readVars, checkVars } from './read-vars.js';
 import { createModel } from './text-model.js';
-import { createEstimator } from './deflate-cost.js';
+import { createEstimator, DOUBT } from './deflate-cost.js';
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$0123456789';
 const KEYWORDS = ['do', 'if', 'in'];
@@ -15,8 +15,9 @@ export function fitLongNames(code, mangledProps) {
     const vars = readVars(code);
     const buf = Buffer.from(code);
     const { count, price, spotsOf } = createModel(buf);
-    const { write, windowsOf, cost } = createEstimator(buf);
+    const { write, windowsOf, cost, sizeOf } = createEstimator(buf);
     const pools = readPools(code, vars, mangledProps);
+    let size = sizeOf([0, buf.length]);
 
     const seen = new Uint32Array(128);
     for (const c of buf) seen[c]++;
@@ -39,7 +40,7 @@ export function fitLongNames(code, mangledProps) {
 
             const windows = windowsOf(v.at.map(at => [at, at + 2]));
             const before = cost(windows);
-            let least = -1e-6;
+            let least = DOUBT;
             for (const { name, bits } of choices.sort((a, b) => a.bits - b.bits).slice(0, CHOICES)) {
                 for (const at of v.at) write(at, name);
                 const total = cost(windows) - before + MODEL_WEIGHT * bits;
@@ -49,6 +50,12 @@ export function fitLongNames(code, mangledProps) {
                 }
             }
             for (const at of v.at) write(at, v.name);
+            const now = v.name === old ? size : sizeOf([0, buf.length]);
+            if (now >= size) {
+                v.name = old;
+                for (const at of v.at) write(at, old);
+            }
+            size = Math.min(size, now);
             count(spots, 1);
             if (taken.delete(old)) taken.add(v.name);
         }

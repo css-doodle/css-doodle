@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { readVars, checkVars } from './read-vars.js';
 import { readShaderVars, readShaderNames } from './read-shader-vars.js';
 import { createModel } from './text-model.js';
-import { createEstimator } from './deflate-cost.js';
+import { createEstimator, DOUBT } from './deflate-cost.js';
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$';
 const JOBS = 16;
@@ -61,7 +61,7 @@ export async function fitNames(code, sweeps, heat = 0) {
 function search({ code, vars, seed, heat }) {
     const buf = Buffer.from(code);
     const { count, price, spotsOf } = createModel(buf);
-    const { write, windowsOf, cost } = createEstimator(buf);
+    const { write, windowsOf, cost, sizeOf } = createEstimator(buf);
     const random = () => {
         seed = seed + 0x6d2b79f5 | 0;
         let t = Math.imul(seed ^ seed >>> 15, seed | 1);
@@ -107,7 +107,7 @@ function search({ code, vars, seed, heat }) {
             choices.push({ name, held, others, bits });
         }
 
-        let own, best = { total: noise() - 1e-6, name: old, held: [], others: [] };
+        let own, best = { total: heat ? noise() : DOUBT, name: old, held: [], others: [] };
         for (const choice of choices.sort((a, b) => a.bits - b.bits).slice(0, CHOICES)) {
             const { name, held, bits } = choice;
             const windows = windowsOf([v, ...held].flatMap(o => o.at.map(at => [at, at + 1])));
@@ -119,11 +119,19 @@ function search({ code, vars, seed, heat }) {
             rename(held, name);
             if (total < best.total) best = { ...choice, total };
         }
-        count(best.others, -1);
-        rename([v], best.name);
-        rename(best.held, old);
+        const { name, held, others } = best;
+        const check = !heat && name !== old;
+        const at = [v, ...held].flatMap(o => o.at);
+        const size = check && sizeOf(at);
+        count(others, -1);
+        rename([v], name);
+        rename(held, old);
+        if (check && sizeOf(at) >= size) {
+            rename([v], old);
+            rename(held, name);
+        }
         count(spots, 1);
-        count(best.others, 1);
+        count(others, 1);
     }
     return vars.map(v => v.name);
 }
