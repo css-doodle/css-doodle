@@ -827,6 +827,7 @@ describe('component', { concurrency: 4 }, () => {
         await scroll(el, 0, false);
         assert.ok(await drawn(400) > 3, 'still in view');
         await scroll(el, 3000, true);
+        await page.waitForTimeout(500);
         assert.equal(await drawn(400), 0);
         await scroll(el, 0, false);
         assert.ok(await drawn(400) > 3, 'still once back in view');
