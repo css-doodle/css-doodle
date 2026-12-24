@@ -439,7 +439,7 @@ function createShapePoints(props, lo, hi, raw) {
             }
             let p = pieces[0]?.[0] || [], len = 0;
             for (let i = 0; i < p.length; i += 2) len = max(len, hypot(p[(i + 2) % p.length] - p[i], p[(i + 3) % p.length] - p[i + 1]));
-            let tol = wide * 5e-4 / len;
+            let tol = wide * 1e-4 / len;
             return pieces.map(([p, c, kind, marks]) => {
                 let q = edge ? bend(p, c, edge, classes, tol, toShape, marks) : p;
                 return tile([edge && gap < 0 ? swell(q, -gap / 2, isEmpty(props.gap) && !radius ? p : []) : inset(p, ...c, gap / 2, q), c, kind]);
