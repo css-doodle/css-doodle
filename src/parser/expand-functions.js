@@ -61,6 +61,10 @@ function callEnd(tokens, i) {
     return tokens[i + 1]?.isSymbol('(') && adjacent(tokens[i], tokens[i + 1]) ? i : -1;
 }
 
+function afterTag(tokens, i) {
+    return tokens[tokens[i - 1].isSpace() ? i - 2 : i - 1]?.isSymbol('>');
+}
+
 function isBuiltin(name) {
     return name in defaultContext || name === 'pick';
 }
@@ -97,7 +101,7 @@ export default function expandFunctions(source, ctx, chain = []) {
         if (t.status === 'open') i = quoteEnd(tokens, i);
         else if (t.isSymbol('(')) depth++;
         else if (t.isSymbol(')')) depth--;
-        else if (!depth && t.isSymbol('-') && (!prev || prev.isSymbol(';', '{', '}'))) {
+        else if (!depth && t.isSymbol('-') && (!prev || prev.isSymbol(';', '{', '}') || afterTag(tokens, i))) {
             let dash = tokens[i + 1], word = tokens[i + 2];
             if (!dash?.isSymbol('-') || !isNameStart(word) || !adjacent(t, dash) || !adjacent(dash, word)) {
                 continue;

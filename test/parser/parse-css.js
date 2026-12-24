@@ -779,6 +779,17 @@ test('a --name(params): outside parentheses is a user function definition, seen 
     assert.equal(ast(`f(x): { color: red }`)[0].selector, 'f(x):');
 });
 
+test('a user function can be the first line inside a <style> or <template>', () => {
+    for (let code of ['--c(): red; color: $c()', '--c(n): $n; color: $c(red)', '--c(n = red): { $n } color: $c()']) {
+        for (let [open, close] of [['<style>', '</style>'], ['<style type="text/css">\n', '\n</style>'], ['\n<template>\n', '</template>\n'], ['<!-- a -->', '']]) {
+            let source = `${open}${code};${close}`;
+            assert.deepEqual(ast(source), [rule('color', text('red'))], source);
+            assert.deepEqual(parseCss(source).warnings, [], source);
+        }
+    }
+    assert.deepEqual(ast('<style>color: $c();</style><style>--c(): red;</style>'), [rule('color', text('red'))]);
+});
+
 test('an @svg() body defines user functions of its own, at any statement', () => {
     assert.deepEqual(
         ast(`a: @svg(svg { --d(r): circle { r: $r } $d(1) g { --c(): blue; $d($c()) } });`),
