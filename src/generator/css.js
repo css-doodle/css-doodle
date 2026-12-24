@@ -136,12 +136,15 @@ function compileFunc(node) {
     let fn = node.at
         ? Func[fname][KEYED] ?? (node.arguments.length == 2 || node.arguments.some(arg => arg.values.length == 1 && arg.values[0].value === '...') ? pickAtList : pickAt)
         : Func[fname] || MathFunc[fname];
-    let inner = node.arguments[0]?.values[0];
+    let inner = node.arguments.at(-1)?.values[0];
     let name = inner?.dotted && inner.name.slice(1), variant = '';
     if (fn && name && Object.hasOwn(fn, name) && typeof fn[name] === 'function') {
         fn = fn[name];
         variant = '.' + name;
         node = { ...inner, name: node.name, size: node.size };
+    } else if (name && !inner.arguments.length && !node.dotted && (name === 'svg' || !Func[name] && !MathFunc[name])) {
+        let head = compileFunc({ ...node, arguments: node.arguments.slice(0, -1) });
+        return (...args) => ({ value: head(...args).value + '.' + name });
     }
     if (fname === '--') {
         let [name, ...value] = node.arguments.map(arg => compileArgument(arg, node));

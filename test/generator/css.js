@@ -503,6 +503,15 @@ test('a leading --name in an argument reads the variable', () => {
     assertContains('--x: 3; width: @p(var(--x));', 'width:var(--x);');
 });
 
+test('a name after a dot that is no function is text', () => {
+    let code = '--a: url(photo-@i.png); --b: url("@x-@y.svg"); --c: @m2(@n.jpg); --d: @p1.jpg; --e: me@mail.com; --f: @i.;';
+    assertContains(code, '--a:url(photo-1.png);', '--b:url("1-1.svg");', '--c:1.jpg,2.jpg;', '--d:1.jpg;', '--e:me@mail.com;', '--f:1.;');
+    assert.deepEqual(compile(code).warnings, []);
+    assertContains('--k: 4; --a: @abs.dx; --b: @sqrt.$k; --c: @m3.n; --d: @i.sin(0);', '--a:0;', '--b:2;', '--c:1,2,3;', '--d:1;');
+    assertContains('clip-path: @tile.grid(square); --a: @tile.k; --b: @max.tile.k;', '--a:1;', '--b:1;');
+    assert.deepEqual(compile('--a: @i.png(2); --b: @reverse.fliph.p;').warnings.map(w => w.message), ['unknown @png()', 'unknown @fliph()']);
+});
+
 test('$ reads the variables as they stand where it is written, in every value of a cell', () => {
     // a variable set between two values
     assertContains('--a: 1; width: $(a)px; --a: 2; height: $(a)px;', 'width:1px;', 'height:2px;');

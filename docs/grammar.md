@@ -257,10 +257,11 @@ name-character = letter | digit | '_' | '.' | '%' | '-'
 Digits in a name split off as the first argument; `Math` names keep
 them, and `@doodle`, `@paint` and `@scene` read them as a size. A `.`
 before a letter composes calls, rightmost first, or calls a variant,
-`@plot.scatter()`. `$(expr)` evaluates an expression (§8), and a unit
-adjacent after it is appended. `$name()` calls the function `--name()`
-(§2) and composes as a built-in does; `$name` reads the variable `name`
-(§8). Neither `@name` nor `$name` ends in `-`: `@i-$b` is `@i - $b`.
+`@plot.scatter()`; a single name there that is no function is text.
+`$(expr)` evaluates an expression (§8), and a unit adjacent after it is
+appended. `$name()` calls the function `--name()` (§2) and composes as a
+built-in does; `$name` reads the variable `name` (§8). Neither `@name`
+nor `$name` ends in `-`: `@i-$b` is `@i - $b`.
 
 ```text
 --s: 50
@@ -271,6 +272,7 @@ adjacent after it is appended. `$name()` calls the function `--name()`
 @doodle100x50(…)    /* 100 wide, 50 high */
 @a.b(x)             ≡  @a(@b(x))
 @a.5(x)             ≡  @a(.5, x)
+@i.png              ⇒  1.png
 $(1+1)px            ⇒  2px
 $.hypot(3, 4)       ⇒  5
 $s%                 ⇒  50%
