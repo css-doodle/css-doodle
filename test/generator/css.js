@@ -500,6 +500,7 @@ test('a leading --name in an argument reads the variable', () => {
     assertContains('--x: 3; width: @p(--x);', 'width:3;');
     assertContains('--x: 3; width: @p(--x px);', 'width:3 px;');
     assertContains('--x: 3; width: @var(--x);', 'width:var(--x);');
+    assertContains('width: @var(--x, 1px); border: @var(--y, 1px solid @var(--z, red));', 'width:var(--x,1px);', 'border:var(--y,1px solid var(--z,red));');
     assertContains('--x: 3; width: @p(var(--x));', 'width:var(--x);');
 });
 

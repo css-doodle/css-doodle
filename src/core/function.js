@@ -516,7 +516,7 @@ Function.match.vars = pickAt.vars = pickAtList.vars = true;
 
 Function.calc = () => (value, context) => tidyNumber(calc(value, context, 1));
 
-Function.var = () => (value = '') => `var(${value})`;
+Function.var = () => (...args) => `var(${args})`;
 
 Function.tween = () => value => value;
 
