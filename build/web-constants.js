@@ -38,6 +38,7 @@ const WEB_CONSTANTS = {
     SYNC_STATUS: 0x9114,
     SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
     SIGNALED: 0x9119,
+    COMPLETION_STATUS_KHR: 0x91B1,
     UNPACK_FLIP_Y_WEBGL: 0x9240,
 
     FILTER_ACCEPT: 1,
@@ -48,5 +49,5 @@ const WEB_CONSTANTS = {
 };
 
 export function inlineWebConstants(source) {
-    return source.replace(/\b(?:gl|NodeFilter)\.([A-Z][A-Z0-9_]+)\b/g, (text, name) => WEB_CONSTANTS[name] ?? text);
+    return source.replace(/\b(?:gl|parallel|NodeFilter)\.([A-Z][A-Z0-9_]+)\b/g, (text, name) => WEB_CONSTANTS[name] ?? text);
 }

@@ -2,7 +2,7 @@ import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { once } from 'node:events';
 import { readVars, checkVars } from './read-vars.js';
-import { readShaderVars } from './read-shader-vars.js';
+import { readShaderVars, readShaderNames } from './read-shader-vars.js';
 import { createModel } from './text-model.js';
 import { createEstimator } from './deflate-cost.js';
 
@@ -17,16 +17,16 @@ if (!isMainThread) {
 
 export async function fitNames(code, sweeps, heat = 0) {
     const workers = Array.from({ length: Math.min(JOBS, availableParallelism()) }, () => new Worker(new URL(import.meta.url)));
-    for (let sweep = 0; sweep < sweeps; sweep++) {
-        const all = readVars(code);
-        const vars = [...all.filter(v => v.unit), ...readShaderVars(code)].sort((a, b) => a.at[0] - b.at[0]);
-        const jobs = [[]];
-        for (const unit of Map.groupBy(vars, v => v.unit).values()) {
-            if (jobs.at(-1).length > vars.length / JOBS) jobs.push([]);
-            jobs.at(-1).push(...unit);
-        }
-        jobs.sort((a, b) => b.length - a.length);
+    const all = readVars(code);
+    const vars = [...all.filter(v => v.unit), ...readShaderVars(code), ...readShaderNames(code)].sort((a, b) => a.at[0] - b.at[0]);
+    const jobs = [[]];
+    for (const unit of Map.groupBy(vars, v => v.unit).values()) {
+        if (jobs.at(-1).length > vars.length / JOBS) jobs.push([]);
+        jobs.at(-1).push(...unit);
+    }
+    jobs.sort((a, b) => b.length - a.length);
 
+    for (let sweep = 0; sweep < sweeps; sweep++) {
         const output = Buffer.from(code);
         let next = 0;
         await Promise.all(workers.map(async worker => {
@@ -52,8 +52,8 @@ export async function fitNames(code, sweeps, heat = 0) {
             }
         }));
         code = output.toString();
-        checkVars(code, all);
     }
+    checkVars(code, all);
     await Promise.all(workers.map(worker => worker.terminate()));
     return code;
 }
@@ -107,11 +107,11 @@ function search({ code, vars, seed, heat }) {
             choices.push({ name, held, others, bits });
         }
 
-        let best = { total: noise() - 1e-6, name: old, held: [], others: [] };
+        let own, best = { total: noise() - 1e-6, name: old, held: [], others: [] };
         for (const choice of choices.sort((a, b) => a.bits - b.bits).slice(0, CHOICES)) {
             const { name, held, bits } = choice;
             const windows = windowsOf([v, ...held].flatMap(o => o.at.map(at => [at, at + 1])));
-            const before = cost(windows);
+            const before = held.length ? cost(windows) : own ??= cost(windows);
             rename([v], name);
             rename(held, old);
             const total = cost(windows) - before + MODEL_WEIGHT * bits + noise();

@@ -88,7 +88,7 @@ const INTERNAL_PROPS = [
     'weight', 'center', 'instance', 'template',
     'val', 'env', 'uid', 'ctx', 'base', 'outer', 'waiting', 'seeded', 'probe', 'parens',
     'hasFilter', 'hasImage', 'painter', 'redraw', 'tweens', 'whole', 'used', 'urls', 'google', 'reaches',
-    'paths', 'nested', 'output', 'generation', 'resultTokens', 'argument',
+    'paths', 'nested', 'output', 'generation', 'resultTokens', 'argument', 'arguments',
     'liveText', 'composeVarRule', 'gridLike', 'bgImage', 'hueRotate', 'enlarge', 'persp', 'p3d',
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
@@ -123,7 +123,10 @@ const minified = await swc.minify(aliasBuiltins(outputFiles[0].text), {
         ecma: 2020,
         pure_getters: true,
         unsafe_proto: true,
-        unsafe_arrows: true
+        unsafe_arrows: true,
+        sequences: false,
+        collapse_vars: false,
+        inline: 1,
     },
     mangle: true,
     format: {
@@ -137,6 +140,9 @@ const { code } = oxc.minifySync('css-doodle.js', minified.code, {
 
 const unrenamed = code.match(/g_(?!place\b|to\b)[a-zA-Z]\w+/);
 if (unrenamed) throw new Error(`unrenamed ${unrenamed[0]}`);
+
+const clash = [...sourceWords].find(word => /^_[a-zA-Z0-9]$/.test(word));
+if (clash) throw new Error(`shader name ${clash} in the source`);
 
 let script = unifySpelling(code)
     .replace(/\n/g, '\\n')

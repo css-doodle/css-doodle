@@ -4,6 +4,7 @@ import { availableParallelism } from 'node:os';
 import { once } from 'node:events';
 import * as acorn from 'acorn';
 import { readUnits } from './read-units.js';
+import { walk } from './tagged-template.js';
 
 const GRAM = 4;
 const NEAREST = 4;
@@ -15,19 +16,48 @@ if (!isMainThread) {
 }
 
 export async function fitOrder(code, sweeps) {
-    const units = readUnits(code);
+    const { body } = acorn.parse(code, { ecmaVersion: 'latest' }).body[0].expression.callee.body;
+    return code.slice(0, body[0].start) + await arrange(readUnits(code), sweeps, NEAREST) + code.slice(body.at(-1).end);
+}
+
+export async function fitMethods(code) {
+    const count = readClasses(code).length;
+    for (let i = 0; i < count; i++) {
+        const methods = readClasses(code)[i], last = methods.length + 1;
+        code = await arrange([
+            { text: code.slice(0, methods[0].start), runs: true },
+            ...methods.map(({ start, end }) => ({ text: code.slice(start, end), before: last })),
+            { text: code.slice(methods.at(-1).end), runs: true },
+        ], 1, last);
+    }
+    return code;
+}
+
+function readClasses(code) {
+    const classes = [];
+    walk(acorn.parse(code, { ecmaVersion: 'latest' }), node => {
+        if (node.type !== 'ClassBody') return;
+        const methods = node.body.slice(node.body.findIndex(m => m.type === 'MethodDefinition'));
+        if (methods.length > 2 && methods.every(m => m.type === 'MethodDefinition' && !m.computed)) classes.push(methods);
+    });
+    return classes;
+}
+
+async function arrange(units, sweeps, reach) {
     const workers = Array.from({ length: availableParallelism() }, () => new Worker(new URL(import.meta.url), { workerData: units }));
+    const sizes = new Map();
     const measure = async orders => {
-        const sizes = [];
+        const fresh = orders.filter(order => !sizes.has(String(order)));
         let next = 0;
         await Promise.all(workers.map(async worker => {
-            while (next < orders.length) {
-                const i = next++;
-                worker.postMessage(orders[i]);
-                [sizes[i]] = await once(worker, 'message');
+            while (next < fresh.length) {
+                const order = fresh[next++];
+                worker.postMessage(order);
+                const [size] = await once(worker, 'message');
+                sizes.set(String(order), size);
             }
         }));
-        return sizes;
+        return orders.map(order => sizes.get(String(order)));
     };
 
     const nearest = findNearest(units);
@@ -36,11 +66,17 @@ export async function fitOrder(code, sweeps) {
     for (let sweep = 0; sweep < sweeps; sweep++) {
         for (const [i, others] of nearest) {
             const rest = order.filter(j => j !== i);
+            const spots = new Set();
             const orders = [];
             for (const j of others) {
-                if (orders.length >= NEAREST * 2) break;
+                if (orders.length >= reach * 2) break;
                 const at = rest.indexOf(j);
-                orders.push(...[rest.toSpliced(at, 0, i), rest.toSpliced(at + 1, 0, i)].filter(o => loads(o, units)));
+                for (const spot of [at, at + 1]) {
+                    if (spots.has(spot)) continue;
+                    spots.add(spot);
+                    const moved = rest.toSpliced(spot, 0, i);
+                    if (loads(moved, units)) orders.push(moved);
+                }
             }
             const sizes = await measure(orders);
             const size = Math.min(...sizes);
@@ -52,9 +88,7 @@ export async function fitOrder(code, sweeps) {
     }
     await Promise.all(workers.map(worker => worker.terminate()));
     if (!loads(order, units)) throw new Error('fitOrder broke the load order');
-
-    const { body } = acorn.parse(code, { ecmaVersion: 'latest' }).body[0].expression.callee.body;
-    return code.slice(0, body[0].start) + print(order, units) + code.slice(body.at(-1).end);
+    return print(order, units);
 }
 
 function print(order, units) {

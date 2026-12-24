@@ -21,7 +21,14 @@ export function unifySpelling(code) {
         return '`' + raw.slice(1, -1).replaceAll('\\' + quote, quote) + '`';
     };
 
+    const countUp = node => {
+        if (node?.type !== 'UpdateExpression' || !node.prefix) return;
+        edits.push({ start: node.start, end: node.end, text: code.slice(node.argument.start, node.argument.end) + node.operator });
+    };
+
     walk(ast, node => {
+        if (node.type === 'ExpressionStatement') countUp(node.expression);
+        if (node.type === 'ForStatement') (node.update?.expressions ?? [node.update]).forEach(countUp);
         if (node.key && !node.computed) skip.add(node.key);
         if (node.directive) skip.add(node.expression);
         if (node.type === 'BinaryExpression' && FLIPPED[node.operator] && isLiteral(node.left) && !isLiteral(node.right)) {

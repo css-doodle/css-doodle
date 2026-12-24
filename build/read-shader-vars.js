@@ -33,6 +33,20 @@ export function readShaderVars(code) {
     return vars;
 }
 
+export function readShaderNames(code) {
+    const names = new Map();
+    walk(acorn.parse(code, { ecmaVersion: 'latest' }), node => {
+        if (node.type !== 'TemplateElement' && node.type !== 'Literal') return;
+        for (const { 0: { 1: letter }, index } of code.slice(node.start, node.end).matchAll(/(?<=^|[^\w$]|\\[nrtb])_[a-zA-Z0-9](?![\w$])/g)) {
+            if (!names.has(letter)) names.set(letter, { name: letter, at: [], unit: 'shader names' });
+            names.get(letter).at.push(node.start + index + 1);
+        }
+    });
+    const vars = [...names.values()];
+    for (const v of vars) v.near = new Set([...vars.filter(o => o !== v), { name: '$' }, { name: '_' }]);
+    return vars;
+}
+
 export function shortenShaderVars(code) {
     const edits = [];
     for (const vars of Map.groupBy(readShaderVars(code), v => v.unit).values()) {
