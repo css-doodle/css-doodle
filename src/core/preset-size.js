@@ -1,16 +1,13 @@
 const presets = {
     __proto__: null,
 
-    a0: [ 841, 1189 ],
-    a1: [ 594, 841 ],
-    a2: [ 420, 594 ],
-    a3: [ 297, 420 ],
-    a4: [ 210, 297 ],
-    a5: [ 148, 210 ],
-    a6: [ 105, 148 ],
-
     postcard: [ 100, 148 ],
     poster:   [ 390, 540 ],
+}
+
+for (let i = 0, w = 841, h = 1189; i <= 6; i++) {
+    presets['a' + i] = [w, h];
+    [w, h] = [h >> 1, w];
 }
 
 export function getPreset(name, mode) {

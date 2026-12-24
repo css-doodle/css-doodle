@@ -3,6 +3,7 @@ import { used, still, armsOf } from '../parser/parse-body.js';
 import parseGrid from '../parser/parse-grid.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
+import { LAB_TO_LMS, LMS_TO_RGB } from '../lib/oklab.js';
 import { glsl } from '../lib/tagged-template.js';
 
 const MAX_REPEAT = 1024;
@@ -124,13 +125,13 @@ const WORDS = [
     [/\bg_lab\(/, glsl`
     vec3 g_lab(vec3 c) {
         c = mix(c / 12.92, pow(max(c + 0.055, 0.0) / 1.055, vec3(2.4)), step(0.04045, c));
-        c = c * mat3(.41222, .53633, .051446, .2119, .6807, .1074, .088302, .28172, .62998);
+        c = c * inverse(mat3(${LMS_TO_RGB}));
         c = sign(c) * pow(abs(c), vec3(1.0 / 3.0));
-        return c * mat3(.21045, .79362, -.004072, 1.978, -2.4286, .45059, .025904, .78277, -.80868);
+        return c * inverse(mat3(${LAB_TO_LMS}));
     }
     vec3 g_rgb(vec3 c) {
-        c = c * mat3(1.0, .39634, .2158, 1.0, -.10556, -.063854, 1.0, -.089484, -1.2915);
-        c = clamp((c * c * c) * mat3(4.0767, -3.3077, .23097, -1.2684, 2.6098, -.34132, -.0041961, -.70342, 1.7076), 0.0, 1.0);
+        c = c * mat3(${LAB_TO_LMS});
+        c = clamp(c * c * c * mat3(${LMS_TO_RGB}), 0.0, 1.0);
         return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(.0031308, c));
     }
     vec4 g_lab(vec4 c) {

@@ -27,6 +27,7 @@ import { isLetter, isNil, isEmpty, getValue } from '../lib/type.js';
 import { addAlias, lazy } from '../lib/fn.js';
 import { placeholderId } from '../lib/placeholder.js';
 import { lerp, clamp, tidyNumber, map2d } from '../lib/math.js';
+import { LAB_TO_LMS, LMS_TO_RGB } from '../lib/oklab.js';
 import { getEasingFunction } from './easing.js';
 import { css } from '../lib/tagged-template.js';
 
@@ -539,18 +540,9 @@ Function.stripe = () => (...input) => {
 
 function maxChroma(L, h) {
     let x = Math.cos(h), y = Math.sin(h);
-    let ax = .3963377774 * x + .2158037573 * y;
-    let am = .1055613458 * x + .0638541728 * y;
-    let as = .0894841775 * x + 1.291485548 * y;
     let inside = c => {
-        let l = (L + c * ax) ** 3;
-        let m = (L - c * am) ** 3;
-        let s = (L - c * as) ** 3;
-        return [
-            4.0767416621 * l - 3.3077115913 * m + .2309699292 * s,
-            -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
-            -.0041960863 * l - .7034186147 * m + 1.707614701 * s
-        ].every(v => v >= -1e-4 && v <= 1.0001);
+        let [l, m, s] = LAB_TO_LMS.map(k => (k[0] * L + k[1] * c * x + k[2] * c * y) ** 3);
+        return LMS_TO_RGB.map(k => k[0] * l + k[1] * m + k[2] * s).every(v => v >= -1e-4 && v <= 1.0001);
     };
     let lo = 0, hi = .4;
     for (let i = 0; i < 12; ++i) {

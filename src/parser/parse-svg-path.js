@@ -1,7 +1,7 @@
 import { scan, iterator } from './tokenizer.js';
 import { memo } from '../lib/cache.js';
 
-const RE_COMMANDS = /^[MmLlHhVvCcSsQqTtAaZz]+$/;
+const RE_COMMANDS = /^[mlhvcsqtaz]+$/i;
 
 const ARITY = { m: 2, l: 2, t: 2, h: 1, v: 1, c: 6, s: 4, q: 4, a: 7, z: 0 };
 
