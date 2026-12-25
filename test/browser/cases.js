@@ -127,6 +127,12 @@ export default [
         probes: [[2, 2, '#fff'], [80, 35, '#fff'], [40, 35, '#006bb3'], [80, 85, '#006bb3']],
     },
     {
+        // the light side is the fill as it is, the rest and the shadow on the wall the shade
+        name: 'scene-shade',
+        code: `@grid: 1 / 120px; background: @scene(view: 0 0; perspective: none; light: 1 0 .5; shadow: 1 0; shade: mix(color, #000, .5); sphere { r: .25; fill: #f00 } sphere { r: .1; move: -.35 .35 0; fill: #0f0; shade: #00f } box { size: 1 1 .1; move: 0 0 -.4; fill: #fff });`,
+        probes: [[75, 60, '#f00'], [35, 60, '#800000'], [22, 18, '#0f0'], [8, 18, '#00f'], [100, 100, '#fff']],
+    },
+    {
         name: 'pattern-in-doodle',
         code: `@grid: 1 / 120px; background: @doodle(@grid: 2 / 100%; background: @pattern(fill: #f00););`,
         probes: [[30, 30, '#f00'], [90, 90, '#f00']],

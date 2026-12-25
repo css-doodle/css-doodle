@@ -175,20 +175,21 @@ const repeats = node => node.rows.some(repeating);
 
 const unlit = node => textOf(node.rows.findLast(r => r.name === 'light')?.value || []).trim() === 'none';
 
-function isVar(node, name) {
+function isVar(node, name, shades) {
     return !COMMANDS.has(name) && name !== 'fill' && name !== 'shine' && !SHAPES[node.name]?.includes(name)
         && !(name === 'smooth' && (GROUPS[node.name] || node.count))
         && !(name === 'skip' && repeats(node))
-        && !(name === 'light' && unlit(node));
+        && !(name === 'light' && unlit(node))
+        && !(name === 'shade' && shades);
 }
 
-function checkAll(node, warn, unread, code, copy) {
+function checkAll(node, warn, unread, code, shades, copy) {
     if (!NAME.test(node.name)) warn(`unexpected ${node.name}${node.count ? '*' + node.count.join('x') : ''}`);
     if (SHAPES[node.name] || GROUPS[node.name]) {
         let after = node.rows.findLastIndex(repeating) + 1;
         for (let [i, r] of node.rows.entries()) {
-            if (!isVar(node, r.name)) {
-                let m = !/^(fill|shine|text|font|path)$/.test(r.name) && textOf(r.value).match(/\b(normal|light|dist|pos|ray|sun)\b/);
+            if (!isVar(node, r.name, shades)) {
+                let m = !/^(fill|shade|shine|text|font|path)$/.test(r.name) && textOf(r.value).match(/\b(normal|light|dist|pos|ray|sun)\b/);
                 if (m) warn(`misplaced ${m[1]}`);
                 if (after && i >= after && COMMANDS.has(r.name) && /\bplace\b/.test(textOf(r.value))) warn('misplaced place');
                 continue;
@@ -214,7 +215,7 @@ function checkAll(node, warn, unread, code, copy) {
         node.rings = all[0];
     }
     if (SHAPES[node.name] && node.children.length) warn('use union');
-    (node.copies || node.children).forEach((c, i) => checkAll(c, warn, unread, code, node.copies && i));
+    (node.copies || node.children).forEach((c, i) => checkAll(c, warn, unread, code, shades, node.copies && i));
 }
 
 export default function drawScene(code, extra, report = () => {}) {
@@ -228,13 +229,14 @@ export default function drawScene(code, extra, report = () => {}) {
     let drag = textOf(camera.orbit || []).split(/[\s,]+/).filter(w => w && w !== 'none');
     for (let w of drag) if (!/^(turn|tilt|zoom)$/.test(w)) warn(`invalid ${w}`);
     let drags = drag.length;
+    let shades = !reads(code.replace(/\/\*[^]*?\*\/|"[^"]*"|'[^']*'|var\(--[\w-]+/g, ' '), 'shade');
     let unread = new Set();
-    for (let node of [root, ...tree.unused]) checkAll(node, warn, unread, code);
-    let vars = node => node.rows.filter(r => isVar(node, r.name) && !unread.has(r));
+    for (let node of [root, ...tree.unused]) checkAll(node, warn, unread, code, shades);
+    let vars = node => node.rows.filter(r => isVar(node, r.name, shades) && !unread.has(r));
     if (!root.children.length) warn('no shapes');
     if (/\bcalc\(/.test(code)) warn('no calc()');
 
-    let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny;
+    let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny, flat;
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
     let fields = new Map(), table = [], spots = new Map();
     let seeded = (site, lanes) => {
@@ -250,7 +252,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return `g_r[${index ? `${base} + ${index}` : base}]`;
     };
     let build = (dist, warn, fit, drop = fit) => {
-        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, cut, held, open, loose, ball, sym, endless;
+        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, shade, cut, held, open, loose, ball, sym, endless;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
@@ -272,10 +274,10 @@ export default function drawScene(code, extra, report = () => {}) {
         };
         let vec3 = (items, pad = '0.0') => `vec3(${items.length > 1 ? [0, 1, 2].map(i => items[i] || pad).join(', ') : items[0] || pad})`;
         let value = (text, p) => compileValue(text = text.trim(), names[text], v => compile(v, p), extra, warn) || {};
-        let color = (text, p) => {
+        let color = (text, p, name = 'fill') => {
             let { type, code } = value(text, p);
             if (!/^vec[34]$/.test(type)) {
-                warn('invalid fill');
+                warn(`invalid ${name}`);
                 return null;
             }
             return type === 'vec4' ? `${code}.rgb` : code;
@@ -569,21 +571,25 @@ export default function drawScene(code, extra, report = () => {}) {
         }
 
         function atom(node, p) {
-            let saved = [fill, gloss, tint, plain], outer = names, f = row(node, 'fill'), g = row(node, 'shine'), off = unlit(node);
+            let saved = [fill, gloss, shade, tint, plain], outer = names, f = row(node, 'fill'), g = row(node, 'shine'), s = shades ? row(node, 'shade') : [], off = unlit(node);
             if (off) [gloss, plain] = ['', true];
             scope(node, p, true);
             misplacedColor(textOf(f) + textOf(g));
-            let c = f.length ? color(textOf(f), p) : off && tint.replace(/\blight\b/g, '1.0');
+            let c = f.length ? color(textOf(f), p) : off ? tint.replace(/\blight\b/g, '1.0') : s.length && tint;
             if (c) tint = c;
+            if (s.length) shade = textOf(s).trim() === 'none' ? '' : color(textOf(s), p, 'shade');
             if (c && !dist) {
                 fill = next();
-                out += `vec3 ${fill} = ${c}${plain || selfLit(c) ? (self = 1, '') : SHADE};\n`;
+                if (shade && !plain && (s.length || !selfLit(c))) {
+                    flat = self = 1;
+                    out += `color = ${c};\nvec3 ${fill} = mix(${shade}, color, g_day);\n`;
+                } else out += `vec3 ${fill} = ${c}${plain || selfLit(c) ? (self = 1, '') : SHADE};\n`;
             }
             let k = g.length && !plain && first(g, p);
             if (k && !dist) out += `vec3 ${gloss = shiny = next()} = g_shine(${k});\n`;
             let r = shape(node, p);
             if (!GROUPS[node.name]) sym = ball.every(isFinite) && isFinite(+textOf(row(node, 'round'))) && MIRRORED[node.name];
-            [fill, gloss, tint, plain] = saved;
+            [fill, gloss, shade, tint, plain] = saved;
             names = outer;
             return r;
         }
@@ -975,7 +981,7 @@ export default function drawScene(code, extra, report = () => {}) {
     }
     `;
     let box = fit.open ? 'false' : 'g_b', spun = drags && !eye;
-    let blocked = shadow ? ` * mix(1.0, g_shadow(g_h + n * g_e, g_l, ${fit.open ? 'g_lf' : '2.0 * g_s'}, g_e), g_sh)` : '';
+    let blocked = shadow ? ` * mix(1.0, g_shadow(g_h + n * g_e, g_l, ${fit.open ? 'g_lf' : '2.0 * g_s'}, g_e), g_sh)` : '', seen = flat ? ' * g_free' : blocked;
     let fragment = glsl`
     precision highp int;
     uniform vec3 u_drag;
@@ -990,7 +996,8 @@ export default function drawScene(code, extra, report = () => {}) {
     }
     ${SLOPE}
     ${shadow ? shadows(wide ? glsl`(1.0 / max(tan(radians(${wide})), 1e-4))` : '10.0') : ''}
-    vec3 g_L = vec3(1.0);${shiny ? glsl`
+    vec3 g_L = vec3(1.0);${flat ? glsl`
+    float g_day = ${lights.length ? '0.0' : '1.0'};` : ''}${shiny ? glsl`
         vec3 g_hc[${Math.max(lights.length, 1)}];
         float g_hd[${Math.max(lights.length, 1)}];
         vec3 g_shine(float s) {
@@ -1095,11 +1102,15 @@ export default function drawScene(code, extra, report = () => {}) {
                         if (g_ls.x < g_ls.y) g_lf = max(g_lf, g_ls.y);
                     }
                 ` : ''}
+                ${flat ? glsl`
+                    float g_free = g_c > 0.0 ? 1.0${blocked} : 0.0;
+                    g_day = max(g_day, g_free * smoothstep(0.0, 0.02, g_c * dot(g_lc[i], vec3(1.0))));
+                ` : ''}
                 ${shiny ? glsl`
-                    g_hc[i] = g_c > 0.0 ? g_lc[i]${blocked} : vec3(0.0);
+                    g_hc[i] = g_c > 0.0 ? g_lc[i]${seen} : vec3(0.0);
                     g_hd[i] = max(dot(n, normalize(g_l - g_rd)), 0.0);
                     g_lit += g_hc[i] * g_c;
-                ` : glsl`if (g_c > 0.0) g_lit += g_lc[i] * g_c${blocked};`}
+                ` : glsl`if (g_c > 0.0) g_lit += g_lc[i] * g_c${seen};`}
             }
             g_L = sqrt((0.7 * g_lit + ${ambient})${shadow ? ' * mix(1.0, g_open(g_h, n, g_s), g_sh)' : ''});
         ` : ''}

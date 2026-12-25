@@ -102,7 +102,7 @@ as an image.
 |------------|--------------------------------------------------------------------------|--------------------------------------------------------------------------|
 | Shapes     | the presets, `circle`, `square`, `star 6 .3`, `heart`, …; `shape` with `r`, `x`, `y`, `t` and `points`; `polygon { points }`; a body in parentheses | `sphere { r }`, `ellipsoid { r: x y z }`, `box { size }`, `cylinder { r; height }`, `cone { r: r1 r2; height }`, `torus { r: R r }`, `capsule { from; to; r }`, `polygon { points \| body; depth }`, `lathe { points \| body }`, `plane`, `sdf { d }`; a body in parentheses |
 | Steps      | `move: x y`, `rotate`, `scale: x [y]`, `mirror`, `grow`, `frame`         | the same in 3D, `rotate: [axis] angle, …`, and `repeat`, `place`, `twist` |
-| Attributes | `round`, `smooth`, `fill-rule`, `unit`, `direction`, `seed`, `turn`      | `round` on `box`, `cylinder` and `polygon`, `smooth`, `fill`, `shine`, `light: none` |
+| Attributes | `round`, `smooth`, `fill-rule`, `unit`, `direction`, `seed`, `turn`      | `round` on `box`, `cylinder` and `polygon`, `smooth`, `fill`, `shade`, `shine`, `light: none` |
 | Groups     | `union`, `subtract`, `intersect`, `exclude`                              | `union`, `subtract`, `intersect`                                         |
 | Space      | the box is 2 across, `0 0` at its center                                 | the shorter side shows 1 unit around the origin                          |
 
@@ -300,6 +300,15 @@ light, and `floor(light * 4) / 4` paints in four steps. With
 `light: none` on a shape or a group does the same for it alone, for a
 lamp, a lit window or a silhouette: `sphere { fill: #ffd878; light: none }`
 keeps its color in the shade, and still casts a shadow.
+
+**Flat shading.** `shade: c` is the color where no light falls, on the
+side turned away and in a shadow. The light side is then `fill` as it
+is, with no tones between: `sphere { fill: #e8452c; shade: #6b2f3f }`.
+At the top or on a group it goes for every shape inside, and `color` in
+it is the shape's own fill: `shade: mix(color, #3b3672, .6)`. `none`
+takes it off a shape, and a fill that reads `light` still lights itself.
+`shadow: 1 0` gives the cast shadows the same hard edge. A variable
+named `shade` that other rows read stays a variable.
 
 **Sky.** `sky: c` paints where the rays miss the model, so the picture
 is no longer see-through. It reads `ray`, the way the pixel looks, `pos`

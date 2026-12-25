@@ -684,6 +684,37 @@ test('light: none on a shape keeps the fill of its group, random number and name
     assert.equal(shape, group);
 });
 
+test('shade is the color where no light falls, flat; it reads color, the fill, and shapes take their group\'s', () => {
+    let { body, fragment, warnings } = scene('shadow: 1 0; sphere { fill: red; shade: white } box { fill: red }');
+    assert.deepEqual(warnings, []);
+    assert.match(body, /color = vec3\(1\.0, 0\.0, 0\.0\);\nvec3 g_\d+ = mix\(vec3\(1\.0, 0\.0, 0\.0\), color, g_day\);/);
+    // the other shapes are shaded as before, and the shadow is marched once
+    assert.match(body, /vec3 g_\d+ = vec3\(1\.0, 0\.0, 0\.0\) \* g_L;/);
+    assert.match(fragment, /FragColor = vec4\(g_scene\(g_h\)\.rgb,/);
+    assert.equal(fragment.split('void main')[1].match(/g_shadow\(/g).length, 1);
+    // from the top or a group, over each shape's own fill; none and light: none leave it out
+    let shades = code => scene(code).body.match(/g_day/g)?.length ?? 0;
+    assert.equal(shades('shade: color * .4; sphere { fill: red } box { fill: white }'), 3);
+    assert.equal(shades('union { shade: color * .4; sphere { fill: red } } box { fill: white }'), 2);
+    assert.equal(shades('union { shade: red; sphere { fill: red; shade: none } box { fill: red; light: none } }'), 1);
+    // a fill that reads light lights itself, unless the shape has a shade of its own
+    assert.equal(shades('union { shade: red; sphere { fill: red * light } }'), 1);
+    assert.equal(shades('sphere { fill: red * light; shade: red }'), 1);
+    assert.doesNotMatch(scene('sphere { fill: red }').fragment, /g_day|g_free/);
+    assert.match(scene('light: none; sphere { shade: red }').fragment, /float g_day = 1\.0;/);
+    assert.deepEqual(scene('sphere { shade: mix(color, red, normal.y) }').warnings, []);
+    assert.deepEqual(scene('sphere { shade: 3 }').warnings, ['invalid shade']);
+    // the word in a comment, in quotes or as a custom property reads nothing
+    for (let code of ['/* the shade */ shade: red; sphere', 'shade: red; polygon { text: "shade"; points: 0 0, 1 0, 0 1 }', 'shade: red * var(--shade); sphere']) {
+        assert.equal(shades(code), 1, code);
+    }
+    // a name of its own that something reads stays a variable
+    let own = scene('sphere { shade: .5; fill: red * shade }');
+    assert.deepEqual(own.warnings, []);
+    assert.match(own.body, /float (g_\d+) = \.5;\nvec3 g_\d+ = \(vec3\(1\.0, 0\.0, 0\.0\) \* \1\);/);
+    assert.doesNotMatch(own.fragment, /g_day/);
+});
+
 test('shine adds the lights\' highlight on top of the lit fill, shapes taking their group\'s', () => {
     let { body, fragment, warnings } = scene('shadow: 1; union { shine: .8; sphere { r: .3 } box { size: .2; move: .4 0 0; shine: .2; fill: red } }');
     assert.deepEqual(warnings, []);
