@@ -905,6 +905,33 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(difference(a, c) > .01);
     }));
 
+    test('a new seed draws a scene without compiling it again', () => chrome.withPage(async page => {
+        await page.evaluate(() => {
+            let P = WebGL2RenderingContext.prototype, source = P.shaderSource;
+            window.sources = new Set();
+            P.shaderSource = function (shader, text) {
+                window.sources.add(text);
+                return source.call(this, shader, text);
+            };
+        });
+        let el = await mount(page, '@grid: 1 / 160px; background: @scene(view: (90 * random()) 20; box*6 { size: .2; move: (random() - .5) (random() - .5) 0; fill: #09f });', { seed: 1 });
+        let { image: first } = await shot(page, el), count = await page.evaluate(() => window.sources.size);
+        let redraw = async seed => {
+            await next(el, 'update');
+            await el.evaluate((el, seed) => el.seed = seed, seed);
+            await arrived(el);
+            return (await shot(page, el)).image;
+        };
+        assert.ok(difference(first, await redraw(2)) > .01);
+        assert.equal(difference(first, await redraw(1)), 0);
+        assert.equal(await page.evaluate(() => window.sources.size), count);
+    }));
+
+    test('random() in a light draws from the seed', () => chrome.withPage(async page => {
+        let draw = async seed => (await shot(page, await mount(page, '@grid: 1 / 160px; background: @scene(light: (2 * random() - 1) .5 .5; sphere { r: .5; fill: #09f });', { seed }))).image;
+        assert.ok(difference(await draw(1), await draw(2)) > .01);
+    }));
+
     test('a big still shader draws in bands, and every band lands', () => chrome.withPage(async page => {
         await page.evaluate(() => {
             let P = WebGL2RenderingContext.prototype, draw = P.drawArrays;

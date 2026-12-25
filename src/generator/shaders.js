@@ -102,7 +102,7 @@ export function generateFragment(fragment, textures) {
     ].join('\n');
 }
 
-function loadTexture(gl, { name, value: image }, i) {
+function loadTexture(gl, { name, value: image }, i, seed) {
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + i);
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -111,7 +111,13 @@ function loadTexture(gl, { name, value: image }, i) {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     }
-    uploadTexture(gl, image);
+    if (name === 'u_seeded') {
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, image.table.length, 1, 0, gl.RED, gl.FLOAT, Float32Array.from(image.table, ([x, y]) => rand(x, y, seed)));
+    } else {
+        uploadTexture(gl, image);
+    }
     return texture;
 }
 
@@ -274,10 +280,8 @@ export default function drawShader(shaders, seed, onLost) {
     const { textures, points, transfer, marks, reaches } = shaders;
     const kind = transfer ? 't' : points ? 'p' : '';
     const seeds = [hash(seed) / 1e16, hash(seed, 1) / 1e16];
-    const fill = code => code.replace('g_seeded', () => shaders.seeded.map(([x, y]) => String(rand(x, y, seeds[0]) || '0.0')).join(', '));
-    const vertex = fill(shaders.vertex?.trim() || DEFAULT_VERTEX_SHADER);
-    const fragment = generateFragment(fill(shaders.fragment), textures);
-    const probe = reaches && fill(shaders.probe);
+    const vertex = shaders.vertex?.trim() || DEFAULT_VERTEX_SHADER;
+    const fragment = generateFragment(shaders.fragment, textures);
     const stride = marks && marks.record.length * 16;
     const uploaded = [...textures];
     const raster = size => Math.min(size * dpr, MAX_TEXTURE_SIZE) | 0;
@@ -294,7 +298,7 @@ export default function drawShader(shaders, seed, onLost) {
         entries = [acquireProgram(surface, vertex, fragment, marks?.record)];
         program = entries[0].program;
         drawing.canvas = surface.canvas;
-        textureList = uploaded.map((t, i) => loadTexture(gl, t, i));
+        textureList = uploaded.map((t, i) => loadTexture(gl, t, i, seeds[0]));
         uniforms = null;
         if (marks) {
             entries.push(acquireProgram(surface, marks.vertex, generateFragment(marks.fragment, [])));
@@ -312,7 +316,7 @@ export default function drawShader(shaders, seed, onLost) {
             gl.bindBuffer(gl.ARRAY_BUFFER, surface.buffer);
         }
         if (reaches) {
-            reach = { entry: acquireProgram(surface, DEFAULT_VERTEX_SHADER, probe), texture: gl.createTexture(), buffer: gl.createFramebuffer() };
+            reach = { entry: acquireProgram(surface, DEFAULT_VERTEX_SHADER, shaders.probe), texture: gl.createTexture(), buffer: gl.createFramebuffer() };
             entries.push(reach.entry);
             gl.activeTexture(gl.TEXTURE0 + textures.length);
             gl.bindTexture(gl.TEXTURE_2D, reach.texture);

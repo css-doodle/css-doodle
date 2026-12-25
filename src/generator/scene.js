@@ -241,7 +241,7 @@ export default function drawScene(code, extra, report = () => {}) {
             table.push(...keys.map(k => [k, site]));
         }
         let index = lanes.reduce((s, l) => !l.i ? s : s ? `(${s}) * ${l.N} + ${l.i}` : l.i, '');
-        return `g_r[${index ? `${base} + ${index}` : base}]`;
+        return `g_seeded(${index ? `${base} + ${index}` : base})`;
     };
     let build = (dist, warn, fit, drop = fit) => {
         let counter = 0, sites = 0, slots = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, shade, cut, held, open, loose, vague, ball, sym, endless;
@@ -788,7 +788,6 @@ export default function drawScene(code, extra, report = () => {}) {
     parts = /\bg_part\b/.test(bare.out) && Math.min(bare.slots, 1024);
     let fit = build(true, () => {}, true);
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
-    if (table.length) arrays.set('float[](g_seeded)', 'g_r');
     let drawn = [full.out, full.result, ambient, sky, finish, ...lights.flat()].join('\n');
     if (!lights.length && /\bsun\b/.test(drawn)) warn('no light');
     let timed = code => /(?<![\w.])t\b/.test(code.join('\n'));
@@ -831,6 +830,7 @@ export default function drawScene(code, extra, report = () => {}) {
             return sign(d) * length(vec3(o, d));
         }
     ` : ''}
+    ${table.length ? 'float g_seeded(int i) { return texelFetch(u_seeded, ivec2(i, 0), 0).r; }' : ''}
     `;
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let fin = c => finish ? `(color = ${c}, g_finish())` : c;
@@ -849,6 +849,7 @@ export default function drawScene(code, extra, report = () => {}) {
     uniform float u_time;
     uniform vec2 u_seed;
     ${fields.size ? 'uniform highp sampler2D u_sdf;' : ''}
+    ${table.length ? 'uniform highp sampler2D u_seeded;' : ''}
     ${common}
     `;
     let probes = glsl`
@@ -1129,5 +1130,8 @@ export default function drawScene(code, extra, report = () => {}) {
         FragColor = ${sky ? `vec4(${fin(`mix(sky, ${hit}, ${cover})`)}, 1.0)` : `vec4(${fin(hit)}, ${cover})`};
     }
   `;
-    return { vertex, fragment, probe, reaches, vars: live, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], seeded: table, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
+    let textures = [];
+    if (fields.size) textures.push({ name: 'u_sdf', value: atlas(fields, cols, rows) });
+    if (table.length) textures.push({ name: 'u_seeded', value: { table, key: String(table) } });
+    return { vertex, fragment, probe, reaches, vars: live, textures, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
 }
