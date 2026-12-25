@@ -605,6 +605,13 @@ test('a camera ray takes up to 256 steps, so a ground seen from eye height reach
     assert.match(fragment, /for \(int k = 0; k < 256; k\+\+\) \{\s*float d = g_dist\(g_ro \+ g_rd \* g_t\);/);
 });
 
+test('a ray that misses returns early, also under a gradient in the sky, but not beside one that a slope smooths later', () => {
+    let early = code => /if \(g_near >= 1\.1\) \{\s*FragColor/.test(scene(code).fragment);
+    let fade = 'gradient(ray.y, #ff0000 0, #ffffff 1)';
+    for (let code of ['sphere', `sky: ${fade}; sphere`]) assert.ok(early(code), code);
+    for (let code of [`sphere { fill: ${fade} }`, `sky: ${fade}; finish: color * ${fade}; sphere`]) assert.ok(!early(code), code);
+});
+
 test('shadow dims the light that shapes block, and where they crowd', () => {
     assert.doesNotMatch(scene('sphere').fragment, /g_shadow|g_open/);
     let { fragment, warnings } = scene('light: 1 1 0, 0 1 1; shadow: .5; sphere');

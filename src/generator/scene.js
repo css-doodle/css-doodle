@@ -1081,7 +1081,7 @@ export default function drawScene(code, extra, report = () => {}) {
             g_t += d;
             g_dt = d;
         }
-        ${slopes ? '' : glsl`
+        ${DERIVATIVES.test(drawn.replace(sky, '')) ? '' : glsl`
             if (g_near >= 1.1) {
                 FragColor = ${miss};
                 return;
