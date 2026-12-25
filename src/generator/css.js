@@ -129,12 +129,15 @@ function compileValue(value) {
     return compiled;
 }
 
+const RE_LIST = /^\[[^]*\]$|^\.\.\.$|\sx\d+\s*$/;
+const isList = arg => RE_LIST.test(arg.values.map(v => v.type === 'text' ? v.value : '@').join(''));
+
 function compileFunc(node) {
     let compiled;
     let fname = node.name.slice(1);
     if (fname === '$') fname = 'calc';
     let fn = node.at
-        ? Func[fname][KEYED] ?? (node.arguments.length == 2 || node.arguments.some(arg => arg.values.length == 1 && arg.values[0].value === '...') ? pickAtList : pickAt)
+        ? Func[fname][KEYED] ?? (node.arguments.length == 2 || node.arguments.some(isList) ? pickAtList : pickAt)
         : Func[fname] || MathFunc[fname];
     let inner = node.arguments.at(-1)?.values[0];
     let name = inner?.dotted && inner.name.slice(1), variant = '';

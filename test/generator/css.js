@@ -70,6 +70,11 @@ test('@pick(k: …) picks from the list a lone item gives, and fills ..., as @pn
     // a trailing ... goes on past the end, and below 1 stays on the first item
     assert.equal(cells('--c: @p(@i + 1: 1, 3, ..., 5); --d: @p(@i * 5: 1, 2, ...); --e: @p(@i - 2: 1, 2, ...);', '1x2'),
         ':is(cell,#_) {--e:1;}#c-1-1-1 {--c:3;\n--d:5;}#c-1-2-1 {--c:5;\n--d:10;}');
+    // xN and [a-z] beside other items too, but not a line name in brackets
+    for (let list of ['a x3, b', '$k x2, b', '[a-c], z', 'a, [x-z]']) {
+        assert.equal(cells(`--k: a; --c: @p(@i: ${list});`, '1x4'), cells(`--k: a; --c: @pn(${list});`, '1x4'), list);
+    }
+    assert.match(cells('--c: @p(@i: [ab] 1fr, 2fr, 3fr);'), /--c:\[ab\] 1fr;/);
 });
 
 test('@p, @P, @pd and @pnr run a trailing ... to the cell count, or to @N in a sequence', () => {
