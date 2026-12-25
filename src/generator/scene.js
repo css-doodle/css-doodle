@@ -783,7 +783,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let lens = [turn, tilt, depth, zoom, shadow, wide, eye, look];
     let usesTime = timed([drawn, fit.out, ...lens]);
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
-    let world = ranged && (drags || turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
+    let world = ranged && (turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
     let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1);
     let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
     let shown = [drawn, bare.out, bare.result, ...lens].join('\n'), emitted = [shown, fit.out, fit.result].join('\n');
@@ -821,7 +821,6 @@ export default function drawScene(code, extra, report = () => {}) {
     ` : ''}
     `;
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
-    let turned = drags && (turn != '0.0' || tilt != '0.0');
     let fin = c => finish ? `(color = ${c}, g_finish())` : c;
     let miss = sky ? `vec4(${fin('sky')}, 1.0)` : 'vec4(0.0)', hit = `g_scene(g_h).rgb${self || shiny ? '' : SHADE}`, cover = '1.0 - clamp(g_near - 0.1, 0.0, 1.0)';
     let view = (turn, tilt) => glsl`
@@ -841,11 +840,6 @@ export default function drawScene(code, extra, report = () => {}) {
     ${common}
     `;
     let probes = glsl`
-    ${drags ? glsl`
-        vec3 g_corner(int k) {
-            return vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
-        }
-    ` : ''}
     void g_reach6(mat3 v, inout vec3 hi, inout vec3 lo) {
         for (int i = 0; i < 6; i++) {
             float r = g_probe(i < 3 ? v[i] : -v[i - 3]);
@@ -856,16 +850,11 @@ export default function drawScene(code, extra, report = () => {}) {
     `;
     let sample = glsl`
         if (i > 0) t = float(i - 1) * PI / 16.0;
-        ${drags ? view('0.0', '0.0') : view(turn, tilt)}
+        ${view(turn, tilt)}
         g_reach6(mat3(g_x, g_y, g_z), g_vhi, g_vlo);
-        ${turned ? glsl`{
-            ${view(turn, tilt)}
-            g_reach6(mat3(g_x, g_y, g_z), g_rhi, g_rlo);
-        }` : ''}
-        ${drags ? glsl`for (int k = 0; k < 8; k++) g_dhi[k] = max(g_dhi[k], g_probe(normalize(g_corner(k) * 2.0 - 1.0)));` : ''}
         ${world == 'g_b' ? 'g_reach6(mat3(1.0), g_bhi, g_blo);' : ''}
     `;
-    let reaches = { width: 6 + 6 * turned + 8 * !!drags + 6 * (world == 'g_b'), height: timed([fit.out, walk.out, turn, tilt]) ? 33 : 1 };
+    let reaches = { width: 6 + 6 * (world == 'g_b'), height: timed([fit.out, walk.out, turn, tilt]) ? 33 : 1 };
     let probe = glsl`
     ${head}
     ${consts(fit.out + (fit.loose ? walk.out : '') + turn + tilt)}
@@ -909,8 +898,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ${now}
         g_col = 0;
         int i = int(gl_FragCoord.y);
-        vec3 g_vhi, g_vlo${turned ? ', g_rhi, g_rlo' : ''}${world == 'g_b' ? ', g_bhi, g_blo' : ''};
-        ${drags ? 'float g_dhi[8];' : ''}
+        vec3 g_vhi, g_vlo${world == 'g_b' ? ', g_bhi, g_blo' : ''};
         ${sample}
         g_put = floatBitsToUint(g_reach(g_aim));
     }
@@ -918,8 +906,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let vertex = glsl`
     ${head}
     in vec4 position;
-    flat out vec3 g_vhi, g_vlo, g_vc;
-    ${drags ? 'flat out vec3 g_rhi, g_rlo;' : ''}
+    flat out vec3 g_vhi, g_vlo;
     ${ranged ? 'flat out vec3 g_whi, g_wlo;' : ''}
     uniform highp usampler2D u_fit;
     ${consts(turn + tilt)}
@@ -928,31 +915,11 @@ export default function drawScene(code, extra, report = () => {}) {
         return uintBitsToFloat(texelFetch(u_fit, ivec2(g_col++, g_row), 0).r);
     }
     ${probes}
-    ${drags ? glsl`
-        float g_far(vec3 a, float h) {
-            float m = 0.0;
-            for (int k = 0; k < 8; k++) {
-                vec3 u = a * g_corner(k);
-                float s = u.x + u.y + u.z;
-                if (s <= h) m = max(m, dot(u, u));
-                for (int i = 0; i < 3; i++) {
-                    float v = h - s + u[i];
-                    if (((k >> i) & 1) == 0 || v < 0.0 || v > a[i]) continue;
-                    vec3 w = u;
-                    w[i] = v;
-                    m = max(m, dot(w, w));
-                }
-            }
-            return m;
-        }
-    ` : ''}
     void main() {
         gl_Position = position;
         ${now}
         g_vhi = vec3(-1e9);
         g_vlo = vec3(1e9);
-        ${turned ? glsl`g_rhi = vec3(-1e9);\ng_rlo = vec3(1e9);` : ''}
-        ${drags ? glsl`float g_dhi[8];\nfor (int k = 0; k < 8; k++) g_dhi[k] = -1e9;` : ''}
         ${ranged ? glsl`g_whi = vec3(1e9);\ng_wlo = -g_whi;` : ''}
         ${world == 'g_b' ? 'vec3 g_bhi = g_wlo, g_blo = g_whi;' : ''}
         for (int i = 0; i < ${reaches.height}; i++) {
@@ -961,32 +928,14 @@ export default function drawScene(code, extra, report = () => {}) {
             ${sample}
         }
         ${world == 'g_v' ? glsl`g_whi = g_vhi;\ng_wlo = g_vlo;` : world ? glsl`g_whi = g_bhi;\ng_wlo = g_blo;` : ''}
-        g_vc = vec3(0.0);
-        ${drags ? glsl`
-            ${turned ? '' : glsl`g_rhi = g_vhi;\ng_rlo = g_vlo;`}
-            vec3 a = (g_vhi - g_vlo) * 0.5, c = (g_vhi + g_vlo) * 0.5;
-            float r = length(a);
-            if (r < 1e8) {
-                g_vc = c;
-                float m = 0.0;
-                for (int k = 0; k < 8; k++) {
-                    vec3 e = g_corner(k) * 2.0 - 1.0;
-                    m = max(m, g_far(a, sqrt(3.0) * g_dhi[k] - dot(e, c)));
-                }
-                r = min(1.02 * sqrt(m), r);
-            }
-            g_vhi = vec3(r);
-            g_vlo = -g_vhi;
-        ` : ''}
     }
     `;
-    let box = fit.open ? 'false' : 'g_b', spun = drags && !eye;
+    let box = fit.open ? 'false' : 'g_b';
     let blocked = shadow ? ` * mix(1.0, g_shadow(g_h + n * g_e, g_l, ${fit.open ? 'g_lf' : '2.0 * g_s'}, g_e), g_sh)` : '', seen = flat ? ' * g_free' : blocked;
     let fragment = glsl`
     precision highp int;
     uniform vec3 u_drag;
-    flat in vec3 g_vhi, g_vlo, g_vc;
-    ${drags ? 'flat in vec3 g_rhi, g_rlo;' : ''}
+    flat in vec3 g_vhi, g_vlo;
     ${ranged ? 'flat in vec3 g_whi, g_wlo;' : ''}
     ${common}
     ${consts(shown)}
@@ -1022,7 +971,7 @@ export default function drawScene(code, extra, report = () => {}) {
         mat3 g_v = mat3(g_x, g_y, g_z);
         float g_d = ${depth}, g_f = g_d > 0.0 ? 1.0 / g_d : 0.0;
         vec2 g_w = 0.5 * u_resolution.xy / g_m;
-        vec3 g_hi = ${spun ? 'g_rhi' : 'g_vhi'}, g_lo = ${spun ? 'g_rlo' : 'g_vlo'};
+        vec3 g_hi = g_vhi, g_lo = g_vlo;
         vec2 g_n = (g_hi.xy - g_lo.xy) * 0.5 / g_w + g_hi.z * g_f;
         float g_k = max(1.0, max(g_n.x, g_n.y));
         bool g_b = g_n.x + g_n.y < 1e3;
@@ -1030,25 +979,30 @@ export default function drawScene(code, extra, report = () => {}) {
         g_w *= g_k - g_hi.z * g_f;
         float g_z0 = g_d > 0.0 ? g_d * g_k : max(g_hi.z, 0.0) + g_k;
         vec3 g_o = vec3(clamp(vec2(0.0), g_hi.xy - g_w, g_lo.xy + g_w) + (g_d > 0.0 ? vec2(0.0) : g_q * g_k), g_z0);
-        ${spun ? glsl`
-            {
-                ${view(turn, tilt)}
-                g_o -= g_vc * mat3(g_x, g_y, g_z);
-            }
-            if (g_b) { g_hi = g_vhi; g_lo = g_vlo; }
-            if (g_d <= 0.0) g_o.z = g_hi.z + g_k;
-        ` : ''}
         vec3 g_r = normalize(vec3(g_d > 0.0 ? g_q : vec2(0.0), -(g_d > 0.0 ? g_d : 1.0)));
         ${eye ? glsl`
             vec3 g_ez = ${eye} - ${look}, g_ex = normalize(cross(vec3(0.0, 1.0, -1e-5), g_ez));
             mat3 g_ev = mat3(g_ex, normalize(cross(g_ez, g_ex)), normalize(g_ez));
             g_z0 = length(g_ez);
             g_k = g_d > 0.0 ? g_z0 * g_f : g_z0;
-            g_o = ${eye} - g_vc + g_ev * vec3(g_d > 0.0 ? vec2(0.0) : g_q * g_k, 0.0);
+            g_o = ${eye} + g_ev * vec3(g_d > 0.0 ? vec2(0.0) : g_q * g_k, 0.0);
             g_r = g_ev * g_r;
         ` : ''}
         ray = g_r;
         ${sky ? 'sky = g_sky();' : ''}
+        vec3 g_ro = g_v * g_o, g_rd = g_v * g_r;
+        ${drags ? glsl`
+            mat3 g_st;
+            {
+                ${view(turn, tilt)}
+                g_st = mat3(g_x, g_y, g_z);
+            }
+            vec3 g_c = 0.5 * (g_hi + g_lo);
+            ${eye ? '' : 'if (g_d <= 0.0) g_o.z = g_c.z + length(g_hi - g_lo) + g_k;'}
+            g_ro = g_st * g_c + g_v * (g_o - g_c);
+            g_o = g_ro * g_st;
+            g_r = g_rd * g_st;
+        ` : ''}
         vec2 g_sl = g_slab(g_o, g_r, g_lo - 0.02 * g_k, g_hi + 0.02 * g_k);
         float g_t = max(${box} ? g_sl.x : 0.0, 1e-3 * g_k);
         float g_far = ${box} ? g_sl.y : g_z0 + 4.0 * g_k;
@@ -1056,7 +1010,6 @@ export default function drawScene(code, extra, report = () => {}) {
             FragColor = ${miss};
             return;
         }
-        vec3 g_ro = g_vc + g_v * g_o, g_rd = g_v * g_r;
         float g_tn = g_t, g_near = 1e9, g_dt = 0.0;
         for (int k = 0; k < 256; k++) {
             float d = g_dist(g_ro + g_rd * g_t);
@@ -1089,7 +1042,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ${lights.length ? glsl`
             vec3 g_lit = vec3(0.0);
             ${shadow ? glsl`
-                float g_e = (g_d > 0.0 ? g_tn * g_f : g_k) / g_px, g_s = g_b ? length(${spun ? 'g_rhi - g_rlo' : 'g_hi - g_lo'}) : g_k, g_sh = ${shadow};
+                float g_e = (g_d > 0.0 ? g_tn * g_f : g_k) / g_px, g_s = g_b ? length(g_hi - g_lo) : g_k, g_sh = ${shadow};
             ` : ''}
             vec3 g_ld[] = vec3[](${lights.map(l => l[0])}), g_lc[] = vec3[](${lights.map(l => l[1])});
             for (int i = 0; i < ${lights.length}; i++) {
@@ -1098,7 +1051,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 ${shadow && fit.open ? glsl`
                     float g_lf = 2.0 * g_s;
                     if (g_b) {
-                        vec2 g_ls = g_slab((g_h - g_vc) * g_v, normalize(g_ld[i]), g_lo - 0.02 * g_k, g_hi + 0.02 * g_k);
+                        vec2 g_ls = g_slab(g_h * ${drags ? 'g_st, g_l * g_st' : 'g_v, normalize(g_ld[i])'}, g_lo - 0.02 * g_k, g_hi + 0.02 * g_k);
                         if (g_ls.x < g_ls.y) g_lf = max(g_lf, g_ls.y);
                     }
                 ` : ''}
