@@ -932,6 +932,14 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(difference(await draw(1), await draw(2)) > .01);
     }));
 
+    test('scenes with and without random() draw side by side without a WebGL error', () => chrome.withPage(async page => {
+        let errors = [];
+        page.on('console', m => /INVALID/.test(m.text()) && errors.push(m.text()));
+        let el = await mount(page, '@grid: 1 / 160px; background: @scene(box { size: .4; fill: #09f }), @scene(box { size: .4; move: random() 0 0; fill: #f90 }), @scene(sphere { r: .3; fill: #0a5 });');
+        await shot(page, el);
+        assert.deepEqual(errors, []);
+    }));
+
     test('a big still shader draws in bands, and every band lands', () => chrome.withPage(async page => {
         await page.evaluate(() => {
             let P = WebGL2RenderingContext.prototype, draw = P.drawArrays;

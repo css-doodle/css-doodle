@@ -58,7 +58,7 @@ async function finish(surface, sync) {
 
 function units(gl, program, textures) {
     textures.forEach((n, i) => gl.uniform1i(gl.getUniformLocation(program, n.name), i));
-    gl.uniform1i(gl.getUniformLocation(program, 'u_fit'), textures.length);
+    gl.uniform1i(gl.getUniformLocation(program, 'u_fit'), 15);
 }
 
 const locate = (gl, program) => Object.fromEntries(['resolution', 'seed', 'time', 'drag', 'px', 'mouse', 'slot', 'vary', 'var']
@@ -318,7 +318,7 @@ export default function drawShader(shaders, seed, onLost) {
         if (reaches) {
             reach = { entry: acquireProgram(surface, DEFAULT_VERTEX_SHADER, shaders.probe), texture: gl.createTexture(), buffer: gl.createFramebuffer() };
             entries.push(reach.entry);
-            gl.activeTexture(gl.TEXTURE0 + textures.length);
+            gl.activeTexture(gl.TEXTURE15);
             gl.bindTexture(gl.TEXTURE_2D, reach.texture);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -430,7 +430,7 @@ export default function drawShader(shaders, seed, onLost) {
                 gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             }
             if (reach.balls) gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, reach.balls);
-            gl.activeTexture(gl.TEXTURE0 + textures.length);
+            gl.activeTexture(gl.TEXTURE15);
             gl.bindTexture(gl.TEXTURE_2D, reach.texture);
         }
 
