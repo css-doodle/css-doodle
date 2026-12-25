@@ -67,21 +67,13 @@ const SCENE_HELPERS = glsl`
         h = clamp(h, 0.0, 1.0);
         return length(pa - ba * h) - mix(r.x, r.y, h);
     }
+    vec3 g_tap(int k) {
+        return 2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0;
+    }
     vec2 g_slab(vec3 o, vec3 r, vec3 lo, vec3 hi) {
         vec3 a = (lo - o) / (r + 1e-9), b = (hi - o) / (r + 1e-9);
         vec3 p = min(a, b), q = max(a, b);
         return vec2(max(max(p.x, p.y), p.z), min(min(q.x, q.y), q.z));
-    }
-`;
-
-const SLOPE = glsl`
-    vec3 g_slope(vec3 p, float h) {
-        vec3 g = vec3(0.0);
-        for (int k = 0; k < 4; k++) {
-            vec3 e = 2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0;
-            g += e * g_dist(p + e * h);
-        }
-        return g;
     }
 `;
 
@@ -236,7 +228,7 @@ export default function drawScene(code, extra, report = () => {}) {
     if (!root.children.length) warn('no shapes');
     if (/\bcalc\(/.test(code)) warn('no calc()');
 
-    let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny, flat;
+    let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny, flat, large, parts;
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
     let fields = new Map(), table = [], spots = new Map();
     let seeded = (site, lanes) => {
@@ -252,7 +244,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return `g_r[${index ? `${base} + ${index}` : base}]`;
     };
     let build = (dist, warn, fit, drop = fit) => {
-        let counter = 0, sites = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, shade, cut, held, open, loose, ball, sym, endless;
+        let counter = 0, sites = 0, slots = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, shade, cut, held, open, loose, vague, ball, sym, endless;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
@@ -331,6 +323,7 @@ export default function drawScene(code, extra, report = () => {}) {
         };
         let skippable = (b, mark = 0) => !fit && b.every(isFinite) && (dist || !DERIVATIVES.test(out.slice(mark)));
         let skip = (mark, g, near, bound, d) => (out = out.slice(0, mark) + `${T} ${g} = ${dist ? near : none};\nif (${dist ? g : near} < ${bound}) {\n${out.slice(mark)}${g} = ${d};\n}\n`, g);
+        let apart = (i, n = 1) => (fit ? parts : dist && large && !vague && slots + n <= 1024) && `g_part(${fit && vague ? -1 : i}, p)`;
         let each = (node, inner, q, r, cv, k, lane) => {
             let outer = names, outerKey = key, outerLanes = lanes, skipped = row(node, 'skip');
             key = k;
@@ -347,7 +340,7 @@ export default function drawScene(code, extra, report = () => {}) {
             lanes = outerLanes;
         };
 
-        function generate(node, p, joint) {
+        function generate(node, p, joint, top) {
             let commands = node => node.rows.filter(r => COMMANDS.has(r.name));
             let outer = names, inside = repeats(node) ? { __proto__: names, place: 'vec3(0.0)' } : names;
             if (!node.count) {
@@ -381,6 +374,11 @@ export default function drawScene(code, extra, report = () => {}) {
                 let [i, n, nx, ny] = [next(), next(), next(), next()], head = out;
                 out = '';
                 let same = copy(node, n, nx, ny, { i, N: X * Y, id: 'x' + X * Y, key: (k, j) => Math.fround(k * 31 + j + 1) }) === '0.0' && !new RegExp(`\\b(${i}|${n}|${nx}|${ny})\\b`).test(out);
+                if (top && k === '0.0') {
+                    let test = apart(`${slots} + ${i}`, X * Y);
+                    if (test) out = `if (${test} < ${below(r)}) {\n${out}}\n`;
+                    slots += X * Y;
+                }
                 out = head + glsl`
                     for (int ${i} = 0; ${i} < ${same ? 1 : X * Y}; ${i}++) {
                         float ${n} = float(${i} + 1), ${nx} = float(${i} % ${X} + 1), ${ny} = float(${i} / ${X} + 1);
@@ -535,7 +533,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 each(node, inner, q, r, cv, glsl`(${key} + dot(${id}, vec3(1.0, 57.0, 113.0)))`);
                 if (new RegExp(`\\b${cv}\\b`).test(out)) out = `vec3 ${cv} = ${vec3(s)} * ${id};\n` + out;
                 let axes = xyz(s, 0).map(v => v !== 0), j = 0;
-                endless ||= !held && axes.some(Boolean);
+                if (!held && axes.some(Boolean)) endless = vague = true;
                 let one = !fit && axes.every((a, i) => !a || sym >> i & 1) && !new RegExp(`\\b${id}\\b`).test(out);
                 if (!one && skippable(ball)) out = `if (${reach(q, ball)} >= ${below(r)}) continue;\n` + out;
                 let bits = axes.map(a => a ? `(${k} >> ${j++}) & 1` : '0');
@@ -604,7 +602,14 @@ export default function drawScene(code, extra, report = () => {}) {
                 for (let child of node.children) {
                     held = outerHeld || cut || name === 'subtract' && !!a;
                     let bound = k !== '0.0' ? null : !a || name === 'intersect' ? cap : name === 'union' ? below(a) : `-${a}${W}`, mark = out.length;
-                    let b = within(bound, () => generate(child, p, k));
+                    let top = node === root && p === 'p' && k === '0.0', from = slots;
+                    if (top) vague = false;
+                    let b = within(bound, () => generate(child, p, k, top));
+                    if (top && slots === from) {
+                        let test = (fit || bound && !ball.every(isFinite)) && apart(slots);
+                        if (test) b = skip(mark, next(), test, bound || '1e5', b);
+                        slots++;
+                    }
                     if (bound && (child.count || child.children.length > 1) && skippable(ball, mark)) b = skip(mark, next(), reach(p, ball), bound, b);
                     all &= sym;
                     balls.push(ball);
@@ -654,14 +659,17 @@ export default function drawScene(code, extra, report = () => {}) {
                 let line = `${p}, ${vec3(a)}, ${vec3(b)}`;
                 d = r2 == r1 ? glsl`segment(${line}) - ${r1}` : glsl`g_capsule(${line}, vec2(${r1}, ${r2}))`;
                 ball = enclose([[...xyz(a, 0), +r1], [...xyz(b, 0), +r2]]);
-            } else if (name === 'plane') d = drop && !held ? (open = true, '1e5') : `${p}.y`;
-            else if (name === 'sdf') {
+            } else if (name === 'plane') {
+                vague ||= !held;
+                d = drop && !held ? (open = true, '1e5') : `${p}.y`;
+            } else if (name === 'sdf') {
                 let value = textOf(row(node, 'd')), start = sites;
                 let { type, code } = compile(value || '1e5', p);
                 let ok = value && /^(float|int)$/.test(type);
                 if (!ok) warn('missing d');
                 d = ok ? code('float') : '1e5';
                 loose = true;
+                vague ||= !cut;
                 if (ok && fit && !cut) {
                     let [a, h, c] = [next(), next(), next()];
                     types[h] = 'vec3';
@@ -670,7 +678,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     sites = start;
                     out += glsl`float ${c} = 2.0 * (${a} - ${compile(value, h).code('float')}) / length(${p});` + '\n';
                     d = glsl`${c} > 0.1 ? ${a} / ${c} : ${a}`;
-                }
+                } else if (fit && parts) d = glsl`g_want < 0 ? ${d} : -1e4`;
             } else {
                 let rings = node.rings || [itemsOf(row(node, 'points')).map(g => numbers(g, p))], lathe = name === 'lathe';
                 if (fit && node.rings) rings = [hull(rings.flat())];
@@ -729,7 +737,7 @@ export default function drawScene(code, extra, report = () => {}) {
         }
 
         let result = generate(root, 'p');
-        if (dist) return { out, result, loose, open, ball };
+        if (dist) return { out, result, loose, open, ball, slots };
         if (!self && !shiny) out = out.replaceAll(SHADE, '');
 
         let off = v => /^\s*none\s*$/.test(textOf(v || []));
@@ -774,7 +782,11 @@ export default function drawScene(code, extra, report = () => {}) {
         finish = camera.finish && top(camera.finish, 'vec3 g_finish()');
         return { out, result, base: +angles[1] || 0 };
     };
-    let full = build(false, warn), bare = build(true, () => {}), fit = build(true, () => {}, true);
+    let full = build(false, warn);
+    large = full.out.length > 3e3;
+    let bare = build(true, () => {});
+    parts = /\bg_part\b/.test(bare.out) && Math.min(bare.slots, 1024);
+    let fit = build(true, () => {}, true);
     let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
     if (table.length) arrays.set('float[](g_seeded)', 'g_r');
     let drawn = [full.out, full.result, ambient, sky, finish, ...lights.flat()].join('\n');
@@ -784,7 +796,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let usesTime = timed([drawn, fit.out, ...lens]);
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
     let world = ranged && (turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
-    let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1);
+    let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1), span = parts ? 'g_span' : shrink;
     let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
     let shown = [drawn, bare.out, bare.result, ...lens].join('\n'), emitted = [shown, fit.out, fit.result].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
@@ -854,11 +866,19 @@ export default function drawScene(code, extra, report = () => {}) {
         g_reach6(mat3(g_x, g_y, g_z), g_vhi, g_vlo);
         ${world == 'g_b' ? 'g_reach6(mat3(1.0), g_bhi, g_blo);' : ''}
     `;
-    let reaches = { width: 6 + 6 * (world == 'g_b'), height: timed([fit.out, walk.out, turn, tilt]) ? 33 : 1 };
+    let views = 6 + 6 * (world == 'g_b');
+    let reaches = { width: views + parts, parts, height: timed([fit.out, walk.out, turn, tilt]) ? 33 : 1 };
     let probe = glsl`
     ${head}
     ${consts(fit.out + (fit.loose ? walk.out : '') + turn + tilt)}
-    out uint g_put;
+    out uvec4 g_put;
+    ${parts ? glsl`
+        int g_want = -1;
+        float g_span;
+        float g_part(int i, vec3 p) {
+            return g_want < 0 || g_want == i ? -1e9 : 1e5;
+        }
+    ` : ''}
     float g_fit(vec3 p) {
         ${fit.out}
         return ${fit.result};
@@ -869,23 +889,28 @@ export default function drawScene(code, extra, report = () => {}) {
             ${walk.out}
             return ${walk.result};
         }
-        ${SLOPE}
         float g_walk(vec3 e) {
-            vec3 q = e * 50.0;
-            for (int k = 0; k < 16; k++) {
-                float d = g_dist(q), h = max(1e-3 * abs(d), 1e-5);
-                if (abs(d) < 1e-4) return dot(q, e);
-                vec3 g = g_slope(q, h);
-                q -= d * g * 4.0 * h / max(dot(g, g), 1e-12);
+            vec3 q = e * 50.0, g;
+            float d, h;
+            for (int k = 0; k < 80; k++) {
+                int j = k % 5 - 1;
+                float v = g_dist(j < 0 ? q : q + g_tap(j) * h);
+                if (j < 0) {
+                    if (abs(v) < 1e-4) return dot(q, e);
+                    d = v;
+                    h = max(1e-3 * abs(d), 1e-5);
+                    g = vec3(0.0);
+                } else g += g_tap(j) * v;
+                if (j == 3) q -= d * g * 4.0 * h / max(dot(g, g), 1e-12);
             }
             return -1e9;
         }
     ` : ''}
     float g_reach(vec3 e) {
         vec3 t = vec3(100.0, 400.0, 2e3), u;
-        for (int i = 0; i < 3; i++) u[i] = t[i] * (t[i] - g_fit(e * t[i] * ${shrink}) / ${shrink});
+        for (int i = 0; i < 3; i++) u[i] = t[i] * (t[i] - g_fit(e * t[i] * ${span}) / ${span});
         float g = (u.y - u.x) / 300.0, s = ((u.z - u.y) / 1600.0 - g) / 1900.0;
-        return s < 0.9 ? ${fit.loose ? glsl`max(g_walk(e), ${shrink} * (g - 500.0 * s) / (1.0 - s))` : glsl`${shrink} * (g - 500.0 * s) / (1.0 - s)`} : 1e9;
+        return s < 0.9 ? ${fit.loose ? glsl`max(${parts ? 'g_want >= 0 ? -1e9 : ' : ''}g_walk(e), ${span} * (g - 500.0 * s) / (1.0 - s))` : glsl`${span} * (g - 500.0 * s) / (1.0 - s)`} : 1e9;
     }
     int g_col;
     vec3 g_aim;
@@ -900,7 +925,24 @@ export default function drawScene(code, extra, report = () => {}) {
         int i = int(gl_FragCoord.y);
         vec3 g_vhi, g_vlo${world == 'g_b' ? ', g_bhi, g_blo' : ''};
         ${sample}
-        g_put = floatBitsToUint(g_reach(g_aim));
+        ${parts ? glsl`
+            float r;
+            vec3 m[2];
+            g_want = max(int(gl_FragCoord.x) - ${views}, -1);
+            g_span = g_want < 0 ? ${shrink} : 40.0;
+            for (int k = 0; k < 6; k++) {
+                if (g_want >= 0) {
+                    g_aim = vec3(0.0);
+                    g_aim[k % 3] = k < 3 ? 1.0 : -1.0;
+                }
+                r = g_reach(g_aim);
+                if (g_want < 0) break;
+                m[k / 3][k % 3] = r;
+            }
+            vec3 c = 0.5 * (m[0] - m[1]);
+            float w = length(c);
+            g_put = floatBitsToUint(g_want < 0 ? vec4(r) : vec4(c, length(m[0] + m[1]) * (0.5 + w * 5e-4) + 2e-11 * w * w * w * w + 0.05));
+        ` : 'g_put = uvec4(floatBitsToUint(g_reach(g_aim)));'}
     }
     `;
     let vertex = glsl`
@@ -939,11 +981,26 @@ export default function drawScene(code, extra, report = () => {}) {
     ${ranged ? 'flat in vec3 g_whi, g_wlo;' : ''}
     ${common}
     ${consts(shown)}
+    ${parts ? glsl`
+        layout(std140) uniform g_parts {
+            vec4 g_balls[${parts}];
+        };
+        float g_part(int i, vec3 p) {
+            return length(p - g_balls[i].xyz) - g_balls[i].w;
+        }
+    ` : ''}
     float g_dist(vec3 p) {
         ${bare.out}
         return ${bare.result};
     }
-    ${SLOPE}
+    vec3 g_slope(vec3 p, float h) {
+        vec3 g = vec3(0.0);
+        for (int k = 0; k < 4; k++) {
+            vec3 e = g_tap(k);
+            g += e * g_dist(p + e * h);
+        }
+        return g;
+    }
     ${shadow ? shadows(wide ? glsl`(1.0 / max(tan(radians(${wide})), 1e-4))` : '10.0') : ''}
     vec3 g_L = vec3(1.0);${flat ? glsl`
     float g_day = ${lights.length ? '0.0' : '1.0'};` : ''}${shiny ? glsl`

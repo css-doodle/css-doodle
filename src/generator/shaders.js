@@ -318,10 +318,15 @@ export default function drawShader(shaders, seed, onLost) {
             gl.bindTexture(gl.TEXTURE_2D, reach.texture);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32UI, reaches.width, reaches.height, 0, gl.RED_INTEGER, gl.UNSIGNED_INT, null);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, reaches.width, reaches.height, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);
             gl.bindFramebuffer(gl.FRAMEBUFFER, reach.buffer);
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reach.texture, 0);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+            if (reaches.parts) {
+                reach.balls = gl.createBuffer();
+                gl.bindBuffer(gl.UNIFORM_BUFFER, reach.balls);
+                gl.bufferData(gl.UNIFORM_BUFFER, reaches.parts * 16, gl.DYNAMIC_COPY);
+            }
         }
     }
 
@@ -349,6 +354,7 @@ export default function drawShader(shaders, seed, onLost) {
         textureList.forEach(texture => gl.deleteTexture(texture));
         entries.forEach(entry => entry.users--);
         gl.deleteBuffer(records);
+        gl.deleteBuffer(reach?.balls);
         gl.deleteVertexArray(quads);
         gl.deleteTexture(reach?.texture);
         gl.deleteFramebuffer(reach?.buffer);
@@ -411,9 +417,15 @@ export default function drawShader(shaders, seed, onLost) {
                 gl.useProgram(reach.entry.program);
                 feed(reach.uniforms);
                 gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                if (reach.balls) {
+                    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, reach.balls);
+                    gl.readPixels(reaches.width - reaches.parts, 0, reaches.parts, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
+                    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+                }
                 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
                 gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             }
+            if (reach.balls) gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, reach.balls);
             gl.activeTexture(gl.TEXTURE0 + textures.length);
             gl.bindTexture(gl.TEXTURE_2D, reach.texture);
         }
@@ -498,7 +510,11 @@ export default function drawShader(shaders, seed, onLost) {
 
     setup(raster(shaders.width), raster(shaders.height));
     const first = surface;
-    const warm = [marks && (() => surface === first && capture(1)), reach && (() => {
+    const warm = [marks ? () => surface === first && capture(1) : reach?.balls && (() => {
+        if (surface !== first) return;
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, reach.balls);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }), reach && (() => {
         if (surface !== first) return;
         gl.bindFramebuffer(gl.FRAMEBUFFER, reach.buffer);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

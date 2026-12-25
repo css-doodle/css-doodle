@@ -127,6 +127,11 @@ export default [
         probes: [[2, 2, '#fff'], [80, 35, '#fff'], [40, 35, '#006bb3'], [80, 85, '#006bb3']],
     },
     {
+        name: 'scene-parts',
+        code: `@grid: 1 / 120px; @content: @scene(eye: 0 2.5 11; look: 0 0 0; light: none; sky: #000; ${'sphere { r: .1; move: 0 -9 0 } '.repeat(40)}union*2 { plane { move: 0 (.4 * n - 1.6) 0; fill: pick(n: #f00, #0c0) } sphere { r: .1; move: 9 0 0 } } union*3 { box { size: .8 1.6 .8; fill: #00f } sphere { r: .4; move: 0 1.2 0; fill: #fff } move: (pick(n: -1.8, 0., 1.8)) (.2 * step(1.5, n)) 0 });`,
+        probes: [[60, 105, '#0c0'], [42, 30, '#0c0'], [60, 62, '#00f'], [60, 34, '#fff'], [22, 64, '#00f'], [98, 62, '#00f'], [60, 6, '#000']],
+    },
+    {
         // the light side is the fill as it is, the rest and the shadow on the wall the shade
         name: 'scene-shade',
         code: `@grid: 1 / 120px; background: @scene(view: 0 0; perspective: none; light: 1 0 .5; shadow: 1 0; shade: mix(color, #000, .5); sphere { r: .25; fill: #f00 } sphere { r: .1; move: -.35 .35 0; fill: #0f0; shade: #00f } box { size: 1 1 .1; move: 0 0 -.4; fill: #fff });`,

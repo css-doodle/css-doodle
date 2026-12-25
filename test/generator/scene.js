@@ -738,7 +738,7 @@ test('the model is measured in a pass of its own, one probe per pixel, and the v
     assert.match(vertex, /g_reach6\(mat3\(g_x, g_y, g_z\), g_vhi, g_vlo\);/);
     assert.match(vertex, /texelFetch\(u_fit, ivec2\(g_col\+\+, g_row\), 0\)\.r/);
     assert.doesNotMatch(vertex, /g_reach\(|g_fit/);
-    assert.match(probe, /if \(g_col\+\+ == int\(gl_FragCoord\.x\)\) g_aim = e;[^]*g_put = floatBitsToUint\(g_reach\(g_aim\)\);/);
+    assert.match(probe, /if \(g_col\+\+ == int\(gl_FragCoord\.x\)\) g_aim = e;[^]*g_put = uvec4\(floatBitsToUint\(g_reach\(g_aim\)\)\);/);
     assert.equal(probe.match(/g_reach\(/g).length, 2);
     assert.deepEqual([reaches.width, reaches.height], [6, 1]);
     assert.equal(scene('view: 30 20; orbit: turn tilt; sphere').reaches.width, 6);
@@ -824,6 +824,7 @@ test('the fit reads an sdf at full strength, except inside an intersect', () => 
 test('the fit walks onto the surface of an sdf or an intersect, whose far line may meet zero too near', () => {
     assert.match(scene('sdf { d: max(length(p.xz) - .02, abs(p.y) - .9) }').probe, /float g_dist[^]*float g_walk[^]*max\(g_walk\(e\)/);
     assert.match(scene('intersect { box; sphere { r: .6 } }').probe, /g_walk/);
+    assert.equal(scene('sdf { d: length(p) - .3 }').probe.match(/g_dist\(/g).length, 2);
     assert.doesNotMatch(scene('box { size: .2 } sphere { r: .1 }').probe, /g_walk|g_dist/);
 });
 
@@ -1029,6 +1030,40 @@ test('a group or copies whose ball lies past the parts before them are skipped',
     // sizes that aren't plain numbers, and repeats, are drawn everywhere
     for (let code of ['w: .2; union { box { size: w } sphere }', 'union { sphere { repeat: .3 } box }']) {
         assert.doesNotMatch(scene(`sphere { r: .1 } ${code}`).dist, /1e-4/, code);
+    }
+});
+
+const ground = `sdf { d: ${'p.y + '.repeat(600)}0. } `;
+
+test('a part at the top that plain numbers do not bound is measured, and skipped where its ball is far', () => {
+    let { dist, body, probe, fragment, reaches, warnings } = scene(ground + 'union*3 { k: random(); sphere { r: k } move: n 0 0 } union { sphere { r: random() } box; }');
+    assert.deepEqual(warnings, []);
+    assert.match(dist, /for \(int (g_\d+) = 0; \1 < 3; \1\+\+\) \{[^{}]*\nif \(g_part\(1 \+ \1, p\) < min\(g_\d+, g_\d+\)\) \{\nfloat g_\d+ = g_r\[/);
+    assert.match(dist, /float (g_\d+) = g_part\(4, p\);\nif \(\1 < g_\d+\) \{/);
+    assert.match(fragment, /uniform g_parts \{\s*vec4 g_balls\[5\];/);
+    assert.deepEqual([reaches.width, reaches.parts], [11, 5]);
+    assert.match(probe, /g_part\(-1, p\)[^]*g_part\(1 \+ g_\d+, p\)[^]*g_part\(4, p\)/);
+    assert.doesNotMatch(body, /g_part/);
+    let smooth = scene(ground + 'sphere*3 { r: .1; smooth: .2; move: n 0 0 }').dist;
+    assert.match(smooth, /float (g_\d+) = g_part\(1, p\);\nif \(\1 < g_\d+\) \{[^]*for \(/);
+});
+
+test('a part without an end is drawn everywhere, an sdf too unless an intersect cuts it with a plain shape', () => {
+    let copies = body => scene(`${ground} union*2 { ${body} move: n 0 0 }`);
+    for (let body of ['plane; sphere { r: n }', 'sphere { r: n; repeat: 3 }', 'sdf { d: p.y }', 'subtract { box; sdf { d: p.y } }']) {
+        assert.doesNotMatch(copies(body).dist, /g_part/, body);
+    }
+    for (let body of ['intersect { sphere { r: .5 } plane; }', 'subtract { box; plane; }']) assert.match(copies(body).dist, /g_part/, body);
+    let { dist, probe } = copies('intersect { sphere { r: .5 } sdf { d: p.y } }');
+    assert.match(dist, /g_part/);
+    assert.match(probe, /= g_want < 0 \? g_\d+\.y : -1e4;/);
+});
+
+test('a small scene, one of plain numbers, one moved as a whole and more copies than the balls hold are drawn as before', () => {
+    for (let code of ['box; union*3 { sphere { r: n } }', ground + 'box { move: 1 0 0 }', 'move: 1 0 0; ' + ground + 'union*3 { sphere { r: n } }', ground + 'sphere*40x40 { r: .1; move: nx ny 0 }']) {
+        let { dist, probe, reaches } = scene(code);
+        assert.doesNotMatch(dist + probe, /g_part/, code.slice(-60));
+        assert.equal(reaches.width, 6, code.slice(-60));
     }
 });
 
