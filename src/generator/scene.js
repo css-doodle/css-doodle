@@ -29,6 +29,15 @@ const MIRRORED = { __proto__: null, sphere: 7, ellipsoid: 7, box: 7, torus: 2, c
 const COMMANDS = new Set(['move', 'rotate', 'scale', 'mirror', 'repeat', 'place', 'twist', 'grow', 'frame']);
 const AXES = { __proto__: null, x: glsl`1.0, 0.0, 0.0`, y: glsl`0.0, 1.0, 0.0`, z: glsl`0.0, 0.0, 1.0` };
 
+const HOLD = glsl`
+    vec2 g_hold(vec2 p) {
+        return uintBitsToFloat(floatBitsToUint(p) + uint(u_seed.x < 0.0));
+    }
+    vec3 g_hold(vec3 p) {
+        return uintBitsToFloat(floatBitsToUint(p) + uint(u_seed.x < 0.0));
+    }
+`;
+
 const SCENE_HELPERS = glsl`
     vec4 g_op(vec4 a, vec4 b, float k, float sa, float sb) {
         a.w *= sa;
@@ -811,7 +820,7 @@ export default function drawScene(code, extra, report = () => {}) {
     vec3 sun = vec3(0.0, 1.0, 0.0);
     vec3 sky = vec3(0.0);
     vec3 color = vec3(0.0);
-    ${live.length ? `uniform float u_var[${live.length}];` : ''}${HELPERS}${words(emitted)}
+    ${live.length ? `uniform float u_var[${live.length}];` : ''}${HOLD}${HELPERS}${words(emitted)}
     ${SCENE_HELPERS}
     ${fields.size ? glsl`
         bool g_fine = false;

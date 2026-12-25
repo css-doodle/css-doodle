@@ -165,7 +165,7 @@ export const HELPERS = glsl`
     }
 
     float rand(vec2 p) {
-        return g_hash(p + u_seed.x * 71.0);
+        return g_hash(g_hold(p) + u_seed.x * 71.0);
     }
     float rand(float n) {
         return rand(vec2(n));
@@ -174,6 +174,7 @@ export const HELPERS = glsl`
         return rand(p + k * vec2(0.7548, 0.5698));
     }
     float rand(vec3 p, float k) {
+        p = g_hold(p);
         return rand(p.xy + p.z * vec2(0.4142, 0.2361), k);
     }
     float rand(vec3 p) {
@@ -568,6 +569,8 @@ function generateShader(grid, body, marks, textures, vars) {
     let head = glsl`
     precision highp int;
     const float PI = 3.1415926535897932;
+    vec2 g_hold(vec2 p) { return p; }
+    vec3 g_hold(vec3 p) { return p; }
     ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform float u_var[${vars.length}];` : ''}
     `;
     let dims = `float X = ${float(grid.x)}, Y = ${float(grid.y)}, I = X * Y, g_res = min(u_resolution.x, u_resolution.y);`;

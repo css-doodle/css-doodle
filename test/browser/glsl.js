@@ -16,6 +16,8 @@ function passes(check) {
     let fragment = generateFragment(`
         precision highp int;
         const float PI = 3.1415926535897932;
+        vec2 g_hold(vec2 p) { return p; }
+        vec3 g_hold(vec3 p) { return p; }
         ${HELPERS}${words(check)}
         bool check() {
             ${check}

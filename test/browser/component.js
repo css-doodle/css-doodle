@@ -932,6 +932,21 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(difference(await draw(1), await draw(2)) > .01);
     }));
 
+    test('random(place) in a repeated shape gives its size and its fill the same value', () => chrome.withPage(async page => {
+        let el = await mount(page, `@grid: 1 / 960px 540px; background: @scene(
+            eye: 26 44 58; look: 0 0 0; light: 0 1 0;
+            sdf {
+                y: 2 * floor(5 * random(place));
+                d: min(1.9, max(abs(p.x) - 2, abs(p.z) - 2, p.y - y));
+                fill: mix(pick((1 + floor(5 * random(place + 3))): #fff, #0ff, #ff0, #0f0, #00f), #f00, step(.3, abs(p.y - y)) * step(.9, normal.y));
+                repeat: 4 0 4;
+            }
+        );`, { seed: 'a' });
+        let { image: { data } } = await shot(page, el), red = 0;
+        for (let i = 0; i < data.length; i += 4) red += data[i] > 90 && data[i + 1] < 12 && data[i + 2] < 12;
+        assert.ok(red < 200, `${red} red pixels`);
+    }, { viewport: { width: 960, height: 540 } }));
+
     test('scenes with and without random() draw side by side without a WebGL error', () => chrome.withPage(async page => {
         let errors = [];
         page.on('console', m => /INVALID/.test(m.text()) && errors.push(m.text()));
