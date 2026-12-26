@@ -1159,3 +1159,54 @@ test('the 2D words of @paint join distances here too, but stroke() is for @paint
     assert.match(fragment, /float polygon\(vec2 p, float r, float n\)/);
     assert.deepEqual(scene('sdf { d: stroke(length(p) - .3, .1) }').warnings, ['unknown stroke']);
 });
+
+test('a repeat with noise() or three random() reads its cells from a table', () => {
+    let drawn = code => draw(code, extra, message => assert.fail(message));
+    let ground = code => drawn(code).fragment.match(/float g_dist\(vec3 p\) \{[^]*?\n    \}/)[0];
+    let trees = 'cone { h: 1 + noise(place.xz); r: .3; height: h; move: 0 (h / 2) 0; skip: abs(place.x) < 3.; repeat: 1 0 1 }';
+    let { cells, fragment, probe } = drawn(trees);
+    assert.deepEqual([cells.width, cells.height, cells.timed], [256, 256, false]);
+    assert.match(ground(trees), /texelFetch\(u_cells, /);
+    assert.doesNotMatch(ground(trees), /\bnoise\(g_\d+/);
+    assert.match(fragment, /\} else (g_\d+)\(g_\d+, g_\d+\);/);
+    assert.doesNotMatch(probe, /u_cells/);
+    assert.equal(drawn(trees.replace('h / 2', 'h / 2 + sin(t + place.x)')).cells.timed, true);
+    assert.equal(drawn('sphere { r: .1 + .1 * random(); move: random() random() 0; repeat: 0 0 1 }').cells.width, 256);
+    for (let code of [
+        'sphere { r: .1 + .1 * random(); repeat: 1 0 1 }',
+        'sphere { r: .1 + .1 * noise(p.xz); repeat: 1 0 1 }',
+        'sphere { r: .1 + .1 * noise(place.xz); repeat: 1 1 1 }',
+        'sphere { r: .1 + .1 * noise(place.xz); repeat: 1 0 1; rotate: x 20deg }',
+        'sphere*3 { r: .1 + .1 * noise(vec2(n)) }',
+        'gap: 2; sphere { r: .1 + .1 * noise(place.xz); repeat: gap 0 gap }',
+        'sphere { a: noise(random()); r: a; repeat: (1 + abs(p.y)) 0 1 }',
+        'union { sphere { r: (sin(place.x)) } repeat: 1 0 1 } union { v: noise(p.x); sphere { r: noise(place.x) + v; repeat: 1 0 1 } }',
+    ]) assert.equal(drawn(code).cells, 0, code);
+    assert.equal(drawn('sphere { r: noise(place.xz); repeat: 1 0 1 } sphere { r: noise(place.zx); repeat: 1 0 1 }').cells.width, 512);
+    assert.equal(new Set(drawn('sphere { r: .1 + .1 * random(); repeat: 1 0 1 }').fragment.match(/\d+\.0\) \* vec2\(0\.7548/g)).size, 1);
+    let dropped = '(sphere { move: (sin(place.x)) (sin(place.z)) (cos(place.x)); r: (cos(place.z)) } sphere { move: .2 0 0 } sphere*2 { move: (n * .1) 0 0 }) { repeat: 1 0 1 }';
+    assert.match(ground(dropped), /- vec3\(\(g_\d+ \* \.1\), 0\.0, 0\.0\)/);
+});
+
+test('noise() in a short scene keeps its cell between steps where that saves work', () => {
+    let kept = code => scene(code).dist.match(/g_kept\d+|\bnoise/g).map(call => call === 'noise' ? '-' : call.slice(6)).join(' ');
+    let hills = 'sdf { d: p.y - noise(p.xz) } sphere*3 { r: .1 + .1 * noise(p.xz + n) }';
+    assert.equal(kept(hills), '0 -');
+    assert.equal(kept('q: p.xz * 2; sphere*9 { r: .1; move: n (noise(vec2(n, 2) * .1)) (noise(q + n)) } sphere { r: noise(q) }'), '0 - 1');
+    assert.equal(kept('(sphere*2 { r: noise(n) } sphere { r: noise(p.x + n) } sphere { r: noise(n * 2) })*3; sphere { r: noise(p.x) }'), '0 - 1 2');
+    assert.equal(kept('sphere; union { rotate: (noise(p.x)); box*3 { rotate: (noise(n)) } torus }'), '0 1');
+    assert.equal(kept('(polygon { points: 0 0, 1 0, 0 1 } sphere { r: noise(p.x + n) })*3'), '-');
+    assert.equal(kept('sphere { r: noise(p.x); skip: place.x > 2; place: 0 0, 1 0 }'), '-');
+    assert.equal(kept(`sphere { r: noise(place.x); place: ${Array.from({ length: 40 }, (_, i) => `${i} ${i % 7}`)} }`), '-');
+    assert.equal(kept('(sphere { r: match(n == 1: .2, else: .1) } sphere { r: noise(n) })*3'), '0');
+    assert.equal(kept('union { h: noise(place.xz); sphere*3 { r: noise(h + n) } repeat: 2 0 2 }'), '- -');
+    assert.equal(kept('h: noise(t); sphere { r: h + noise(3) + noise(h + p.x) }'), '- - 0');
+    assert.equal(kept('h: noise(p.xz); k: h * 2; sphere { r: noise(p.x); fill: vec3(k) }'), '- 0');
+    assert.equal(kept('sphere { r: noise(p.xz)^2 + noise(p.x) }'), '0 0 1');
+    assert.equal(kept('box { twist: (60 * noise(p.z)) }'), '0 0');
+    assert.equal(kept(`sphere { r: ${Array.from({ length: 10 }, (_, i) => `noise(p.x + ${i})`).join(' + ')} + noise(p.x + 1) }`), '0 1 2 3 4 5 6 7 - - 1');
+    assert.equal(kept('sphere*3 { r: noise(vec2(n), n) + noise() }'), '- -');
+    assert.equal(kept(`sdf { d: noise(p.x${' + 1'.repeat(15)}) }`), '0');
+    assert.doesNotMatch(scene(hills).probe, /g_noise/);
+    assert.doesNotMatch(scene(hills + 'sphere { r: .1; move: .1 .2 .3 }'.repeat(60)).fragment, /g_noise/);
+});

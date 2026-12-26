@@ -60,6 +60,7 @@ async function finish(surface, sync) {
 function units(gl, program, textures) {
     textures.forEach((n, i) => gl.uniform1i(gl.getUniformLocation(program, n.name), i));
     gl.uniform1i(gl.getUniformLocation(program, 'u_fit'), 15);
+    gl.uniform1i(gl.getUniformLocation(program, 'u_cells'), 14);
     const block = gl.getUniformBlockIndex(program, 'u_seeded');
     if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(program, block, 1);
 }
@@ -274,7 +275,7 @@ function acquireSlot(width, height, drawing) {
 
 export default function drawShader(shaders, seed, onLost) {
     const dpr = devicePixelRatio;
-    const { textures, points, transfer, marks, reaches, table } = shaders;
+    const { textures, points, transfer, marks, reaches, cells, table } = shaders;
     const kind = transfer ? 't' : points ? 'p' : '';
     const seeds = [hash(seed) / 1e16, hash(seed, 1) / 1e16];
     const vertex = shaders.vertex?.trim() || DEFAULT_VERTEX_SHADER;
@@ -284,7 +285,7 @@ export default function drawShader(shaders, seed, onLost) {
     const raster = size => Math.min(size * dpr, MAX_TEXTURE_SIZE) | 0;
     const atlas = transfer && raster(shaders.width) * raster(shaders.height) <= 3e6;
 
-    let surface, gl, entries, program, textureList, uniforms, size, records, quads, resolution, reach, seeded;
+    let surface, gl, entries, program, textureList, uniforms, size, records, quads, resolution, passes, balls, seeded;
 
     const drawing = { onLost, draw, paint, dispose, idle, atlas };
 
@@ -319,22 +320,23 @@ export default function drawShader(shaders, seed, onLost) {
             gl.bindBuffer(gl.UNIFORM_BUFFER, seeded);
             gl.bufferData(gl.UNIFORM_BUFFER, data, gl.STATIC_DRAW);
         }
-        if (reaches) {
-            reach = { entry: acquireProgram(surface, DEFAULT_VERTEX_SHADER, shaders.probe), texture: gl.createTexture(), buffer: gl.createFramebuffer() };
-            entries.push(reach.entry);
-            gl.activeTexture(gl.TEXTURE15);
-            gl.bindTexture(gl.TEXTURE_2D, reach.texture);
+        passes = [reaches, cells].filter(Boolean).map((spec, i) => {
+            const pass = { spec, unit: gl.TEXTURE15 - i, entry: acquireProgram(surface, DEFAULT_VERTEX_SHADER, spec.code || shaders.probe), texture: gl.createTexture(), buffer: gl.createFramebuffer() };
+            entries.push(pass.entry);
+            gl.activeTexture(pass.unit);
+            gl.bindTexture(gl.TEXTURE_2D, pass.texture);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, reaches.width, reaches.height, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, reach.buffer);
-            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reach.texture, 0);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32UI, spec.width, spec.height, 0, gl.RGBA_INTEGER, gl.UNSIGNED_INT, null);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, pass.buffer);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pass.texture, 0);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            if (reaches.parts) {
-                reach.balls = gl.createBuffer();
-                gl.bindBuffer(gl.UNIFORM_BUFFER, reach.balls);
-                gl.bufferData(gl.UNIFORM_BUFFER, reaches.parts * 16, gl.DYNAMIC_COPY);
-            }
+            return pass;
+        });
+        if (reaches?.parts) {
+            balls = gl.createBuffer();
+            gl.bindBuffer(gl.UNIFORM_BUFFER, balls);
+            gl.bufferData(gl.UNIFORM_BUFFER, reaches.parts * 16, gl.DYNAMIC_COPY);
         }
     }
 
@@ -351,10 +353,10 @@ export default function drawShader(shaders, seed, onLost) {
         drawing.animated = !!uniforms.time;
         drawing.mouse = !!uniforms.mouse;
         if (marks) resolution = gl.getUniformLocation(entries[1].program, 'u_resolution');
-        if (reach) {
-            gl.useProgram(reach.entry.program);
-            units(gl, reach.entry.program, textures);
-            reach.uniforms = locate(gl, reach.entry.program);
+        for (const pass of passes) {
+            gl.useProgram(pass.entry.program);
+            units(gl, pass.entry.program, textures);
+            pass.uniforms = locate(gl, pass.entry.program);
         }
     }
 
@@ -362,11 +364,13 @@ export default function drawShader(shaders, seed, onLost) {
         textureList.forEach(texture => gl.deleteTexture(texture));
         entries.forEach(entry => entry.users--);
         gl.deleteBuffer(records);
-        gl.deleteBuffer(reach?.balls);
+        gl.deleteBuffer(balls);
         gl.deleteVertexArray(quads);
-        gl.deleteTexture(reach?.texture);
         gl.deleteBuffer(seeded);
-        gl.deleteFramebuffer(reach?.buffer);
+        for (const pass of passes) {
+            gl.deleteTexture(pass.texture);
+            gl.deleteFramebuffer(pass.buffer);
+        }
         if (drawing.slot) {
             drawing.slot.drawing = null;
             drawing.slot = null;
@@ -377,7 +381,7 @@ export default function drawShader(shaders, seed, onLost) {
     }
 
     function blocks() {
-        if (reach?.balls) gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, reach.balls);
+        if (balls) gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, balls);
         if (seeded) gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, seeded);
     }
 
@@ -421,27 +425,27 @@ export default function drawShader(shaders, seed, onLost) {
             if (at.var) gl.uniform1fv(at.var, live);
         };
         blocks();
-        if (reach) {
-            const at = reaches.height > 1 ? t : 0, read = String(live);
-            if (reach.t !== at || reach.read !== read) {
-                gl.bindFramebuffer(gl.FRAMEBUFFER, reach.buffer);
-                gl.viewport(0, 0, reaches.width, reach.read !== read ? reaches.height : 1);
-                reach.t = at;
-                reach.read = read;
+        for (const pass of passes) {
+            const { spec } = pass, at = spec.timed ? t : 0, read = String(live);
+            if (pass.t !== at || pass.read !== read) {
+                gl.bindFramebuffer(gl.FRAMEBUFFER, pass.buffer);
+                gl.viewport(0, 0, spec.width, spec === reaches && pass.read === read ? 1 : spec.height);
+                pass.t = at;
+                pass.read = read;
                 gl.disable(gl.SCISSOR_TEST);
-                gl.useProgram(reach.entry.program);
-                feed(reach.uniforms);
+                gl.useProgram(pass.entry.program);
+                feed(pass.uniforms);
                 gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-                if (reach.balls) {
-                    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, reach.balls);
+                if (spec.parts) {
+                    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, balls);
                     gl.readPixels(reaches.width - reaches.parts, 0, reaches.parts, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
                     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
                 }
                 gl.bindFramebuffer(gl.FRAMEBUFFER, null);
                 gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             }
-            gl.activeTexture(gl.TEXTURE15);
-            gl.bindTexture(gl.TEXTURE_2D, reach.texture);
+            gl.activeTexture(pass.unit);
+            gl.bindTexture(gl.TEXTURE_2D, pass.texture);
         }
 
         const { canvas } = surface, { slot } = drawing, [from, rows] = band || [0, height];
@@ -524,14 +528,14 @@ export default function drawShader(shaders, seed, onLost) {
 
     setup(raster(shaders.width), raster(shaders.height));
     const first = surface;
-    const warm = [marks ? () => surface === first && capture(1) : reach && (() => {
+    const warm = [marks ? () => surface === first && capture(1) : reaches && (() => {
         if (surface !== first) return;
         blocks();
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }), reach && (() => {
+    }), ...passes.map(({ buffer }) => () => {
         if (surface !== first) return;
         blocks();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, reach.buffer);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     })];

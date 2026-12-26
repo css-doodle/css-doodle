@@ -172,6 +172,37 @@ function atlas(fields, cols, rows) {
     return { data, width: W, height: rows * TILE, key: [...fields.keys()].join('\n') };
 }
 
+const SPAN = 256, MAX_TEXELS = 8;
+
+const NESTED = '(?:[^()]|\\('.repeat(20) + '[^()]*' + '\\))*'.repeat(20);
+const NOISE_CALL = new RegExp(`\\bnoise\\((?=((?:[^(),]|\\(${NESTED}\\))+)\\))`, 'g');
+const STATEMENT = /\bfor ?\([^{]*\{|[{}]|[^\s;{}][^;{}]*/g, WRITTEN = /g_\d+(?=(?:\[\d\])? ?=[^=])/g;
+
+const NOISE = glsl`
+    struct g_Lattice {
+        vec2 at;
+        vec4 x, y;
+    };
+    float g_noise(inout g_Lattice g, vec2 p) {
+        vec2 ip = floor(p), fp = fract(p), u = fp * fp * fp * (fp * (fp * 6.0 - 15.0) + 10.0);
+        if (ip != g.at) {
+            g.at = ip;
+            ip += u_seed.x * 71.0;
+            vec4 a = 6.2831853 * vec4(g_hash(ip), g_hash(ip + vec2(1.0, 0.0)), g_hash(ip + vec2(0.0, 1.0)), g_hash(ip + 1.0));
+            g.x = cos(a);
+            g.y = sin(a);
+        }
+        vec4 d = g.x * (fp.x - vec4(0.0, 1.0, 0.0, 1.0)) + g.y * (fp.y - vec4(0.0, 0.0, 1.0, 1.0));
+        return 0.5 + 0.7071 * mix(mix(d.x, d.y, u.x), mix(d.z, d.w, u.x), u.y);
+    }
+    float g_noise(inout g_Lattice g, float n) {
+        return g_noise(g, vec2(n, 0.5));
+    }
+    float g_noise(inout g_Lattice g, vec3 p) {
+        return noise(p);
+    }
+`;
+
 const repeating = r => r.name === 'repeat' || r.name === 'place';
 const repeats = node => node.rows.some(repeating);
 
@@ -240,7 +271,7 @@ export default function drawScene(code, extra, report = () => {}) {
 
     let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny, flat, large, parts;
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
-    let fields = new Map(), table = [], spots = new Map();
+    let fields = new Map(), table = [], spots = new Map(), cells = { width: 0, height: SPAN, code: '', aim: '', put: '' };
     let seeded = (site, lanes) => {
         let id = site + ':' + lanes.map(l => l.id), base = spots.get(id);
         if (base == null) {
@@ -253,12 +284,24 @@ export default function drawScene(code, extra, report = () => {}) {
         let index = lanes.reduce((s, l) => !l.i ? s : s ? `(${s}) * ${l.N} + ${l.i}` : l.i, '');
         return `g_seeded(${index ? `${base} + ${index}` : base})`;
     };
-    let build = (dist, warn, fit, drop = fit) => {
+    let build = (dist, warn, fit, drop = fit, store) => {
         let counter = 0, sites = 0, slots = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, shade, cut, held, open, loose, vague, ball, sym, endless;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
         let next = () => `g_${++counter}`;
+        let known = new Map(), cell;
+        let mentions = code => code.match(/(?<![\w.])[a-zA-Z_]\w*(?![\w(])/g) || [];
+        let learn = (id, type, code) => store && /^(float|bool|vec[234])$/.test(type) && !DERIVATIVES.test(code)
+            && mentions(code).every(w => known.has(w) || /^(t|PI|u_var|g_c\d+|true|false)$/.test(w))
+            && known.set(id, { type, line: `${type} ${id} = ${code};\n`, varied: mentions(code).some(w => known.get(w)?.varied) });
+        let keep = (type, code) => {
+            let id = cell && /\w\(/.test(code) && next();
+            if (!id || !learn(id, type, code) || !known.get(id).varied) return code;
+            types[id] = type;
+            out += known.get(id).line;
+            return id;
+        };
         let compile = (value, p) => parse(value.replace(/\bcalc\(/g, '('), {
             types, warn, unknown, vars: live,
             names: { __proto__: names, p },
@@ -271,7 +314,8 @@ export default function drawScene(code, extra, report = () => {}) {
             let text = textOf(tokens), parts = partsOf(angle ? degrees(text) : text);
             return parts.flatMap(v => {
                 let { type, code } = compile(v, p);
-                return parts.length > 1 && !whole && /^vec/.test(type) ? [...'xyzw'.slice(0, type[3])].map(k => `${code()}.${k}`) : code();
+                let c = keep(type, code());
+                return parts.length > 1 && !whole && /^vec/.test(type) ? [...'xyzw'.slice(0, type[3])].map(k => `${c}.${k}`) : c;
             });
         };
         let vec3 = (items, pad = '0.0') => `vec3(${items.length > 1 ? [0, 1, 2].map(i => items[i] || pad).join(', ') : items[0] || pad})`;
@@ -305,6 +349,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     types[id] = t;
                     if (selfLit(c)) lit.add(id);
                     out += `${t} ${id} = ${c};\n`;
+                    learn(id, t, c);
                 }
                 names[name] = names['=' + c] = id;
             }
@@ -342,13 +387,59 @@ export default function drawScene(code, extra, report = () => {}) {
             names = { __proto__: names, place: cv };
             scope(node, q, true);
             let test = skipped.length && compile(textOf(skipped), q);
-            if (test) out += `if (!(${test.type === 'bool' ? test.code() : `${test.code('float')} > 0.5`})) {\n`;
+            test &&= keep('bool', test.type === 'bool' ? test.code() : `${test.code('float')} > 0.5`);
+            if (test) out += `if (!(${test})) {\n`;
             let c = within(below(r), () => chain(node, inner, q));
             out += join(r, c, '0.0') + (test ? '}\n' : '');
             names = outer;
             key = outerKey;
             lanes = outerLanes;
         };
+
+        function tabulate(id, s, axes) {
+            let own = [...known].filter(([, k]) => k.varied && out.includes(k.line)), rest = own.reduce((rest, [, k]) => rest.replace(k.line, ''), out);
+            let [e, u, at, fn] = [next(), next(), next(), next()], values = [], loads = '', code = '';
+            let slot = i => `${e}[${i >> 2}].${'xyzw'[i & 3]}`;
+            for (let [v, { type }] of own) {
+                if (!new RegExp(`\\b${v}\\b`).test(rest)) continue;
+                let parts = type[0] === 'v' ? [...'xyzw'.slice(0, type[3])].map(k => `${v}.${k}`) : [`float(${v})`];
+                loads += `${type} ${v} = ${type}(${parts.map((_, i) => slot(values.length + i)).join(', ')});\n`;
+                values.push(...parts);
+            }
+            for (let [v, { line }] of [...known].reverse()) if (line && mentions(values + code).includes(v)) code = line + code;
+            let n = values.length + 3 >> 2, first = cells.width / SPAN;
+            if (!n || first + n > MAX_TEXELS || !/\b(noise|fbm|voronoi)\(|(\brand\([^]*){3}/.test(code)) return;
+            let on = [...'xyz'].filter((_, i) => axes[i]), pick = v => `ivec2(${v}.${on[0]}${on.at(-1)})`;
+            cells.width += n * SPAN;
+            cells.code += glsl`
+                ivec2 ${at};
+                void ${fn}(vec3 ${id}, out vec4 ${e}[${n}]) {
+                    ${code}
+                    ${values.map((v, i) => `${slot(i)} = ${v};`).join('\n')}
+                }
+            `;
+            cells.aim += glsl`{
+                vec3 g_gap = ${s}, g_mid = ${eye ? `${eye} - ${look}` : 'vec3(0.0)'};
+                ${eye ? glsl`g_mid = ${eye} - normalize(g_mid) * min(1.5 * length(g_mid), 110.0 * max(g_gap.x, max(g_gap.y, g_gap.z)));` : ''}
+                g_mid = round(g_mid / max(g_gap, 1e-6)) - ${float(SPAN / 2)};
+                ${at} = ${pick(glsl`g_mid`)};
+            }`;
+            cells.put += glsl`
+                if (g_tile >= ${first} && g_tile < ${first + n}) {
+                    vec2 g_q = vec2(ivec2(gl_FragCoord.xy) % ${SPAN} + ${at});
+                    vec4 ${e}[${n}];
+                    ${fn}(vec3(${[...'xyz'].map(c => ['0.0', glsl`g_q.x`, glsl`g_q.y`][on.indexOf(c) + 1]).join(', ')}), ${e});
+                    g_put = floatBitsToUint(${e}[g_tile - ${first}]);
+                }
+            `;
+            return out = glsl`
+                vec4 ${e}[${n}];
+                ivec2 ${u} = ${pick(id)} - ${at};
+                if (uint(${u}.x) < ${SPAN}u && uint(${u}.y) < ${SPAN}u) {
+                    ${Array.from({ length: n }, (_, i) => `${e}[${i}] = uintBitsToFloat(texelFetch(u_cells, ${u} + ivec2(${(first + i) * SPAN}, 0), 0));`).join('\n')}
+                } else ${fn}(${id}, ${e});
+            ` + '\n' + loads + rest;
+        }
 
         function generate(node, p, joint, top) {
             let commands = node => node.rows.filter(r => COMMANDS.has(r.name));
@@ -538,11 +629,25 @@ export default function drawScene(code, extra, report = () => {}) {
                 if (n) warn('no count');
                 let [on, base, dir, id, k] = [next(), next(), next(), next(), next()], head = out;
                 r = next();
-                let cv = next();
-                out = '';
-                each(node, inner, q, r, cv, glsl`(${key} + dot(${id}, vec3(1.0, 57.0, 113.0)))`);
+                let cv = next(), axes = xyz(s, 0).map(v => v !== 0), j = 0;
+                let saved = [counter, sites, slots, types], outer = known, done, fill = () => {
+                    out = '';
+                    each(node, inner, q, r, cv, glsl`(${key} + dot(${id}, vec3(1.0, 57.0, 113.0)))`);
+                };
+                if (store && !cell && p === 'p' && axes.includes(true) && axes.includes(false) && !/\b(p|g_\d+)\b/.test(s)) {
+                    known = new Map(known).set(id, { varied: true });
+                    types = { __proto__: types };
+                    cell = learn(cv, 'vec3', `${vec3(s)} * ${id}`);
+                    fill();
+                    done = tabulate(id, vec3(s), axes);
+                    cell = 0;
+                    known = outer;
+                }
+                if (!done) {
+                    [counter, sites, slots, types] = saved;
+                    fill();
+                }
                 if (new RegExp(`\\b${cv}\\b`).test(out)) out = `vec3 ${cv} = ${vec3(s)} * ${id};\n` + out;
-                let axes = xyz(s, 0).map(v => v !== 0), j = 0;
                 if (!held && axes.some(Boolean)) endless = vague = true;
                 let one = !fit && axes.every((a, i) => !a || sym >> i & 1) && !new RegExp(`\\b${id}\\b`).test(out);
                 if (!one && skippable(ball)) out = `if (${reach(q, ball)} >= ${below(r)}) continue;\n` + out;
@@ -701,7 +806,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     let plain = all.flat().every(x => !isNaN(x)), traced = plain && !fit && (n >= 64 || row(node, 'text').length);
                     let [x0, y0, x1, y1] = bounds(all.flat()), mid = [(x1 + x0) / 2, (y1 + y0) / 2], half = [(x1 - x0) / 2, (y1 - y0) / 2];
                     out += `vec2 ${q} = ${lathe ? `vec2(length(${p}.xz), ${p}.y)` : `${p}.xy`};\n`;
-                    let mark = out.length, depth = lathe ? '' : get('depth')[0] || '0.1', guarded = plain && dist && !fit && cap, z = glsl`abs(${p}.z) - ${depth} * 0.5`;
+                    let depth = lathe ? '' : get('depth')[0] || '0.1', mark = out.length, guarded = plain && dist && !fit && cap, z = glsl`abs(${p}.z) - ${depth} * 0.5`;
                     if (traced) {
                         let S = 1.125 * Math.max(x1 - x0, y1 - y0, 1e-5), box = [(x0 + x1 - S) / 2, (y0 + y1 - S) / 2, S];
                         let key = JSON.stringify(rings.map(ring => ring.map(([x = 0, y = 0]) => [+x, +y])));
@@ -794,10 +899,10 @@ export default function drawScene(code, extra, report = () => {}) {
     };
     let full = build(false, warn);
     large = full.out.length > 3e3;
-    let bare = build(true, () => {});
+    let bare = build(true, () => {}, false, false, true);
     parts = /\bg_part\b/.test(bare.out) && Math.min(bare.slots, 1024);
     let fit = build(true, () => {}, true);
-    let walk = fit.loose && fit.open ? build(true, () => {}, false, true) : bare;
+    let walk = fit.loose && (fit.open || cells.width) ? build(true, () => {}, false, fit.open) : bare;
     let drawn = [full.out, full.result, ambient, sky, finish, ...lights.flat()].join('\n');
     if (!lights.length && /\bsun\b/.test(drawn)) warn('no light');
     let timed = code => /(?<![\w.])t\b/.test(code.join('\n'));
@@ -807,7 +912,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let world = ranged && (turn == '0.0' && tilt == '0.0' ? 'g_v' : 'g_b');
     let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1), span = parts ? 'g_span' : shrink;
     let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
-    let shown = [drawn, bare.out, bare.result, ...lens].join('\n'), emitted = [shown, fit.out, fit.result].join('\n');
+    let shown = [drawn, cells.code, bare.out, bare.result, ...lens].join('\n'), emitted = [shown, fit.out, fit.result].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
     let cols = Math.ceil(Math.sqrt(fields.size)), rows = Math.ceil(fields.size / cols);
     let packed = table.length > MAX_SLOTS;
@@ -885,7 +990,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ${world == 'g_b' ? 'g_reach6(mat3(1.0), g_bhi, g_blo);' : ''}
     `;
     let views = 6 + 6 * (world == 'g_b');
-    let reaches = { width: views + parts, parts, height: timed([fit.out, walk.out, turn, tilt]) ? 33 : 1 };
+    let moves = timed([fit.out, walk.out, turn, tilt]), reaches = { width: views + parts, parts, height: moves ? 33 : 1, timed: moves };
     let probe = glsl`
     ${head}
     ${consts(fit.out + (fit.loose ? walk.out : '') + turn + tilt)}
@@ -963,6 +1068,37 @@ export default function drawScene(code, extra, report = () => {}) {
         ` : 'g_put = uvec4(floatBitsToUint(g_reach(g_aim)));'}
     }
     `;
+    let cellsProbe = cells.width && glsl`
+    ${head}
+    ${consts(cells.code + cells.aim)}
+    out uvec4 g_put;
+    ${cells.code}
+    void main() {
+        ${now}
+        ${cells.aim}
+        int g_tile = int(gl_FragCoord.x) / ${SPAN};
+        ${cells.put}
+    }
+    `;
+    let marched = bare.out, kept = [];
+    if (marched.length <= 5e3) {
+        let ids = code => code.match(/\b(?:p|g_\d+)\b/g) || [];
+        let needed = new Set([bare.result]), moving = new Set(['p']), blocks = [];
+        let isNeeded = line => (line.match(WRITTEN) || [bare.result]).some(id => needed.has(id));
+        let isMoving = code => ids(code).some(id => moving.has(id));
+        for (let line of marched.match(STATEMENT).reverse()) if (isNeeded(line)) ids(line).forEach(id => needed.add(id));
+        marched = marched.replace(STATEMENT, line => {
+            if (isMoving(line)) line.match(WRITTEN)?.forEach(id => moving.add(id));
+            if (line === '}') blocks.pop();
+            else if (line.endsWith('{')) blocks.push(line !== '{');
+            else if (isNeeded(line)) return line.replace(NOISE_CALL, (call, arg) => {
+                if (blocks.includes(true) === isMoving(arg)) return call;
+                if (kept.length < 8 && !kept.includes(arg)) kept.push(arg);
+                return kept.includes(arg) ? glsl`g_noise(g_kept${kept.indexOf(arg)}, ` : call;
+            });
+            return line;
+        });
+    }
     let vertex = glsl`
     ${head}
     in vec4 position;
@@ -1007,8 +1143,10 @@ export default function drawScene(code, extra, report = () => {}) {
             return length(p - g_balls[i].xyz) - g_balls[i].w;
         }
     ` : ''}
+    ${cells.width ? glsl`uniform highp usampler2D u_cells;` + cells.code : ''}
+    ${kept.length ? NOISE + kept.map((_, i) => glsl`g_Lattice g_kept${i} = g_Lattice(vec2(1e9), vec4(0.0), vec4(0.0));`).join('\n') : ''}
     float g_dist(vec3 p) {
-        ${bare.out}
+        ${marched}
         return ${bare.result};
     }
     vec3 g_slope(vec3 p, float h) {
@@ -1038,6 +1176,7 @@ export default function drawScene(code, extra, report = () => {}) {
     ${finish || ''}
     void main() {
         ${now}
+        ${cells.aim}
         ${view(drag.includes('turn') ? turn + ' + u_drag.x' : turn, drag.includes('tilt') ? tilt + ' + u_drag.y' : tilt)}
         float g_m = min(u_resolution.x, u_resolution.y), g_px = g_m * ${zoom};
         vec2 g_q = (gl_FragCoord.xy - 0.5 * u_resolution.xy) / g_px;
@@ -1149,5 +1288,5 @@ export default function drawScene(code, extra, report = () => {}) {
   `;
     let textures = [];
     if (fields.size) textures.push({ name: 'u_sdf', value: atlas(fields, cols, rows) });
-    return { vertex, fragment, probe, reaches, table, vars: live, textures, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
+    return { vertex, fragment, probe, reaches, cells: cells.width && { ...cells, code: cellsProbe, timed: timed([cells.code, cells.aim]) }, table, vars: live, textures, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
 }

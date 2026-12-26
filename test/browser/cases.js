@@ -138,6 +138,16 @@ export default [
         probes: [[75, 60, '#f00'], [35, 60, '#800000'], [22, 18, '#0f0'], [8, 18, '#00f'], [100, 100, '#fff']],
     },
     {
+        name: 'scene-repeat-table',
+        code: `@grid: 1 / 120px; @content: @scene(eye: 0 0 9; look: 0 0 0; light: none; sky: #000; sphere { r: .4 + 0 * noise(place.xy); skip: place.x + 0 * noise(place.xy) > .5; repeat: 1 1 0; fill: #f00 });`,
+        probes: [[60, 60, '#f00'], [33, 60, '#f00'], [60, 33, '#f00'], [87, 60, '#000'], [47, 47, '#000']],
+    },
+    {
+        name: 'scene-kept-noise',
+        code: `@grid: 1 / 120px; background: @scene(view: 0 0; perspective: none; light: none; sdf { h: .2 * noise(p.xy * 4) + .1 * noise(p * vec3(4, 4, 0)); d: (p.z - h) / 2; fill: mix(#f00, #0f0, step(abs(p.z - h), .004)) });`,
+        probes: [[75, 45, '#0f0'], [45, 45, '#0f0'], [45, 75, '#0f0'], [75, 75, '#0f0'], [100, 20, '#0f0']],
+    },
+    {
         name: 'pattern-in-doodle',
         code: `@grid: 1 / 120px; background: @doodle(@grid: 2 / 100%; background: @pattern(fill: #f00););`,
         probes: [[30, 30, '#f00'], [90, 90, '#f00']],
