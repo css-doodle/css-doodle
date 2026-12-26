@@ -8,6 +8,7 @@ import { HELPERS, DERIVATIVES, NAME, cssColor, colorReader, compileValue, words 
 import { reads, used, still } from '../parser/parse-body.js';
 import { glsl } from '../lib/tagged-template.js';
 import { memo } from '../lib/cache.js';
+import { MAX_SLOTS } from './shaders.js';
 
 const SHAPES = {
     __proto__: null,
@@ -809,6 +810,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let shown = [drawn, bare.out, bare.result, ...lens].join('\n'), emitted = [shown, fit.out, fit.result].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
     let cols = Math.ceil(Math.sqrt(fields.size)), rows = Math.ceil(fields.size / cols);
+    let packed = table.length > MAX_SLOTS;
     let common = glsl`
     const float PI = 3.1415926535897932;
     float t;
@@ -839,7 +841,14 @@ export default function drawScene(code, extra, report = () => {}) {
             return sign(d) * length(vec3(o, d));
         }
     ` : ''}
-    ${table.length ? 'float g_seeded(int i) { return texelFetch(u_seeded, ivec2(i, 0), 0).r; }' : ''}
+    ${table.length ? glsl`
+        layout(std140) uniform u_seeded {
+            vec4 g_table[${packed ? Math.ceil(table.length / 4) : table.length}];
+        };
+        float g_seeded(int i) {
+            return ${packed ? 'g_table[i >> 2][i & 3]' : 'g_table[i].x'};
+        }
+    ` : ''}
     `;
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let fin = c => finish ? `(color = ${c}, g_finish())` : c;
@@ -858,7 +867,6 @@ export default function drawScene(code, extra, report = () => {}) {
     uniform float u_time;
     uniform vec2 u_seed;
     ${fields.size ? 'uniform highp sampler2D u_sdf;' : ''}
-    ${table.length ? 'uniform highp sampler2D u_seeded;' : ''}
     ${common}
     `;
     let probes = glsl`
@@ -1141,6 +1149,5 @@ export default function drawScene(code, extra, report = () => {}) {
   `;
     let textures = [];
     if (fields.size) textures.push({ name: 'u_sdf', value: atlas(fields, cols, rows) });
-    if (table.length) textures.push({ name: 'u_seeded', value: { table, key: String(table) } });
-    return { vertex, fragment, probe, reaches, vars: live, textures, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
+    return { vertex, fragment, probe, reaches, table, vars: live, textures, drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
 }

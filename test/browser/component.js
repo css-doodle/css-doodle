@@ -905,6 +905,13 @@ describe('component', { concurrency: 4 }, () => {
         assert.ok(difference(a, c) > .01);
     }));
 
+    test('random() gives the first 1024 copies the same numbers when there are more', () => chrome.withPage(async page => {
+        let draw = async count => (await shot(page, await mount(page, `@grid: 1 / 160px; background: @scene(sphere*${count} { r: .015 * step(n, 1024.); move: (fract((n - 1.) / 32.) - .5) (floor(mod(n - 1., 1024.) / 32.) / 32. - .5) 0; fill: hsl(random(), .8, .5) });`))).image;
+        let a = await draw(1024);
+        assert.ok(painted(a) > 5000);
+        assert.ok(difference(a, await draw(1025)) < .002);
+    }));
+
     test('a new seed draws a scene without compiling it again', () => chrome.withPage(async page => {
         await page.evaluate(() => {
             let P = WebGL2RenderingContext.prototype, source = P.shaderSource;

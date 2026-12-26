@@ -10,8 +10,7 @@ const extra = {
 // the compiled scene function and the warnings it produced
 function scene(code) {
     let warnings = [];
-    let { fragment, vertex, probe, reaches, textures } = draw(code, extra, message => warnings.push(message));
-    let seeded = textures.find(t => t.name === 'u_seeded')?.value.table || [];
+    let { fragment, vertex, probe, reaches, table: seeded, textures } = draw(code, extra, message => warnings.push(message));
     let body = fragment.slice(fragment.indexOf('vec4 g_scene'), fragment.indexOf('void main'));
     let dist = fragment.slice(fragment.indexOf('float g_dist'), fragment.indexOf('vec4 g_scene'));
     return { body, dist, fragment, vertex, probe, reaches, seeded, textures, warnings };
@@ -496,7 +495,8 @@ test('random() in copies reads a table the seed fills, by copy number and call',
     let [outer, inner] = [2, 3].map(n => nested.body.match(new RegExp(`for \\(int (g_\\d+) = 0; \\1 < ${n};`))[1]);
     assert.ok(nested.body.includes(`g_seeded(0 + (${outer}) * 3 + ${inner})`));
     assert.deepEqual(nested.seeded, [[32, 1], [33, 1], [34, 1], [63, 1], [64, 1], [65, 1]]);
-    assert.match(nested.probe, /uniform highp sampler2D u_seeded;/);
+    for (let code of [nested.probe, nested.fragment, nested.vertex]) assert.match(code, /uniform u_seeded \{\s*vec4 g_table\[6\];[^]*return g_table\[i\]\.x;/);
+    assert.match(scene('sphere*40x40 { r: random() }').fragment, /vec4 g_table\[400\];[^]*return g_table\[i >> 2\]\[i & 3\];/);
     // keys that are not copy numbers, and tables too big, hash in the shader
     assert.deepEqual(scene('sphere { repeat: 1; r: random() }').seeded, []);
     assert.match(scene('sphere*70x70 { r: random() }').body, /rand\(vec2\(\(0\.0 \* 31\.0 \+ g_\d+\), 1\.0\)/);
