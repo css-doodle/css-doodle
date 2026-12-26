@@ -30,7 +30,7 @@ function checkProgram(gl, entry) {
     if (entry.error) throw entry.error;
 }
 
-const later = (ms = 16) => new Promise(resolve => setTimeout(resolve, ms));
+const later = () => new Promise(resolve => setTimeout(resolve, 4));
 
 function fence(gl) {
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -51,7 +51,7 @@ function rand(x, y, seed) {
 async function finish(surface, sync) {
     const { gl } = surface;
     while (!surface.disposed && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
-        await later(4);
+        await later();
     }
     gl.deleteSync(sync);
 }
