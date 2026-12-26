@@ -11,48 +11,32 @@ const GLSL_TRAIL_EDGE = /^[;,()\[\]{}=*?:<>]$/;
 const GLSL_IDENT = /\\[nrtb]|(?<=^|[^a-zA-Z0-9_$])g_[a-zA-Z]\w*\b|(?<=\\[nrtb])g_[a-zA-Z]\w*\b/g;
 const GLSL_KEEP = new Set(['g_place', 'g_to']);
 const GLSL_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-const glslNames = new Map();
 
-function mangleGlslIdent(match) {
-    if (match[0] === '\\' || GLSL_KEEP.has(match)) return match;
-    let short = glslNames.get(match);
-    if (!short) {
-        let n = glslNames.size, base = GLSL_CHARS.length;
-        short = '_' + GLSL_CHARS[n % base] + (n >= base ? GLSL_CHARS[(n / base | 0) - 1] : '');
-        glslNames.set(match, short);
-    }
-    return short;
-}
-
-export function seedGlslNames(sources) {
-    const count = new Map();
-    for (const src of sources) {
-        for (const [name] of src.matchAll(GLSL_IDENT)) {
-            count.set(name, (count.get(name) ?? 0) + 1);
-        }
-    }
-    [...count].sort((a, b) => b[1] - a[1]).forEach(([name]) => mangleGlslIdent(name));
+function shortGlslName(n) {
+    const rest = n - GLSL_CHARS.length;
+    return rest < 0 ? '_' + GLSL_CHARS[n] : 'JKW'[rest / 26 | 0] + GLSL_CHARS[26 + rest % 26];
 }
 
 export function mangleGlsl(src) {
-    const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
-    const edits = [];
-    const rewrite = text => text.replace(GLSL_IDENT, mangleGlslIdent);
-    walk(ast, node => {
-        if (node.type === 'Literal' && (typeof node.value === 'string' || node.regex)) {
-            const text = rewrite(node.raw);
-            if (text !== node.raw) edits.push({ start: node.start, end: node.end, text });
-        } else if (node.type === 'TemplateElement') {
-            const text = rewrite(node.value.raw);
-            if (text !== node.value.raw) edits.push({ start: node.start, end: node.end, text });
+    const texts = [], count = new Map(), stems = new Set();
+    walk(acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' }), node => {
+        if (node.type !== 'TemplateElement' && !(node.type === 'Literal' && (typeof node.value === 'string' || node.regex))) return;
+        const text = src.slice(node.start, node.end);
+        texts.push({ start: node.start, end: node.end, text });
+        for (const [name] of text.matchAll(GLSL_IDENT)) {
+            if (name[0] === 'g' && !GLSL_KEEP.has(name)) count.set(name, (count.get(name) ?? 0) + 1);
         }
+        if (node.tail === false) stems.add(text.match(/g_[a-zA-Z]\w*$/)?.[0]);
     });
-    if (!edits.length) return src;
-    edits.sort((a, b) => b.start - a.start);
-    for (const { start, end, text } of edits) {
-        src = src.slice(0, start) + text + src.slice(end);
+    const glued = [...count.keys()].find(name => stems.has(name.replace(/\d+$/, '')) && /\d$/.test(name));
+    if (glued) throw new Error(`write ${glued} whole`);
+    const names = new Map([...count].sort((a, b) => b[1] - a[1]).map(([name], i) => [name, shortGlslName(i)]));
+    let result = '', at = 0;
+    for (const { start, end, text } of texts.sort((a, b) => a.start - b.start)) {
+        result += src.slice(at, start) + text.replace(GLSL_IDENT, match => names.get(match) ?? match);
+        at = end;
     }
-    return src;
+    return result + src.slice(at);
 }
 
 function cssCollapse(s, first, last) {
@@ -79,6 +63,23 @@ function glslSqueeze(line) {
     );
 }
 
+const GLSL_TYPE = '(?:float|int|bool|uint|[biu]?vec[234]|mat[234])';
+const GLSL_NESTED = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
+const GLSL_PAIR = new RegExp(String.raw`(?<=[;{}])(${GLSL_TYPE} )(?=\w+[=,;])((?:[^;(){}]|${GLSL_NESTED})*);\1(?=\w+[=,;])`);
+
+function glslTrim(line, isStart) {
+    let text = isStart ? ';' + line : line;
+    while (GLSL_PAIR.test(text)) text = text.replace(GLSL_PAIR, '$1$2,');
+    const constructors = [];
+    text = text.replace(/\b(?:vec|mat)[234]\(|[()]|(?<=[(,]-?(?:0|[1-9]\d{0,8}))\.(?=[,)])/g, part => {
+        if (part === '.') return constructors.at(-1) ? '' : part;
+        if (part === ')') constructors.pop();
+        else constructors.push(part.length > 1);
+        return part;
+    });
+    return isStart ? text.slice(1) : text;
+}
+
 function glslCollapse(s, first, last, afterDirective) {
     const leadWs = s.match(/^\s+/)?.[0];
     const trailWs = s.match(/\s+$/)?.[0];
@@ -91,9 +92,10 @@ function glslCollapse(s, first, last, afterDirective) {
         const directive = /^#/.test(kept[i - 1]) || /^#/.test(kept[i]);
         out += (directive ? '\n' : ' ') + kept[i];
     }
-    out = out.split('\n').map(l => /^#define (\S+) (.+)$/.test(l)
+    const isStart = first || leadWs?.includes('\n');
+    out = out.split('\n').map((l, i) => /^#define (\S+) (.+)$/.test(l)
         ? l.replace(/^#define (\S+) (.+)$/, (_, lhs, rhs) => `#define ${lhs} ${glslSqueeze(rhs)}`)
-        : /^#/.test(l) ? l : glslSqueeze(l)
+        : /^#/.test(l) ? l : glslTrim(glslSqueeze(l), i > 0 || isStart)
     ).join('\n');
     if (!out) return first || last ? '' : leading === '\n' ? '\n' : leadWs?.includes('\n') ? '' : leading || trailing;
     if (out.startsWith('#') && !first) leading = '\n';
@@ -149,14 +151,14 @@ export function squeezeGlslTemplates(src) {
     return src;
 }
 
-export function walk(node, visit) {
+export function walk(node, visit, parent, key) {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
-        for (const n of node) walk(n, visit);
+        for (const n of node) walk(n, visit, parent, key);
         return;
     }
-    if (node.type) visit(node);
-    for (const key in node) walk(node[key], visit);
+    if (node.type) visit(node, parent, key);
+    for (const name in node) walk(node[name], visit, node.type ? node : parent, name);
 }
 
 export function stripTaggedTemplates(src) {

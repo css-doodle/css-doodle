@@ -2,7 +2,16 @@ import * as acorn from 'acorn';
 import { analyze } from 'eslint-scope';
 import { walk } from './tagged-template.js';
 
+const LETTERS = 'etnriaoslcudfpmhgvybwxkSCETOAjDMPLNzRIBqFUWVGHKXYZQJ$_';
+
+let checked;
+
 export function readVars(code) {
+    if (checked?.code === code) {
+        const { vars } = checked;
+        checked = null;
+        return vars;
+    }
     const ast = acorn.parse(code, { ecmaVersion: 'latest', ranges: true });
     const { scopes, globalScope } = analyze(ast, { ecmaVersion: 2022 });
     const main = globalScope.childScopes[0];
@@ -25,8 +34,10 @@ export function readVars(code) {
                 name: variable.name,
                 at: [...new Set(ids.map(id => id.start))].sort((a, b) => a - b),
                 near: new Set(),
+                isTop: scope === main,
+                isFixed: ids.some(id => fixed.has(id.start)),
             };
-            if (scope !== main && v.name.length === 1 && !v.at.some(at => fixed.has(at))) {
+            if (!v.isTop && v.name.length < 3 && !v.isFixed) {
                 v.unit = scope;
                 while (v.unit.upper !== main) v.unit = v.unit.upper;
             }
@@ -61,12 +72,28 @@ export function readVars(code) {
             }
         }
     }
-    return Object.assign([...vars.values()], { props: [...props.values()].join('\n') });
+    return Object.assign([...vars.values()], { props });
 }
 
 export function checkVars(code, vars) {
     const print = list => list.map(v => `${v.name}:${v.at}`).join('\n');
+    checked = null;
     const now = readVars(code);
     if (print(now) !== print(vars)) throw new Error('renaming broke a binding');
-    if (now.props !== vars.props) throw new Error('renaming broke a property');
+    if ([...now.props.values()].join('\n') !== [...vars.props.values()].join('\n')) throw new Error('renaming broke a property');
+    checked = { code, vars: now };
+}
+
+export function shortenVars(code) {
+    const edits = [];
+    for (const v of readVars(code).filter(v => v.unit && v.name.length > 1).sort((a, b) => b.at.length - a.at.length)) {
+        const used = new Set([...v.near].map(o => o.name));
+        const short = [...LETTERS].find(letter => !used.has(letter));
+        if (!short) continue;
+        for (const at of v.at) edits.push({ start: at, end: at + v.name.length, text: short });
+        v.name = short;
+    }
+    edits.sort((a, b) => b.start - a.start);
+    for (const { start, end, text } of edits) code = code.slice(0, start) + text + code.slice(end);
+    return code;
 }

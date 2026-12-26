@@ -37,13 +37,15 @@ export function readShaderNames(code) {
     const names = new Map();
     walk(acorn.parse(code, { ecmaVersion: 'latest' }), node => {
         if (node.type !== 'TemplateElement' && node.type !== 'Literal') return;
-        for (const { 0: { 1: letter }, index } of code.slice(node.start, node.end).matchAll(/(?<=^|[^\w$]|\\[nrtb])_[a-zA-Z0-9](?![\w$])/g)) {
-            if (!names.has(letter)) names.set(letter, { name: letter, at: [], unit: 'shader names' });
-            names.get(letter).at.push(node.start + index + 1);
+        const text = code.slice(node.start, node.end);
+        const open = node.regex ? text.replace(/\\.|\[(?:\\.|[^\]\\])*\]/g, part => part[0] === '[' ? ' '.repeat(part.length) : part) : text;
+        for (const { 0: name, index } of open.matchAll(/(?<=^|[^\w$]|\\[nrtb])(?:_[a-zA-Z0-9]|[JKW][A-Z])(?![\w$])/g)) {
+            if (!names.has(name)) names.set(name, { name: name.replace('_', ''), full: name, at: [], unit: 'shader names', allowed: name[0] === '_' ? /^[a-zA-Z0-9]$/ : /^[JKW][A-Z]$/ });
+            names.get(name).at.push(node.start + index + (name[0] === '_'));
         }
     });
     const vars = [...names.values()];
-    for (const v of vars) v.near = new Set([...vars.filter(o => o !== v), { name: '$' }, { name: '_' }]);
+    for (const v of vars) v.near = new Set(vars.filter(o => o !== v));
     return vars;
 }
 

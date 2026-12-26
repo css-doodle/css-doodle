@@ -172,12 +172,12 @@ export const binary = {
     '>>': (a, b) => a >> b,
 };
 
-const VALUE = 'value';
-const OPERATOR = 'operator';
-const COMMA = 'comma';
-const NUMBER = 'number';
-const VARIABLE = 'variable';
-const FUNCTION = 'function';
+const VALUE = 1;
+const OPERATOR = 2;
+const COMMA = 3;
+const NUMBER = 4;
+const VARIABLE = 5;
+const FUNCTION = 6;
 
 const RE_NUMBER = /^([+-]?(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?|0x[\da-f]+)$/i;
 

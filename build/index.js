@@ -5,7 +5,8 @@ import * as esbuild from 'esbuild';
 import swc from '@swc/core';
 import * as oxc from 'oxc-minify';
 import packageInfo from '../package.json' with { type: 'json' };
-import { TAG_RE, stripTaggedTemplates, squeezeGlslTemplates, mangleGlsl, seedGlslNames } from './tagged-template.js';
+import { TAG_RE, stripTaggedTemplates, squeezeGlslTemplates, mangleGlsl } from './tagged-template.js';
+import { readShaderNames } from './read-shader-vars.js';
 import { inlineWebConstants } from './web-constants.js';
 import { aliasBuiltins } from './alias-builtins.js';
 import { unifySpelling } from './unify-spelling.js';
@@ -22,14 +23,14 @@ const collapseTaggedTemplates = {
         build.onLoad({ filter: /\.js$/ }, async (args) => {
             const original = await fs.readFile(args.path, 'utf8');
             for (const word of original.match(/[\w$]+/g)) sourceWords.add(word);
-            let source = inlineWebConstants(original);
+            let source = shortenTypes(inlineWebConstants(original));
             let changed = source !== original;
             if (TAG_RE.test(source)) {
                 source = stripTaggedTemplates(source);
                 changed = true;
             }
             if (GLSL_FILES.test(args.path)) {
-                source = mangleGlsl(squeezeGlslTemplates(source));
+                source = squeezeGlslTemplates(source);
                 changed = true;
             }
             return changed ? { contents: source, loader: 'js' } : null;
@@ -54,6 +55,7 @@ const INTERNAL_PROPS = [
     'hasPlace', 'hasTile', 'bgSized', 'nextId', 'filterIds', 'skips',
     'onPiece', 'cover', 'families', 'shared', 'byRef',
     'seqRead', 'singlePart', 'holes', 'scope', 'texts', 'chain',
+    'composeWithin', 'static',
     // CSSDoodle internal-only methods & fields (src/component/index.js)
     'waitForViewport', 'waitForSource', 'reducesMotion', 'syncMotion',
     'watchViewport', 'getMaxGrid', 'getGrid', 'cellRules', 'pauseCells',
@@ -90,6 +92,7 @@ const INTERNAL_PROPS = [
     'hasFilter', 'hasImage', 'painter', 'redraw', 'tweens', 'whole', 'used', 'urls', 'google', 'reaches',
     'paths', 'nested', 'output', 'generation', 'resultTokens', 'argument', 'arguments',
     'liveText', 'composeVarRule', 'gridLike', 'bgImage', 'hueRotate', 'enlarge', 'persp', 'p3d',
+    'aim', 'dots', 'idle', 'ids', 'lazy', 'parts', 'ranges', 'spec', 'timed', 'varied',
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
 
@@ -100,7 +103,20 @@ const PUBLIC_PROPS = [
 ];
 const RESERVE_PROPS = new RegExp(`^(?:${PUBLIC_PROPS.join('|')})$`);
 
-seedGlslNames(await Promise.all(GLSL_NAMES.map(name => fs.readFile(`./src/generator/${name}.js`, 'utf8'))));
+const INTERNAL_TYPES = [
+    'Number', 'Space', 'Symbol', 'Word',
+    'arm', 'at-rule', 'block', 'cond', 'func', 'keyframes', 'pseudo', 'rule', 'statement',
+    'Bin', 'Call', 'Lit', 'Member', 'Pre', 'Stop', 'Var',
+];
+const TYPE_USES = new RegExp(`(\\btype(?::| [!=]?==?) |\\bcase |\\bToken\\()?'(${INTERNAL_TYPES.join('|')})'`, 'g');
+
+function shortenTypes(source) {
+    return source.replace(TYPE_USES, (text, before, type, at) => {
+        const start = before === 'case ' ? source.slice(source.lastIndexOf('switch (', at), at) : 'switch (type)';
+        if (!before || !/^switch \([\w.]*\btype\)/.test(start)) throw new Error(`${text} is not a type here`);
+        return `${before}'${String.fromCharCode(97 + INTERNAL_TYPES.indexOf(type))}'`;
+    });
+}
 
 const { metafile, outputFiles, mangleCache } = await esbuild.build({
     entryPoints: ['./src/index.js'],
@@ -119,7 +135,7 @@ const minified = await swc.minify(aliasBuiltins(outputFiles[0].text), {
     ecma: 2020,
     module: false,
     compress: {
-        passes: 3,
+        passes: 5,
         ecma: 2020,
         pure_getters: true,
         unsafe_proto: true,
@@ -138,15 +154,16 @@ const { code } = oxc.minifySync('css-doodle.js', minified.code, {
     mangle: true,
 });
 
-const unrenamed = code.match(/g_(?!place\b|to\b)[a-zA-Z]\w+/);
-if (unrenamed) throw new Error(`unrenamed ${unrenamed[0]}`);
-
-const clash = [...sourceWords].find(word => /^_[a-zA-Z0-9]$/.test(word));
-if (clash) throw new Error(`shader name ${clash} in the source`);
-
 let script = unifySpelling(code)
     .replace(/\n/g, '\\n')
     .replace(/[^\x00-\x7f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+
+const [clash] = readShaderNames(script);
+if (clash) throw new Error(`${clash.full} looks like a shader name`);
+script = mangleGlsl(script);
+const unrenamed = script.match(/g_(?!place\b|to\b)[a-zA-Z]\w*/);
+if (unrenamed) throw new Error(`unrenamed ${unrenamed[0]}`);
+
 if (process.argv.includes('--fit')) {
     script = await fit(script, Object.values(mangleCache).filter(name => !sourceWords.has(name)));
 }

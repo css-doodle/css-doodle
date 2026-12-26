@@ -23,7 +23,8 @@ export function unifySpelling(code) {
 
     const countUp = node => {
         if (node?.type !== 'UpdateExpression' || !node.prefix) return;
-        edits.push({ start: node.start, end: node.end, text: code.slice(node.argument.start, node.argument.end) + node.operator });
+        edits.push({ start: node.start, end: node.start + 2, text: /[\w$]/.test(code[node.start - 1]) ? ' ' : '' });
+        edits.push({ start: node.end, end: node.end, text: node.operator });
     };
 
     walk(ast, node => {
@@ -34,7 +35,7 @@ export function unifySpelling(code) {
         if (node.type === 'BinaryExpression' && FLIPPED[node.operator] && isLiteral(node.left) && !isLiteral(node.right)) {
             const { left, operator, end } = node;
             const right = code.indexOf(operator, left.end) + operator.length;
-            if (code[right] === '{') return;
+            if (/^(\{|class\b|(async )?function\b)/.test(code.slice(right, end))) return;
             const glued = /[\w$]/.test(code[left.start - 1]) && /[\w$]/.test(code[right]);
             edits.push({ start: left.start, end: right, text: glued ? ' ' : '' });
             edits.push({ start: end, end, text: FLIPPED[operator] + spell(left) });

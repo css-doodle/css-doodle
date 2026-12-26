@@ -79,6 +79,16 @@ describe('component', { concurrency: 4 }, () => {
         assert.equal(await el.evaluate(el => el.shadowRoot.querySelectorAll('cell').length), 6);
     }));
 
+    test('the grid, export() and addons keep the names the docs give', () => chrome.withPage(async page => {
+        await page.evaluate(() => customElements.whenDefined('css-doodle').then(CSSDoodle => CSSDoodle.use('names', {
+            value: (args, api) => (window.names = Object.keys(api).sort(), '1px'),
+        })));
+        let el = await mount(page, '@grid: 3x2 / 120px; border-width: @names();');
+        assert.deepEqual(await el.evaluate(el => el.grid), { x: 3, y: 2, z: 1, count: 6, ratio: 1.5 });
+        assert.deepEqual(await el.evaluate(async el => Object.keys(await el.export({ detail: true })).sort()), ['blob', 'height', 'source', 'svg', 'width']);
+        assert.deepEqual(await page.evaluate(() => names), ['I', 'X', 'Y', 'color', 'i', 'random', 'seed', 'split', 'state', 'stream', 'wait', 'warn', 'words', 'x', 'y']);
+    }));
+
     test('update() swaps a @pattern without leaving the old image behind', () => chrome.withPage(async page => {
         let el = await mount(page, '@grid: 2 / 120px; background: @pattern(fill: #f00);');
         assertColor((await shot(page, el)).image, 30, 30, '#f00');

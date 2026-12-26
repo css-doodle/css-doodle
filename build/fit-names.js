@@ -1,137 +1,190 @@
-import { Worker, isMainThread, parentPort } from 'node:worker_threads';
-import { availableParallelism } from 'node:os';
-import { once } from 'node:events';
+import * as acorn from 'acorn';
+import { walk } from './tagged-template.js';
 import { readVars, checkVars } from './read-vars.js';
 import { readShaderVars, readShaderNames } from './read-shader-vars.js';
 import { createModel } from './text-model.js';
-import { createEstimator, DOUBT } from './deflate-cost.js';
+import { createTape, createNoise, NEAR, FAR } from './deflate-meter.js';
+import { runJobs } from './run-jobs.js';
 
-const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$';
+const LETTERS = [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$'];
+const PAIRS = LETTERS.flatMap(a => [...LETTERS, ...'0123456789'].map(b => a + b)).filter(name => !['do', 'if', 'in'].includes(name));
 const JOBS = 16;
-const CHOICES = 12;
+const PAIR_SHARE = 12;
+const CHOICES = 6;
+const MARGIN = 8;
 const MODEL_WEIGHT = .2;
+const ROUNDS = 12;
+const CALM_ROUNDS = 3;
+const SWEEPS = 4;
+const HEAT = 3;
 
-if (!isMainThread) {
-    parentPort.on('message', job => parentPort.postMessage(search(job)));
+let state = {};
+
+export async function predictNames(code) {
+    for (let round = 0; round < ROUNDS; round++) {
+        const all = readVars(code), jobs = splitUnits(all.filter(v => v.unit && v.name.length === 1));
+        const heats = Array.from({ length: SWEEPS }, (_, i) => HEAT * Math.max(0, 1 - (round + i / SWEEPS) / (ROUNDS - CALM_ROUNDS)));
+        code = await rename(code, all, jobs.map(vars => ({ vars, names: LETTERS, shared: true })), { heats, seed: round });
+    }
+    return code;
 }
 
-export async function fitNames(code, sweeps, heat = 0) {
-    const workers = Array.from({ length: Math.min(JOBS, availableParallelism()) }, () => new Worker(new URL(import.meta.url)));
+export async function fitNames(code, { heat, seed }) {
     const all = readVars(code);
-    const vars = [...all.filter(v => v.unit), ...readShaderVars(code), ...readShaderNames(code)].sort((a, b) => a.at[0] - b.at[0]);
+    const jobs = splitUnits([...all.filter(v => v.unit), ...readShaderVars(code), ...readShaderNames(code)].sort((a, b) => a.at[0] - b.at[0]));
+    const names = [...LETTERS, ...PAIRS.filter((_, k) => (k + seed) % PAIR_SHARE === 0)];
+    return rename(code, all, jobs.map(vars => ({ vars, names, shared: true })), { heats: [heat], seed, isExact: true });
+}
+
+function splitUnits(vars) {
     const jobs = [[]];
     for (const unit of Map.groupBy(vars, v => v.unit).values()) {
         if (jobs.at(-1).length > vars.length / JOBS) jobs.push([]);
         jobs.at(-1).push(...unit);
     }
-    jobs.sort((a, b) => b.length - a.length);
+    return jobs.sort((a, b) => b.length - a.length);
+}
 
-    for (let sweep = 0; sweep < sweeps; sweep++) {
-        const output = Buffer.from(code);
-        let next = 0;
-        await Promise.all(workers.map(async worker => {
-            while (next < jobs.length) {
-                const job = jobs[next++];
-                const index = new Map(job.map((v, i) => [v, i]));
-                worker.postMessage({
-                    code,
-                    seed: sweep,
-                    heat: heat * Math.max(0, 1 - (sweep + 1) / (sweeps * .7)),
-                    vars: job.map(v => ({
-                        name: v.name,
-                        at: v.at,
-                        near: [...v.near].filter(o => index.has(o)).map(o => index.get(o)),
-                        avoid: [...v.near].filter(o => !index.has(o)).map(o => o.name),
-                    })),
-                });
-                const [names] = await once(worker, 'message');
-                job.forEach((v, i) => {
-                    v.name = names[i];
-                    for (const at of v.at) output.write(v.name, at);
-                });
-            }
+export async function fitGlobalNames(code, mangledProps, { heat, seed }) {
+    const all = readVars(code), deal = createNoise(seed);
+    const pools = readPools(code, all, mangledProps);
+    const jobs = pools.flatMap(({ list, taken, parts }) => {
+        const free = PAIRS.filter(name => !taken.has(name));
+        const seats = list.map(() => deal() * 1e6 & 1023);
+        return Array.from({ length: parts }, (_, i) => ({
+            vars: list.filter((_, k) => seats[k] % parts === i),
+            names: free.filter((_, k) => (k + seed) % parts === i),
         }));
-        code = output.toString();
-    }
-    checkVars(code, all);
-    await Promise.all(workers.map(worker => worker.terminate()));
+    });
+    code = await rename(code, all, jobs.filter(({ vars }) => vars.length), { heats: [heat], seed, isExact: true });
+    for (const { name, prop } of pools.flatMap(({ list }) => list)) if (prop >= 0) mangledProps[prop] = name;
     return code;
 }
 
-function search({ code, vars, seed, heat }) {
-    const buf = Buffer.from(code);
-    const { count, price, spotsOf } = createModel(buf);
-    const { write, windowsOf, cost, sizeOf } = createEstimator(buf);
-    const random = () => {
-        seed = seed + 0x6d2b79f5 | 0;
-        let t = Math.imul(seed ^ seed >>> 15, seed | 1);
-        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-        return ((t ^ t >>> 14) >>> 0) / 2 ** 32 + 1e-12;
-    };
-    const noise = () => heat && heat * Math.log(-Math.log(random()));
-    const paint = (vars, name) => {
+async function rename(code, all, jobs, { heats, seed, isExact }) {
+    const found = await runJobs('searchNames', jobs.map(({ vars, names, shared }, i) => {
+        const index = new Map(vars.map((v, i) => [v, i]));
+        return {
+            code, names, shared, heats, isExact,
+            seed: seed * JOBS + i,
+            vars: vars.map(v => ({
+                name: v.name,
+                at: v.at,
+                allowed: v.allowed,
+                near: [...v.near].filter(o => index.has(o)).map(o => index.get(o)),
+                avoid: [...v.near].filter(o => !index.has(o)).map(o => o.name),
+            })),
+        };
+    }));
+    const output = Buffer.from(code);
+    jobs.forEach(({ vars }, i) => vars.forEach((v, k) => {
+        v.name = found[i][k];
+        for (const at of v.at) output.write(v.name, at);
+    }));
+    const result = output.toString();
+    checkVars(result, all);
+    return result;
+}
+
+export function searchNames({ code, vars, names, shared, heats, seed, isExact }) {
+    if (state.code !== code) state = { code, model: createModel(Buffer.from(code)) };
+    const { buf, count, price, spotsOf } = state.model;
+    const tape = isExact && createTape(buf);
+    const deal = createNoise(seed);
+    const write = (vars, name) => {
         for (const v of vars) {
-            for (const at of v.at) buf[at] = name.charCodeAt(0);
+            for (const at of v.at) buf.write(name, at);
         }
     };
-    const rename = (vars, name) => {
-        for (const v of vars) {
-            v.name = name;
-            for (const at of v.at) write(at, name);
+    const spansOf = (vars, ahead) => {
+        const spans = [];
+        for (const at of vars.flatMap(v => v.at).sort((a, b) => a - b)) {
+            const last = spans.at(-1);
+            if (last && at < last[1] + ahead) last[1] = at + 1;
+            else spans.push([at, at + 1]);
         }
+        return spans;
     };
 
     for (const v of vars) {
         v.near = v.near.map(i => vars[i]);
         v.avoid = new Set(v.avoid);
     }
-    for (const v of vars) {
-        const old = v.name;
-        const holders = Map.groupBy(v.near, o => o.name);
+    const before = vars.map(v => v.name);
+    for (const [v, heat] of heats.flatMap(heat => vars.map(v => [v, heat]))) {
+        const old = v.name, noise = () => heat * deal();
+        const holders = Map.groupBy(shared ? v.near : vars.filter(o => o !== v && o.name.length === old.length), o => o.name);
         const spots = spotsOf([v]);
         count(spots, -1);
         const alone = price(spots);
-        const choices = [];
-        for (const name of LETTERS) {
+        const options = [];
+        for (const name of shared ? names : [...names, ...holders.keys()]) {
             const held = holders.get(name) ?? [];
-            if (name === old || v.avoid.has(name) || held.some(o => o.avoid.has(old) || o.near.some(n => n !== v && n.name === old))) continue;
+            if (name === old || name.length !== old.length || v.avoid.has(name) || v.allowed && !v.allowed.test(name) || held.some(o => o.avoid.has(old) || o.near.some(n => n !== v && n.name === old))) continue;
             const others = spotsOf(held).difference(spots);
             count(others, -1);
             const before = held.length ? price(spots) + price(others) : alone;
-            paint([v], name);
-            paint(held, old);
+            write([v], name);
+            write(held, old);
             const bits = price(spots) + price(others) - before;
-            paint([v], old);
-            paint(held, name);
+            write([v], old);
+            write(held, name);
             count(others, 1);
-            choices.push({ name, held, others, bits });
+            options.push({ name, held, others, bits });
         }
 
-        let own, best = { total: heat ? noise() : DOUBT, name: old, held: [], others: [] };
-        for (const choice of choices.sort((a, b) => a.bits - b.bits).slice(0, CHOICES)) {
-            const { name, held, bits } = choice;
-            const windows = windowsOf([v, ...held].flatMap(o => o.at.map(at => [at, at + 1])));
-            const before = held.length ? cost(windows) : own ??= cost(windows);
-            rename([v], name);
-            rename(held, old);
-            const total = cost(windows) - before + MODEL_WEIGHT * bits + noise();
-            rename([v], old);
-            rename(held, name);
-            if (total < best.total) best = { ...choice, total };
+        const attempt = ({ name, held }, ahead) => {
+            write([v], name);
+            write(held, old);
+            const bits = spansOf([v, ...held], ahead).reduce((sum, [from, to]) => sum + tape.change(from, to, ahead), 0);
+            write([v], old);
+            write(held, name);
+            return bits;
+        };
+        let best = { total: noise(), name: old, held: [], others: [] };
+        if (isExact) options.sort((a, b) => a.bits - b.bits).splice(CHOICES);
+        for (const option of options) {
+            let total = noise() + option.bits * (isExact ? MODEL_WEIGHT * heat : 1);
+            if (isExact) {
+                if (attempt(option, NEAR) + total > best.total + MARGIN) continue;
+                total += attempt(option, FAR);
+            }
+            if (total < best.total) best = { ...option, total };
         }
         const { name, held, others } = best;
-        const check = !heat && name !== old;
-        const at = [v, ...held].flatMap(o => o.at);
-        const size = check && sizeOf(at);
         count(others, -1);
-        rename([v], name);
-        rename(held, old);
-        if (check && sizeOf(at) >= size) {
-            rename([v], old);
-            rename(held, name);
-        }
+        write([v], name);
+        write(held, old);
+        if (isExact && name !== old) for (const [from, to] of spansOf([v, ...held], FAR)) tape.keep(from, to, FAR);
+        v.name = name;
+        for (const o of held) o.name = old;
+        if (!shared && !held.length && name !== old) names[names.indexOf(name)] = old;
         count(spots, 1);
         count(others, 1);
     }
-    return vars.map(v => v.name);
+    const found = vars.map(v => v.name), changed = vars.filter((v, i) => v.name !== before[i]), spots = spotsOf(changed);
+    count(spots, -1);
+    vars.forEach((v, i) => write([v], before[i]));
+    count(spots, 1);
+    return found;
+}
+
+function readPools(code, vars, mangledProps) {
+    const words = new Set(), shorthand = new Set();
+    walk(acorn.parse(code, { ecmaVersion: 'latest' }), node => {
+        if (node.shorthand) shorthand.add(node.key.name);
+        const text = node.type === 'TemplateElement' ? node.value.raw : node.type === 'Literal' ? node.raw : '';
+        for (const word of text.match(/[\w$]+/g) ?? []) words.add(word);
+    });
+    const { props } = vars, tops = vars.filter(v => v.isTop), others = vars.flatMap(v => [...v.near]).filter(o => !o.at);
+    const taken = new Set([...tops, ...others].map(({ name }) => name)), used = new Set([...props.keys(), ...words]);
+    const short = mangledProps.flatMap((name, prop) => props.has(name) && !shorthand.has(name) && mangledProps.indexOf(name) === prop
+        ? { name, prop, at: props.get(name), near: [] } : []);
+    const sized = (list, size) => list.filter(({ name, isFixed }) => name.length === size && !isFixed);
+    return [
+        { list: sized(tops, 2), taken, parts: 8 },
+        { list: sized(tops, 1), taken, parts: 4 },
+        { list: sized(short, 2), taken: used, parts: 2 },
+        { list: sized(short, 1), taken: used, parts: 4 },
+    ];
 }
