@@ -35,10 +35,10 @@ test('a live number is a count after a shape or a group, plain in place and a 2D
     assert.deepEqual(warnings, []);
 });
 
-test('var(--name) reads a live uniform that every stage declares', () => {
-    let { vars, vertex, fragment, probe } = draw('sphere { r: var(--r); fill: vec3(var(--k), 0., 0.) }', extra);
+test('var(--name) reads a live uniform that both passes declare', () => {
+    let { vars, fragment, probe } = draw('sphere { r: var(--r); fill: vec3(var(--k), 0., 0.) }', extra);
     assert.deepEqual(vars.toSorted(), ['--k', '--r']);
-    for (let code of [vertex, fragment, probe]) assert.match(code, /uniform float u_var\[2\];/);
+    for (let code of [fragment, probe]) assert.match(code, /uniform float u_var\[2\];/);
     assert.match(fragment, /u_var\[0\][^]*u_var\[1\]|u_var\[1\][^]*u_var\[0\]/);
     assert.deepEqual(scene('sphere { r: var(--r) }').warnings, []);
 });
@@ -127,7 +127,7 @@ test('angles are degrees, and turn converts', () => {
     assert.match(body, /g_rotate\(p, vec3\(0\.0, 0\.0, 1\.0\), radians\(90\.0\)\)/);
     assert.match(body, /radians\(\(\.25 \* 360\.0\)\)/);
     assert.match(body, /rotate\(p\.xz, -radians\(30\.0\) \* p\.y\)/);
-    assert.match(fragment, /g_x = g_rotate\(vec3\(1\.0, 0\.0, 0\.0\), vec3\(0\.0, 1\.0, 0\.0\), radians\(30\.0\)\)/);
+    assert.match(fragment, /g_v = g_view\(radians\(30\.0\), radians\(20\.0\)\);/);
     for (let bad of ['1 30', '1 0 0 1 30']) assert.deepEqual(scene(`box { rotate: ${bad} }`).warnings, ['invalid rotate'], bad);
     assert.match(scene('box { rotate: 0 1 0, 30 }').body, /= g_rotate\(p, vec3\(0\.0, 1\.0, 0\.0\), radians\(30\.0\)\);/);
 });
@@ -370,8 +370,8 @@ test('repeat gives each copy its place, skip leaves a cell empty, and variables 
     assert.match(dist, /vec3 (g_\d+) = vec3\(1\.0, 0\.0, 1\.0\) \* (g_\d+);\nif \(!\(\(\1\.x > 0\.\)\)\) \{\nvec3 g_\d+ = g_\d+ - vec3\(0\.0, \(\1\.x \* \.1\), 0\.0\);[\s\S]*?g_\d+ = min\(g_\d+, g_\d+\);\n\}\n\}/);
     assert.match(dist, /< 4;/);
     // a number skips the cell above .5
-    assert.match(scene('sphere { r: .1; skip: step(.5, random()); repeat: 1 0 1 }').dist, /if \(!\(step\(\.5, rand\(.*\)\) > 0\.5\)\) \{/);
-    assert.match(scene('sphere { r: .1; skip: place.x > 0. and random() > .5; repeat: 1 0 1 }').dist, /if \(!\(\(\(g_\d+\.x > 0\.\) && \(rand\(/);
+    assert.match(scene('sphere { r: .1; skip: step(.5, random()); repeat: 1 0 1 }').dist, /bool (g_\d+) = step\(\.5, rand\(.*\)\) > 0\.5;\nif \(!\(\1\)\) \{/);
+    assert.match(scene('sphere { r: .1; skip: place.x > 0. and random() > .5; repeat: 1 0 1 }').dist, /bool (g_\d+) = \(\(g_\d+\.x > 0\.\) && \(rand\([^\n]*\nif \(!\(\1\)\) \{/);
     // a variable is worked out in each cell, with the cell's own random()
     let own = scene('box { h: .2 + .1 * random(); size: .3 h .3; repeat: 1 0 1 }').dist;
     assert.match(own, /for \(int g_\d+ = 0; g_\d+ < 4;[\s\S]*float g_\d+ = \(\.2 \+ \(\.1 \* rand\(vec2\(\(0\.0 \+ dot\(g_\d+, vec3\(1\.0, 57\.0, 113\.0\)\)\)/);
@@ -419,9 +419,9 @@ test('place puts a copy at each point on the ground, found through bins', () => 
     // the distance never passes the points it did not look at: the 3x3 bins around, the corner table, the world box
     assert.match(kept, /if \((g_\d+) == 4 && (g_\d+) <= (g_\d+)\.x\) break;[\s\S]*\2 = min\(\2, \3\.y\);/);
     assert.match(kept, /length\(max\(max\(g_wlo - p, p - g_whi\), 0\.0\)\)/);
-    assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_whi = g_vhi;/);
+    assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_whi = max\(g_whi, g_read\(0, i\)\);/);
     assert.doesNotMatch(vertex, /const float g_c/);
-    assert.match(scene('view: 30 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /\n *g_reach6\(mat3\(1\.0\), g_bhi, g_blo\);[\s\S]*g_whi = g_bhi;/);
+    assert.match(scene('view: 30 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /g_whi = max\(g_whi, g_read\(6, i\)\);/);
     // inside a scale the world box is divided by it, as the distance is multiplied after
     assert.match(scene('union { sphere { r: .1; place: 0 0, 1 0, 0 1 } scale: 2 }').dist, /g_whi\), 0\.0\)\) \/ min\(abs\(g_\d+\.x\)/);
     assert.match(scene('sphere { r: .1; move: 2 0 1; place: 0 0, 1 0, 0 1 }').dist, /vec2 g_\d+ = \(\(p\.xz - vec2\(2\.0, 1\.0\)\) - vec2\(/);
@@ -447,15 +447,6 @@ test('polygon takes points and a depth', () => {
     let ring = Array.from({ length: 70 }, (_, i) => i == 5 ? '.3' : `${Math.cos(i / 11).toFixed(3)} ${Math.sin(i / 11).toFixed(3)}`);
     for (let code of ['box { size: .3 } lathe { points: 0 0, .2, .2 .4 }', `polygon { points: ${ring} }`]) {
         assert.doesNotMatch(scene(code).fragment, /NaN/);
-    }
-});
-
-test('a polygon behind a nearer part looks for its outline only as far as it could still come nearer', () => {
-    let { dist } = scene('sphere { r: .1 } polygon { points: 0 0, 0 .4, .2 0; depth: .1; round: .02 }');
-    let [, h, , R] = dist.match(/float (g_\d+) = abs\(p\.z\) - \.1 \* 0\.5 \+ \.02, (g_\d+) = g_\d+ \* 1\.0001 \+ \.02, (g_\d+) = sqrt\(max\(\2 \* \2 - \1 \* \1, 0\.0\)\) - \.02;/);
-    assert.match(dist, new RegExp(`float g_\\d+ = ${h} >= 0\\.0 && ${R} > \\.02 \\? ${R} \\* ${R} : 1e30, g_\\d+ = 1\\.0;`));
-    for (let code of ['polygon { points: 0 0, 0 .4, .2 0 }', 'sphere { r: .1 } lathe { points: 0 0, .2 .2, 0 .4 }']) {
-        assert.match(scene(code).dist, /float g_\d+ = 1e30, g_\d+ = 1\.0;/, code);
     }
 });
 
@@ -495,13 +486,12 @@ test('random() in copies reads a table the seed fills, by copy number and call',
     let [outer, inner] = [2, 3].map(n => nested.body.match(new RegExp(`for \\(int (g_\\d+) = 0; \\1 < ${n};`))[1]);
     assert.ok(nested.body.includes(`g_seeded(0 + (${outer}) * 3 + ${inner})`));
     assert.deepEqual(nested.seeded, [[32, 1], [33, 1], [34, 1], [63, 1], [64, 1], [65, 1]]);
-    for (let code of [nested.probe, nested.fragment, nested.vertex]) assert.match(code, /uniform u_seeded \{\s*vec4 g_table\[6\];[^]*return g_table\[i\]\.x;/);
+    for (let code of [nested.probe, nested.fragment]) assert.match(code, /uniform u_seeded \{\s*vec4 g_table\[6\];[^]*return g_table\[i\]\.x;/);
     assert.match(scene('sphere*40x40 { r: random() }').fragment, /vec4 g_table\[400\];[^]*return g_table\[i >> 2\]\[i & 3\];/);
     // keys that are not copy numbers, and tables too big, hash in the shader
     assert.deepEqual(scene('sphere { repeat: 1; r: random() }').seeded, []);
     assert.match(scene('sphere*70x70 { r: random() }').body, /rand\(vec2\(\(0\.0 \* 31\.0 \+ g_\d+\), 1\.0\)/);
-    // the view's numbers reach the vertex shader, sky and finish draw their own
-    assert.match(scene('view: random() * 360 20; sphere').vertex, /radians\(\(g_seeded\(0\) \* 360\.0\)\)/);
+    assert.match(scene('view: random() * 360 20; sphere').probe, /g_view\(radians\(\(g_seeded\(0\) \* 360\.0\)\), /);
     assert.deepEqual(scene('sky: vec3(random()); finish: color * random(); sphere { r: random() }').fragment.match(/g_seeded\(\d+\)/g), ['g_seeded(0)', 'g_seeded(0)', 'g_seeded(1)', 'g_seeded(2)']);
 });
 
@@ -554,10 +544,10 @@ test('zoom scales the fitted view', () => {
 
 test('a camera row brings the helpers it calls', () => {
     assert.match(scene('zoom: ramp(sin(t) * .5 + .5, 1, 2); sphere { r: .3 }').fragment, /float g_seg\(/);
-    let { fragment, vertex } = scene('view: ramp(fract(t / 9), 0, 360) 20; sphere { r: .3 }');
+    let { fragment, probe } = scene('view: ramp(fract(t / 9), 0, 360) 20; sphere { r: .3 }');
     assert.match(fragment, /float g_seg\(/);
-    assert.match(vertex, /float g_seg\(/);
-    assert.match(scene('k: dFdx(dist); sphere { fill: vec3(k) }').vertex, /#define dFdx\(x\)[^]*#define dFdy\(x\)/);
+    assert.match(probe, /float g_seg\(/);
+    assert.match(scene('k: dFdx(dist); sphere { fill: vec3(k) }').probe, /#define dFdx\(x\)[^]*#define dFdy\(x\)/);
 });
 
 test('eye places the camera, which faces look instead of fitting the model', () => {
@@ -621,7 +611,7 @@ test('shadow dims the light that shapes block, and where they crowd', () => {
     // 256 steps carry a ray that grazes the ground under a sun 1° above it as far as the shadow reaches
     assert.match(fragment, /for \(int k = 0; k < 256 && t < far && s > 1e-3; k\+\+\)/);
     assert.equal(fragment.match(/g_shadow\(g_h/g).length, 1);
-    assert.match(fragment, /for \(int i = 0; i < 2; i\+\+\) \{[^}]*if \(g_c > 0\.0\) g_lit \+= g_lc\[i\] \* g_c \* mix\(1\.0, g_shadow\(g_h \+ n \* g_e, g_l, 2\.0 \* g_s, g_e\), g_sh\);/);
+    assert.match(fragment, /for \(int i = 0; i < 2; i\+\+\) \{[^}]*if \(g_c > 0\.0\) g_free = mix\(1\.0, g_shadow\(g_h \+ n \* g_e, g_l, g_lf, g_e\), g_sh\);\s*g_lit \+= g_lc\[i\] \* g_c \* g_free;/);
     assert.match(fragment, /g_sh = \.5;/);
     assert.match(fragment, /\* mix\(1\.0, g_open\(g_h, n, g_s\), g_sh\)\);/);
     assert.doesNotMatch(scene('shadow: none; sphere').fragment, /g_shadow/);
@@ -707,7 +697,7 @@ test('shade is the color where no light falls, flat; it reads color, the fill, a
     // a fill that reads light lights itself, unless the shape has a shade of its own
     assert.equal(shades('union { shade: red; sphere { fill: red * light } }'), 1);
     assert.equal(shades('sphere { fill: red * light; shade: red }'), 1);
-    assert.doesNotMatch(scene('sphere { fill: red }').fragment, /g_day|g_free/);
+    assert.doesNotMatch(scene('sphere { fill: red }').fragment, /g_day/);
     assert.match(scene('light: none; sphere { shade: red }').fragment, /float g_day = 1\.0;/);
     assert.deepEqual(scene('sphere { shade: mix(color, red, normal.y) }').warnings, []);
     assert.deepEqual(scene('sphere { shade: 3 }').warnings, ['invalid shade']);
@@ -730,7 +720,7 @@ test('shine adds the lights\' highlight on top of the lit fill, shapes taking th
     // shaded per fill, so the highlight is not dimmed, and gone where the light is blocked
     assert.match(body, /vec3 g_1 = vec3\(0\.9\) \* g_L;/);
     assert.match(fragment, /FragColor = vec4\(g_scene\(g_h\)\.rgb, /);
-    assert.match(fragment, /g_hc\[i\] = g_c > 0\.0 \? g_lc\[i\] \* mix\(1\.0, g_shadow/);
+    assert.match(fragment, /g_hc\[i\] = g_lc\[i\] \* g_free;/);
     assert.match(fragment, /pow\(g_hd\[i\], exp2\(3\.0 \+ 4\.0 \* s\)\)/);
     assert.match(scene('light: none; shine: 1; sphere').fragment, /i < 0; i\+\+\) c \+= /);
     assert.doesNotMatch(scene('sphere').fragment, /g_shine|g_hc/);
@@ -743,10 +733,10 @@ test('shine adds the lights\' highlight on top of the lit fill, shapes taking th
 
 test('the model is measured in a pass of its own, one probe per pixel, and the vertices read the probes', () => {
     let { vertex, probe, reaches, fragment } = scene('sphere { r: .2 }');
-    assert.match(vertex, /g_reach6\(mat3\(g_x, g_y, g_z\), g_vhi, g_vlo\);/);
-    assert.match(vertex, /texelFetch\(u_fit, ivec2\(g_col\+\+, g_row\), 0\)\.r/);
-    assert.doesNotMatch(vertex, /g_reach\(|g_fit/);
-    assert.match(probe, /if \(g_col\+\+ == int\(gl_FragCoord\.x\)\) g_aim = e;[^]*g_put = uvec4\(floatBitsToUint\(g_reach\(g_aim\)\)\);/);
+    assert.match(vertex, /g_vhi = max\(g_vhi, g_read\(0, i\)\);\s*g_vlo = min\(g_vlo, -g_read\(3, i\)\);/);
+    assert.match(vertex, /texelFetch\(u_fit, ivec2\(k, i\), 0\)\.r/);
+    assert.doesNotMatch(vertex, /g_reach\(|g_fit|g_view/);
+    assert.match(probe, /vec3 g_aim = \(at\.x < 6 \? g_view\(0\.0, 0\.0\) : mat3\(1\.0\)\)\[at\.x % 3\] \* \(at\.x % 6 < 3 \? 1\.0 : -1\.0\);[^]*g_put = uvec4\(floatBitsToUint\(g_reach\(g_aim\)\)\);/);
     assert.equal(probe.match(/g_reach\(/g).length, 2);
     assert.deepEqual([reaches.width, reaches.height], [6, 1]);
     assert.equal(scene('view: 30 20; orbit: turn tilt; sphere').reaches.width, 6);
@@ -781,7 +771,7 @@ test('orbit lets the pointer turn the view from where it starts without orbit, a
     assert.match(fragment, /radians\(20\.0\) \+ u_drag\.y/);
     assert.equal(vertex, scene('view: 30 20; sphere').vertex);
     // it starts framed as the view is without orbit, and the box only bounds the rays
-    assert.match(fragment, /radians\(30\.0\)\);[^]*g_st = mat3\(g_x, g_y, g_z\);/);
+    assert.match(fragment, /g_st = g_view\(radians\(30\.0\), radians\(20\.0\)\);/);
     assert.match(fragment, /vec3 g_c = 0\.5 \* \(g_hi \+ g_lo\);[^]*g_ro = g_st \* g_c \+ g_v \* \(g_o - g_c\);\s*g_o = g_ro \* g_st;\s*g_r = g_rd \* g_st;/);
     assert.match(scene('orbit: turn; shadow: 1; plane {} sphere').fragment, /g_slab\(g_h \* g_st, g_l \* g_st,/);
     assert.doesNotMatch(scene('view: 30 20; sphere').fragment, /g_st/);
@@ -885,8 +875,8 @@ test('a march that lands more than a pixel inside a surface goes back half its l
 test('a moving model fits over its first 2π seconds and where it is now', () => {
     let { reaches, probe, vertex } = scene('sphere { r: .2; move: sin(t) 0 0 }');
     assert.equal(reaches.height, 33);
-    assert.match(probe, /int i = int\(gl_FragCoord\.y\);[^]*if \(i > 0\) t = float\(i - 1\) \* PI \/ 16\.0;/);
-    assert.match(vertex, /i < 33; i\+\+\) \{\n\s*g_row = i;/);
+    assert.match(probe, /if \(at\.y > 0\) t = float\(at\.y - 1\) \* PI \/ 16\.0;/);
+    assert.match(vertex, /i < 33; i\+\+\)/);
     assert.equal(scene('sphere { r: .2 }').reaches.height, 1);
     assert.equal(scene('sky: white * sin(t); sphere { r: .2; fill: hsl(t, .5, .5) }').reaches.height, 1);
 });
@@ -901,8 +891,8 @@ test('copies that read none of n, nx and ny and do not blend are drawn once', ()
 });
 
 test('a turning view fits at the same times as the model, so the camera holds still', () => {
-    let { vertex } = scene('view: 30t; box { size: 1 .2 .2 }');
-    assert.match(vertex, /if \(i > 0\) t = float\(i - 1\) \* PI \/ 16\.0;\s*vec3 g_x = g_rotate\(vec3\(1\.0, 0\.0, 0\.0\), vec3\(0\.0, 1\.0, 0\.0\), radians\(\(30\.0 \* t\)\)\);/);
+    let { probe } = scene('view: 30t; box { size: 1 .2 .2 }');
+    assert.match(probe, /if \(at\.y > 0\) t = float\(at\.y - 1\) \* PI \/ 16\.0;\s*vec3 g_aim = \(at\.x < 6 \? g_view\(radians\(\(30\.0 \* t\)\), 0\.0\)/);
 });
 
 test('a polygon takes a @shape body as its outline, holes and all', () => {
