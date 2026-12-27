@@ -1513,6 +1513,10 @@ test('selectors nest against the enclosing one', () => {
     // a host selector with & is about the cells, so it runs for each of them
     assert.equal(css(':doodle(:hover) & { order: @i }', '2x1'),
         ':host(:hover) #c-1-1-1 {order:1;}:host(:hover) #c-2-1-1 {order:2;}');
+    assert.equal(css(':container:hover & { order: @i }', '2x1'),
+        'grid:hover #c-1-1-1 {order:1;}grid:hover #c-2-1-1 {order:2;}');
+    assert.equal(css(':container(.x) &:hover { color: red }', '2x1'),
+        'grid.x :is(cell,#_):hover {color:red;}');
     assert.equal(css(':container { :hover { color: red } }'), 'grid:hover {color:red;}');
     assert.equal(css(':container(.x) .y { color: red }'), 'grid.x .y {color:red;}');
     // selector lists cross with the enclosing list

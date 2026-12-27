@@ -679,7 +679,8 @@ function nestSelectors(selector, parents) {
     let result = [];
     for (let s of splitSelectors(selector)) {
         s = s.replace(/^:+doodle/, ':host')
-            .replace(/^:container\(((?:[^()]|\([^()]*\))*)\)/, ':container$1');
+            .replace(/^:container\(((?:[^()]|\([^()]*\))*)\)/, ':container$1')
+            .replace(/^:container(?=.*&)/, 'grid');
         let nested = isSpecialSelector(s) ? [s]
             : parents.map(p => s.includes('&') ? s.replaceAll('&', p)
                 : s.startsWith(':') ? p + s
