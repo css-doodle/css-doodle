@@ -70,6 +70,7 @@ test('semicolons inside a value list stay in the value', () => {
 test('namespaced names keep their colon', () => {
     assert.deepEqual(parseSvg('xlink:href: url(#app)'), svg(statement('xlink:href', 'url(#app)')));
     assert.deepEqual(parseSvg('xlink:title: hello:world'), svg(statement('xlink:title', 'hello:world')));
+    assert.deepEqual(parseSvg('xml:space: preserve'), svg(statement('xml:space', 'preserve')));
 });
 
 test('space-separated names nest, siblings repeat', () => {

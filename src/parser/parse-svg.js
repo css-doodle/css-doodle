@@ -131,11 +131,7 @@ function readSvgBlocks(iter, head) {
 }
 
 function readSvgStatement(iter, head) {
-    let prev = iter.curr(-1);
-    let next = iter.curr(1);
-    if (prev && next && /^(xlink:(actuate|arcrole|href|role|show|title|type)|xml:(base|lang|space))$/i.test(prev.value + ':' + next.value)) {
-        return null;
-    }
+    if (/^(xlink|xml)$/i.test(iter.curr(-1)?.value)) return null;
     let names = namesOf(head), dashed = names.find(p => p.startsWith('--'));
     let statement = {
         type: 'statement',

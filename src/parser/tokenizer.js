@@ -27,9 +27,7 @@ function isSymbolCode(c) {
 
 function isSpaceCode(c) {
     if (c < 128) return (ctype[c] & SPACE) > 0;
-    return c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a)
-            || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f
-            || c === 0x3000 || c === 0xfeff;
+    return !String.fromCharCode(c).trim();
 }
 
 function isDigitCode(c) {

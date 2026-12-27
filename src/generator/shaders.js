@@ -79,8 +79,7 @@ async function settle(surface, entry, warm, textures) {
     units(gl, entry.program, textures);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
-    if (warm) warm();
-    else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    warm();
     gl.disable(gl.SCISSOR_TEST);
     await finish(surface, fence(gl));
 }
@@ -565,18 +564,15 @@ export default function drawShader(shaders, seed, onLost) {
 
     setup(raster(shaders.width), raster(shaders.height));
     const first = surface;
-    const warm = [marks ? () => surface === first && capture(1) : reaches && (() => {
+    const warm = i => {
         if (surface !== first) return;
+        if (marks && !i) return capture(1);
         blocks();
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }), ...passes.map(({ buffer }) => () => {
-        if (surface !== first) return;
-        blocks();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, passes[i - 1]?.buffer);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    })];
-    drawing.ready = Promise.all(entries.map((entry, i) => entry.ready ||= settle(surface, entry, warm[i], textures))).then(() => surface && !surface.disposed && !uniforms && bind(), e => {
+    };
+    drawing.ready = Promise.all(entries.map((entry, i) => entry.ready ||= settle(surface, entry, () => warm(i), textures))).then(() => surface && !surface.disposed && !uniforms && bind(), e => {
         dispose();
         throw e;
     });
