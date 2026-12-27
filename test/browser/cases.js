@@ -143,6 +143,11 @@ export default [
         probes: [[60, 60, '#f00'], [33, 60, '#f00'], [60, 33, '#f00'], [87, 60, '#000'], [47, 47, '#000']],
     },
     {
+        name: 'scene-moving-parts',
+        code: `@grid: 1 / 120px; background: @scene(eye: 0 4 (9 + 0 * t); look: 0 0 0; light: 1 1 0; shadow: 1 0; shade: mix(color, #000, .5); sky: #fff; sdf { d: p.y; fill: #0c0 } box*2 { size: 1 2 1; move: (3 * n - 5) 1 0; fill: pick(n: #f00, #00f) } cone { r: .3; height: 1; move: 0 .5 3; repeat: 2 0 0; fill: #ff0 });`,
+        probes: [[60, 20, '#0c0'], [5, 11, '#f00'], [10, 40, '#800000'], [80, 11, '#00f'], [80, 40, '#000080'], [40, 60, '#060'], [63, 100, '#ff0'], [55, 100, '#808000'], [40, 101, '#060']],
+    },
+    {
         name: 'scene-kept-noise',
         code: `@grid: 1 / 120px; background: @scene(view: 0 0; perspective: none; light: none; sdf { h: .2 * noise(p.xy * 4) + .1 * noise(p * vec3(4, 4, 0)); d: (p.z - h) / 2; fill: mix(#f00, #0f0, step(abs(p.z - h), .004)) });`,
         probes: [[75, 45, '#0f0'], [45, 45, '#0f0'], [45, 75, '#0f0'], [75, 75, '#0f0'], [100, 20, '#0f0']],

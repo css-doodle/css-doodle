@@ -972,6 +972,18 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(errors, []);
     }));
 
+    test('moving scenes with parts share a page with still ones and resize without a WebGL error', () => chrome.withPage(async page => {
+        let errors = [];
+        page.on('console', m => /INVALID/.test(m.text()) && errors.push(m.text()));
+        let parts = 'eye: 0 4 (9 + t); light: 1 1 0; shadow: 1 0; sdf { d: p.y; fill: #0c0 }';
+        let el = await mount(page, `@grid: 1 / 100%; background: @scene(${parts} box { size: 1; fill: #f00 }), @scene(sphere { r: .3; fill: #0a5 }), @scene(${parts} sphere*2 { r: .5; move: n 0 0 });`);
+        for (let size of ['200px', '90px', '140px']) {
+            await el.evaluate((el, size) => Object.assign(el.style, { width: size, height: size }), size);
+            await shot(page, el);
+        }
+        assert.deepEqual(errors, []);
+    }));
+
     test('a big still shader draws in bands, and every band lands', () => chrome.withPage(async page => {
         await page.evaluate(() => {
             let P = WebGL2RenderingContext.prototype, draw = P.drawArrays;

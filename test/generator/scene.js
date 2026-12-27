@@ -1156,11 +1156,12 @@ test('a repeat with noise() or three random() reads its cells from a table', () 
     let trees = 'cone { h: 1 + noise(place.xz); r: .3; height: h; move: 0 (h / 2) 0; skip: abs(place.x) < 3.; repeat: 1 0 1 }';
     let { cells, fragment, probe } = drawn(trees);
     assert.deepEqual([cells.width, cells.height, cells.timed], [256, 256, false]);
-    assert.match(ground(trees), /texelFetch\(u_cells, /);
+    assert.match(ground(trees), /texelFetch\(u_hit, /);
     assert.doesNotMatch(ground(trees), /\bnoise\(g_\d+/);
     assert.match(fragment, /\} else (g_\d+)\(g_\d+, g_\d+\);/);
-    assert.doesNotMatch(probe, /u_cells/);
+    assert.doesNotMatch(probe, /u_hit/);
     assert.equal(drawn(trees.replace('h / 2', 'h / 2 + sin(t + place.x)')).cells.timed, true);
+    assert.equal(drawn(`eye: 0 4 (9 + t); shadow: 1; ${trees}`).cells.timed, true);
     assert.equal(drawn('sphere { r: .1 + .1 * random(); move: random() random() 0; repeat: 0 0 1 }').cells.width, 256);
     for (let code of [
         'sphere { r: .1 + .1 * random(); repeat: 1 0 1 }',
@@ -1176,6 +1177,39 @@ test('a repeat with noise() or three random() reads its cells from a table', () 
     assert.equal(new Set(drawn('sphere { r: .1 + .1 * random(); repeat: 1 0 1 }').fragment.match(/\d+\.0\) \* vec2\(0\.7548/g)).size, 1);
     let dropped = '(sphere { move: (sin(place.x)) (sin(place.z)) (cos(place.x)); r: (cos(place.z)) } sphere { move: .2 0 0 } sphere*2 { move: (n * .1) 0 0 }) { repeat: 1 0 1 }';
     assert.match(ground(dropped), /- vec3\(\(g_\d+ \* \.1\), 0\.0, 0\.0\)/);
+});
+
+test('a moving scene seen from an eye draws its parts apart from its ground', () => {
+    let drawn = code => draw(code, extra, message => assert.fail(message));
+    let view = 'eye: 0 4 (9 + t); light: 1 2 1; shadow: 1 0; ', ground = 'sdf { d: p.y } ', parts = 'sphere; box*3 { size: .2; move: n 0 0 } ';
+    let { split, fragment, reaches, cells } = drawn(view + ground + parts);
+    assert.deepEqual([split.count, split.lights, split.layers.length, cells], [5, [0], 3, 0]);
+    assert.deepEqual([reaches.width, reaches.height], [256, 1]);
+    assert.match(fragment, /g_dark\.a = min\(g_dark\.a, g_open\(/);
+    let forest = `${view}shade: red; ${ground}cone { h: 1 + noise(place.xz); r: .3; height: h; repeat: 2 0 2 }`;
+    assert.deepEqual([drawn(forest).split.count, drawn(forest).reaches.height, drawn(forest).cells], [65537, 257, 0]);
+    assert.doesNotMatch(drawn(forest).fragment, /g_dark\.a = /);
+    assert.match(drawn(forest).fragment, /if \(g_new\) \{[^}]*\bg_\d+ = \(1\.0 \+ noise\([^}]*\}\n/);
+    assert.equal(drawn(view.replace('shadow: 1 0; ', '') + ground + parts).split.layers.length, 2);
+    assert.match(drawn(`${view}${ground}union { box; union { sphere; torus; scale: 1.6; move: 2 0 0 } }`).fragment, /1u \? -1e5 : 1e5\);\nif \(g_\d+ < 0\.0\) \{\nif \(g_new\) \{\ng_\d+ = vec3\(1\.6\);\n\}/);
+    assert.deepEqual(drawn(view.replace('1 2 1', '1 2 1, 0 1 0, 1 1 0') + ground + parts).split.lights, [0, 1, 2]);
+    for (let code of [
+        (view + ground + parts).replace(' + t', ''),
+        (view + ground + parts).replace('eye: 0 4 (9 + t)', 'zoom: (1 + t)'),
+        `orbit: turn; ${view}${ground}${parts}`,
+        `view: 20 0; ${view}${ground}${parts}`,
+        `perspective: none; ${view}${ground}${parts}`,
+        `smooth: .1; ${view}${ground}${parts}`,
+        (view + ground + parts).replace('1 2 1', 'none'),
+        (view + ground + parts).replace('1 2 1', '1 2 1, 0 1 0, 1 1 0, 0 1 1'),
+        view + ground,
+        view + parts,
+        `${view}plane; ${parts}`,
+        `${view}${ground}sdf*3 { d: length(p) - .1; move: n 0 0 }`,
+        forest.replace('shade: red; ', ''),
+        forest.replace('shadow: 1 0', 'shadow: 1'),
+        `${view}shade: red; ${ground}sphere { r: 3; repeat: 2 0 2 }`,
+    ]) assert.ok(!drawn(code).split, code);
 });
 
 test('noise() in a short scene keeps its cell between steps where that saves work', () => {
