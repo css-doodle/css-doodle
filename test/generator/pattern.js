@@ -774,7 +774,7 @@ test('k*n counts from 1 to n, k*a-b from a to b, up or down', () => {
     assert.match(main('n: 8; s: 0; k*n-1 { s: s + k }'), /for \(float g_3 = 8\.0; g_3 > 0\.0; g_3--\)/);
     let messages = [];
     draw('k*1-1025 { } k*1-a { }', extra, m => messages.push(m));
-    assert.deepEqual(messages, ['repeat() limit', 'invalid count']);
+    assert.deepEqual(messages, ['loop limit', 'invalid count']);
 });
 
 test('stop ends the loop where it is written', () => {
@@ -889,7 +889,7 @@ test('repeat enforces count and nested work limits', () => {
     let messages = [];
     let s = draw('repeat(1025) { a: 1 } repeat(512) { repeat(512) { b: 1 } }', extra, m => messages.push(m)).fragment;
     assert.deepEqual(messages, [
-        'repeat() limit',
+        'loop limit',
         'step limit',
     ]);
     assert.equal((s.match(/for \(float/g) || []).length, 1);
@@ -906,7 +906,7 @@ test('repeat takes its count from a name set once to a whole number', () => {
     }
     let messages = [];
     draw('n: 2000; repeat(n) { a: 1 }', extra, m => messages.push(m));
-    assert.deepEqual(messages, ['repeat() limit']);
+    assert.deepEqual(messages, ['loop limit']);
 });
 
 test('random() without arguments holds for the cell and the repeat step, and differs per call', () => {

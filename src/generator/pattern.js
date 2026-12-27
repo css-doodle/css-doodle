@@ -475,7 +475,7 @@ function generateRepeat(token, scope, ctx, opts) {
     let work = (opts.work || 1) * times;
     let error = !m ? 'missing count'
         : !(times >= 0) ? 'invalid count'
-        : times > MAX_REPEAT ? 'repeat() limit'
+        : times > MAX_REPEAT ? 'loop limit'
         : work > MAX_REPEAT_WORK ? 'step limit'
         : m[3] && !NAME.test(m[3]) ? `invalid "${m[3]}"`
         : '';
