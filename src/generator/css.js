@@ -432,7 +432,8 @@ function specialName(selector) {
 
 class Rules {
 
-    constructor(tokens, instance) {
+    constructor(tokens, instance, nested) {
+        this.nested = nested;
         this.warnings = [...tokens.warnings || []];
         this.tokens = tokens = tileFirst(tokens);
         this.root = { rules: new Map(), entries: new Map(), groups: new Map() };
@@ -892,7 +893,7 @@ class Rules {
         group[prop] = value;
         if (this.hasImage) {
             let text = live && bareText(live);
-            if (key === 'host' && cssType(bareText(value)) === 'number') live = `var(${prop}: ${bareText(value)})`;
+            if (key === 'host' && !this.nested && cssType(bareText(value)) === 'number') live = `var(${prop}: ${bareText(value)})`;
             else if (text && !(/[,;{}]/.test(text) && /[,;{}]/.test(dropParens(text)))) live = `(${text})`;
             group[Symbol.for(prop)] = live;
         }
@@ -1305,7 +1306,7 @@ export default function generateCss(tokens, gridSize, seedValue, maxGrid, seedRa
         let { cells, at } = gridSize;
         let cellAt = (x, y, z, count, uid, grid) => ({ x, y, z, count, uid, grid, id: cellId(x, y, z) });
 
-        let pre = new Rules(tokens, instance);
+        let pre = new Rules(tokens, instance, seedRandom);
         pre.preCompose(cellAt(1, 1, 1, 1, 1, { x: 1, y: 1, z: 1, count: 1 }), envAt(pre));
 
         if (cells) {
@@ -1326,7 +1327,7 @@ export default function generateCss(tokens, gridSize, seedValue, maxGrid, seedRa
         }
         useMathStream(R.random, seed);
         let tree = isTreeGrid(gridSize);
-        let rules = new Rules(tokens, instance);
+        let rules = new Rules(tokens, instance, seedRandom);
         Object.assign(rules.vars.host, pre.vars.host);
         rules.aspect = rules.cover && pre.aspect;
         rules.seed = seed;

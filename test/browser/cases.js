@@ -153,6 +153,11 @@ export default [
         probes: [[30, 30, '#f00'], [90, 90, '#f00']],
     },
     {
+        name: 'nested-number',
+        code: `@grid: 1 / 120px; --k: .5; background: @doodle(@grid: 1 / 100%; background: @pattern(fill: 0, $k * 2, 0););`,
+        probes: [[60, 60, '#0f0']],
+    },
+    {
         name: 'texture-css',
         code: `@grid: 1 / 120px; background: @pattern(texture_0 { background: linear-gradient(90deg, #f00 50%, #00f 50%); } fill: texture(texture_0, uv););`,
         probes: [[20, 60, '#f00'], [100, 60, '#00f']],

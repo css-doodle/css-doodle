@@ -2236,6 +2236,13 @@ test('a nested doodle inherits the variables, but not one holding an image of it
     assert.deepEqual(compile(nested).warnings, []);
 });
 
+test('a number on :doodle is live in the outer doodle, and written out in a nested one', () => {
+    let code = ':doodle { --k: .5 } background: @paint(fill: vec3($k));';
+    let source = random => Object.values(generateCss(parseCss(code), parseGrid('1'), 42, 64, random, 'K').patterns)[0].source;
+    assert.equal(source(null), 'fill: vec3(var(--k: .5))');
+    assert.equal(source(createRandom('parent').random), 'fill: vec3(.5)');
+});
+
 test('a nested @content doodle reads a live variable from its cell, so it runs no clock of its own', () => {
     let { doodles } = compile('--c: red; --k: $(@t / 1000); @content: @doodle(@grid: 1; scale: $(k * 2); color: $c;); background: @doodle(@grid: 1; scale: $k;);');
     let [content, image] = Object.values(doodles).map(d => d.doodle);
