@@ -473,7 +473,7 @@ test('load leaves a prerendered template and filter holder out of the source', (
         hasAttribute: () => false,
         triggerEvent: () => {},
     });
-    globalThis.document = { createElement: () => ({ set innerHTML(v) { this.value = v; } }) };
+    globalThis.document = { createElement: () => ({ set innerHTML(v) { this.textContent = v; } }) };
     try {
         host.load();
     } finally {
@@ -490,7 +490,7 @@ test('the source of a cells doodle leaves its own sheets out', () => {
     let sheet = text => ({ remove() { host.innerHTML = host.innerHTML.replace(text, ''); } });
     host._sheet = sheet('<style>a{}</style>');
     host._vars = sheet('<style>b{}</style>');
-    globalThis.document = { createElement: () => ({ set innerHTML(v) { this.value = v; } }) };
+    globalThis.document = { createElement: () => ({ set innerHTML(v) { this.textContent = v; } }) };
     try {
         assert.equal(host.source(), '');
     } finally {
@@ -530,7 +530,7 @@ test('load keeps a plain template wrapper around the source', () => {
         hasAttribute: () => false,
         triggerEvent: () => {},
     });
-    globalThis.document = { createElement: () => ({ set innerHTML(v) { this.value = v; } }) };
+    globalThis.document = { createElement: () => ({ set innerHTML(v) { this.textContent = v; } }) };
     try {
         host.load();
     } finally {

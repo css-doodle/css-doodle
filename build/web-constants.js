@@ -2,14 +2,18 @@ const WEB_CONSTANTS = {
     POINTS: 0x0000,
     ONE: 0x0001,
     TRIANGLE_STRIP: 0x0005,
+    GEQUAL: 0x0206,
     SRC_ALPHA: 0x0302,
     ONE_MINUS_SRC_ALPHA: 0x0303,
+    DEPTH_TEST: 0x0B71,
     BLEND: 0x0BE2,
     SCISSOR_TEST: 0x0C11,
     TEXTURE_2D: 0x0DE1,
     UNSIGNED_BYTE: 0x1401,
     UNSIGNED_INT: 0x1405,
     FLOAT: 0x1406,
+    COLOR: 0x1800,
+    DEPTH: 0x1801,
     RED: 0x1903,
     RGBA: 0x1908,
     NEAREST: 0x2600,
@@ -19,11 +23,15 @@ const WEB_CONSTANTS = {
     TEXTURE_WRAP_S: 0x2802,
     TEXTURE_WRAP_T: 0x2803,
     COLOR_BUFFER_BIT: 0x4000,
+    FUNC_ADD: 0x8006,
+    MIN: 0x8007,
+    RGBA8: 0x8058,
     CLAMP_TO_EDGE: 0x812F,
     R16F: 0x822D,
     R32UI: 0x8236,
     TEXTURE0: 0x84C0,
     TEXTURE15: 0x84CF,
+    RGBA32F: 0x8814,
     ARRAY_BUFFER: 0x8892,
     STATIC_DRAW: 0x88E4,
     DYNAMIC_COPY: 0x88EA,
@@ -35,7 +43,9 @@ const WEB_CONSTANTS = {
     INTERLEAVED_ATTRIBS: 0x8C8C,
     RASTERIZER_DISCARD: 0x8C89,
     TRANSFORM_FEEDBACK_BUFFER: 0x8C8E,
+    DEPTH_COMPONENT32F: 0x8CAC,
     COLOR_ATTACHMENT0: 0x8CE0,
+    DEPTH_ATTACHMENT: 0x8D00,
     FRAMEBUFFER: 0x8D40,
     RGBA32UI: 0x8D70,
     RED_INTEGER: 0x8D94,
@@ -55,5 +65,8 @@ const WEB_CONSTANTS = {
 };
 
 export function inlineWebConstants(source) {
-    return source.replace(/\b(?:gl|parallel|NodeFilter)\.([A-Z][A-Z0-9_]+)\b/g, (text, name) => WEB_CONSTANTS[name] ?? text);
+    return source.replace(/\b(?:gl|parallel|NodeFilter)\.([A-Z][A-Z0-9_]+)\b/g, (text, name) => {
+        if (!(name in WEB_CONSTANTS)) throw new Error(`add ${name} to WEB_CONSTANTS`);
+        return WEB_CONSTANTS[name];
+    });
 }

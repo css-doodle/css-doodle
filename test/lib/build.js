@@ -8,7 +8,8 @@ import { build } from 'esbuild';
 import drawScene from '../../src/generator/scene.js';
 import { stripTaggedTemplates, squeezeGlslTemplates, mangleGlsl } from '../../build/tagged-template.js';
 import { unifySpelling } from '../../build/unify-spelling.js';
-import { readShaderNames } from '../../build/read-shader-vars.js';
+import { readShaderNames, shortenShaderVars } from '../../build/read-shader-vars.js';
+import { inlineWebConstants } from '../../build/web-constants.js';
 import { readSpellings } from '../../build/read-spellings.js';
 import { createTape, createMeter, FAR } from '../../build/deflate-meter.js';
 
@@ -118,6 +119,28 @@ test('the scene generator writes the same shaders once the build has squeezed it
         });
         assert.deepEqual(built, written, code);
     }
+});
+
+test('shader locals get one letter, across the holes of a template too', () => {
+    let wrap = body => `let f=(a,k)=>\`${body}\`,g=\`_Z\`;`;
+    for (let [body, short] of [
+        ['void main(){float _a=1.,_b=${a}*_a;${a?`_b+=_a;`:``}X=vec4(_a,_b,_Z,n);}', 'void main(){float a=1.,b=${a}*a;${a?`b+=a;`:``}X=vec4(a,b,_Z,n);}'],
+        ['float f(vec2 far){return far.x;}void main(){vec3 _a[]=vec3[](${a}),_b=_a[0];}', 'float f(vec2 a){return a.x;}void main(){vec3 a[]=vec3[](${a}),b=a[0];}'],
+        ['void main(){float mode=1.;${k===`mode`?`mode*=2.;`:``}}'],
+        ['void main(){float _Z=1.;${k?`_Z*=2.;`:``}}'],
+        ['void main(){float x=1.,t=2.,n=x+t;${a}}'],
+    ]) assert.equal(shortenShaderVars(wrap(body)), wrap(short ?? body));
+});
+
+test('a WebGL constant the build does not know stops it', () => {
+    assert.equal(inlineWebConstants('gl.enable(gl.DEPTH_TEST)'), 'gl.enable(2929)');
+    assert.throws(() => inlineWebConstants('gl.enable(gl.STENCIL_TEST)'), /STENCIL_TEST/);
+});
+
+test('shader pieces lose the spaces around their operators, and plain numbers and warnings do not change', () => {
+    let squeeze = code => squeezeGlslTemplates(code);
+    assert.equal(squeeze("let a = b ? 'at.x + 256 * at.y' : ' + 0.04 * g_k', c = `${b} * ${a}`;"), 'let a = b ? "at.x+256*at.y" : "+.04*g_k", c = `${b}*${a}`;');
+    assert.equal(squeeze("let a = '0.0' + '}\\n', b = `unknown ${a} * 2`, c = a === '\\n';"), 'let a = \'0.0\' + "}", b = `unknown ${a} * 2`, c = a === \'\\n\';');
 });
 
 test('unifySpelling keeps what the code does', () => {

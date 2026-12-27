@@ -42,7 +42,7 @@ function hoistProperties(host, rules = []) {
 function unEntity(code) {
     let textarea = document.createElement('textarea');
     textarea.innerHTML = code;
-    return textarea.value;
+    return textarea.textContent;
 }
 
 function serializeDoodle(root) {
@@ -234,7 +234,7 @@ if (typeof HTMLElement !== 'undefined') {
             'auto:update', 'ignore-reduced-motion',
         ];
 
-        static use(name, { shader, value, doodle } = {}) {
+        static use(name, { shader, 'value': value, doodle } = {}) {
             if (added.has(name)) return;
             let [, base, variant] = /^([^.]+)(?:\.([^.]+))?$/.exec(name) || [];
             let owner = base && !doodle && Func, key = variant || name;
@@ -822,7 +822,7 @@ if (typeof HTMLElement !== 'undefined') {
                 slot?.remove();
             } else if (!slot) {
                 slot = document.createElement('slot');
-                slot.name = 'ft';
+                slot.setAttribute('name', 'ft');
                 this.shadowRoot.append(slot);
             }
             let holders = [
@@ -967,7 +967,7 @@ if (typeof HTMLElement !== 'undefined') {
             }
         }
 
-        async export({ scale, name, download, detail } = {}) {
+        async export({ scale, 'name': name, download, detail } = {}) {
             await this._styleReady;
             let variables = getAllVariables(this);
             let html = serializeDoodle(this.shadowRoot);

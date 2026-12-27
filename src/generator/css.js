@@ -305,7 +305,7 @@ const cellVars = Object.create(defaultContext);
 function cellVar(name, get) {
     Object.defineProperty(cellVars, name, {
         get,
-        set(value) { Object.defineProperty(this, name, { value, writable: true, enumerable: true, configurable: true }); }
+        set(value) { Reflect.set({}, name, value, this); }
     });
 }
 for (let name of 'x y z X Y Z i I dx dy'.split(' ')) {

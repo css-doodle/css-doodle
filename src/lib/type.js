@@ -52,8 +52,5 @@ export function guardParens(value, before, after) {
 }
 
 export function getValue(input) {
-    if (input && typeof input === 'object' && 'value' in input) {
-        return input.value ?? '';
-    }
-    return input ?? '';
+    return (typeof input === 'object' && input?.value !== undefined ? input.value : input) ?? '';
 }

@@ -15,9 +15,8 @@ export async function fit(code, mangledProps) {
     for (const [hot, cold, steps] of CYCLES) {
         for (let step = 0; step < steps; step++) {
             const options = { heat: hot + (cold - hot) * step / (steps - 1), seed: ++seed };
-            code = await fitNames(code, options);
+            code = await fitGlobalNames(await fitNames(code, options), mangledProps, options);
             if (step % 2) code = await fitSpelling(code, mangledProps, options);
-            if (step % 3 === 2) code = await fitGlobalNames(code, mangledProps, options);
             if (step % 4 === 3) code = await fitOrder(await fitMethods(code), 1);
             if (gzipSync(code).length < gzipSync(smallest).length) smallest = code;
         }

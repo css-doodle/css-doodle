@@ -5,8 +5,8 @@ export const TAG_RE = new RegExp(String.raw`\b(?:${TAGS.join('|')})\``);
 
 const GLSL_PUNCT = /[-+*/%<>=!&|^?:,;(){}\[\]]/;
 const GLSL_GLUE = /^(\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\^\^|[-+*/%&|^]=|\/[/*])$/;
-const GLSL_LEAD_EDGE = /^[;,()\[\]{}=*/?:<>]$/;
-const GLSL_TRAIL_EDGE = /^[;,()\[\]{}=*?:<>]$/;
+const GLSL_LEAD_EDGE = /^[-+%&|^!;,()\[\]{}=*/?:<>]$/;
+const GLSL_TRAIL_EDGE = /^[%&|^!;,()\[\]{}=*?:<>]$/;
 
 const GLSL_IDENT = /\\[nrtb]|(?<=^|[^a-zA-Z0-9_$])g_[a-zA-Z]\w*\b|(?<=\\[nrtb])g_[a-zA-Z]\w*\b/g;
 const GLSL_KEEP = new Set(['g_place', 'g_to']);
@@ -104,14 +104,13 @@ function glslCollapse(s, first, last, afterDirective) {
     return leading + out + trailing;
 }
 
-const GLSL_CODE_RE = /(?:^|\b)(?:vec[234]|float|int|bool|mat[234]|for\s*\(|if\s*\(|mix\(|min\(|max\(|length\(|clamp\(|pow\(|abs\(|sign\(|trunc\(|rect\(|radians\()|;\s*\\n|\s=\s/;
-const GLSL_STR_RE = /(?:^|\b)(?:vec[234]|float|int|bool|mat[234]|void\s+main|uniform\s+|flat\s+|if\s*\(|mix\(|min\(|max\(|dot\(|length\(|clamp\(|#define\s|FragColor|u_resolution|u_mouse|u_px|u_drag|u_slot|g_to|g_place|g_L|g_hi|g_lo|g_open|g_shadow|g_line|g_masked)/;
+const GLSL_CODE_RE = /(?:^|\b)(?:[biu]?vec[234]|float|int|bool|mat[234]|void\s+main|uniform\s|flat\s|(?:for|if)\s*\(|(?:mix|min|max|dot|length|clamp|pow|abs|sign|trunc|rect|radians)\(|#define\s|FragColor|gl_FragCoord|[gu]_[a-zA-Z])|;\s*\\n|\s=\s|\d\.0, |(?:X|\.x) [-+*/%<>?|]+ |[-+*/%<>] X/;
 const GLSL_SKIP_RE = /^(?:unknown|invalid|missing|unused|misplaced|read-only|expected|no |use |grid:)|\blimit\b|\btraced\b/;
 
 export function squeezeGlslTemplates(src) {
     const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
     const edits = [];
-    walk(ast, node => {
+    walk(ast, (node, parent) => {
         if (node.type === 'TemplateLiteral') {
             const qs = node.quasis;
             const joined = qs.map(q => q.value.raw).join('X');
@@ -136,7 +135,8 @@ export function squeezeGlslTemplates(src) {
             }
         } else if (node.type === 'Literal' && typeof node.value === 'string') {
             const s = node.value;
-            if (!GLSL_STR_RE.test(s) || GLSL_SKIP_RE.test(s)) return;
+            if (/^}?\n$/.test(s) && parent.operator === '+') edits.push({ start: node.start, end: node.end, text: JSON.stringify(s.trim()) });
+            if (!GLSL_CODE_RE.test(s) || GLSL_SKIP_RE.test(s)) return;
             const out = s.startsWith('#define ')
                 ? s.replace(/^#define (\S+) (.+)$/, (_, a, b) => `#define ${a} ${glslSqueeze(b)}`)
                 : glslSqueeze(s.replace(/\n/g, ' ')).trim();

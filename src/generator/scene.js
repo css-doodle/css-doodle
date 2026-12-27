@@ -885,7 +885,7 @@ export default function drawScene(code, extra, report = () => {}) {
         build(true, () => {});
         split = true;
         let parted = build(false, () => {});
-        halo = shadow && (halo || /\blight\b/.test(finish)) ? ' + 0.04 * g_k' : '';
+        halo = shadow && (halo || /\blight\b/.test(finish));
         split = kinds == 3 || kinds == 7 && !(shadow && (halo || !wide));
         if (split) full = parted;
     }
@@ -963,7 +963,7 @@ export default function drawScene(code, extra, report = () => {}) {
     `;
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let fin = c => finish ? `(color = ${c}, g_finish())` : c;
-    let miss = sky ? `vec4(${fin('sky')}, 1.0)` : 'vec4(0.0)', hit = `g_scene(g_h).rgb${self || shiny ? '' : SHADE}`, cover = '1.0 - clamp(g_near - 0.1, 0.0, 1.0)';
+    let miss = sky ? `vec4(${fin('sky')}, 1.0)` : 'vec4(0.0)', lit = self || shiny ? '' : SHADE;
     let head = glsl`#version 300 es
     precision highp float;
     precision highp int;
@@ -1101,7 +1101,6 @@ export default function drawScene(code, extra, report = () => {}) {
         }
     }
     `;
-    let box = fit.open ? 'false' : 'g_b';
     let fragment = pass => glsl`
     precision highp int;
     uniform vec3 u_drag;
@@ -1194,8 +1193,8 @@ export default function drawScene(code, extra, report = () => {}) {
             g_r = g_rd * g_st;
         ` : ''}
         vec2 g_sl = g_slab(g_o, g_r, g_lo - 0.02 * g_k, g_hi + 0.02 * g_k);
-        float g_t = max(${box} ? g_sl.x : 0.0, 1e-3 * g_k);
-        float g_far = ${box} ? g_sl.y : g_z0 + 4.0 * g_k;
+        float g_t = max(${fit.open ? 'false' : 'g_b'} ? g_sl.x : 0.0, 1e-3 * g_k);
+        float g_far = ${fit.open ? 'false' : 'g_b'} ? g_sl.y : g_z0 + 4.0 * g_k;
         ${pass == 2 ? glsl`
             vec3 g_from = g_ball.xyz - g_ro;
             float g_a = dot(g_from, g_rd);
@@ -1257,7 +1256,7 @@ export default function drawScene(code, extra, report = () => {}) {
             ${pass == 3 ? glsl`
                 vec3 g_from = g_ball.xyz - g_h, g_at = normalize(g_ld[u_light]);
                 float g_a = max(dot(g_from, g_at), 0.0);
-                if (length(g_from - g_a * g_at) > g_ball.w + length(g_from) / ${narrow}${halo}) discard;
+                if (length(g_from - g_a * g_at) > g_ball.w + length(g_from) / ${narrow}${halo ? ' + 0.04 * g_k' : ''}) discard;
             ` : ''}
             for (int i = 0; i < ${lights.length}; i++) {
                 vec3 g_l = g_v * normalize(g_ld[i]);
@@ -1287,7 +1286,7 @@ export default function drawScene(code, extra, report = () => {}) {
         ${pass > 3 ? 'g_want = int(0.5 * g_got.w) - 1;' : ''}
         ${self ? glsl`light = dot(g_L, vec3(1.0 / 3.0));` : ''}
         ${finish && slopes ? 'if (g_near >= 1.1) dist = 0.0;' : ''}
-        FragColor = ${sky ? `vec4(${fin(`mix(sky, ${hit}, ${cover})`)}, 1.0)` : `vec4(${fin(hit)}, ${cover})`};
+        FragColor = ${sky ? `vec4(${fin(`mix(sky, g_scene(g_h).rgb${lit}, 1.0 - clamp(g_near - 0.1, 0.0, 1.0))`)}, 1.0)` : `vec4(${fin(`g_scene(g_h).rgb${lit}`)}, 1.0 - clamp(g_near - 0.1, 0.0, 1.0))`};
     }
   `;
     let cards = split && glsl`
@@ -1307,7 +1306,7 @@ export default function drawScene(code, extra, report = () => {}) {
         float g_k = length(g_ez) / ${depth}, g_px = min(u_resolution.x, u_resolution.y) * ${zoom}, r = g_ball.w + 2.0 * length(v) / (${depth} * g_px);
         if (u_light >= 0) {
             l = normalize(vec3[](${lights.map(l => l[0])})[u_light]);
-            r += 2.0 * g_k / ${narrow}${halo};
+            r += 2.0 * g_k / ${narrow}${halo ? ' + 0.04 * g_k' : ''};
         }
         vec3 a = cross(l, v);
         float side = length(a), lean = (length(v) + abs(dot(l, v))) / side;

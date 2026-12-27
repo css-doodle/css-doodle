@@ -93,6 +93,8 @@ const INTERNAL_PROPS = [
     'paths', 'nested', 'output', 'generation', 'resultTokens', 'argument', 'arguments',
     'liveText', 'composeVarRule', 'gridLike', 'bgImage', 'hueRotate', 'enlarge', 'persp', 'p3d',
     'aim', 'dots', 'idle', 'ids', 'lazy', 'parts', 'ranges', 'spec', 'timed', 'varied',
+    'value', 'name', 'type', 'position', 'key', 'body', 'url', 'out', 'where', 'cards', 'layers', 'lights', 'ball', 'entry',
+    'table', 'expand', 'put', 'row', 'flags', 'cache', 'ref', 'rest', 'tail', 'reads', 'sync', 'band', 'noise2d',
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
 

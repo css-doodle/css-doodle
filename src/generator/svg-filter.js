@@ -36,7 +36,7 @@ function expandGroup(g, output, seed, warn, nextResult, chainInput) {
         return;
     }
     let [x, y = x] = parseValueGroup(g.frequency);
-    let turbulence = { type: 'fractalNoise', baseFrequency: `${x} ${y}`, seed: g.seed ?? seed };
+    let turbulence = { 'type': 'fractalNoise', baseFrequency: `${x} ${y}`, seed: g.seed ?? seed };
     if (g.octave) turbulence.numOctaves = g.octave;
     let input = 'SourceGraphic', noise;
     if (g.scale && chainInput) {
