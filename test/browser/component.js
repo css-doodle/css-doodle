@@ -86,6 +86,7 @@ describe('component', { concurrency: 4 }, () => {
         let el = await mount(page, '@grid: 3x2 / 120px; border-width: @names();');
         assert.deepEqual(await el.evaluate(el => el.grid), { x: 3, y: 2, z: 1, count: 6, ratio: 1.5 });
         assert.deepEqual(await el.evaluate(async el => Object.keys(await el.export({ detail: true })).sort()), ['blob', 'height', 'source', 'svg', 'width']);
+        assert.deepEqual(await (await mount(page, ':doodle { --n: @tween(wave) }')).evaluate(el => el.diagnostics), [{ message: 'invalid --n', index: 15 }]);
         assert.deepEqual(await page.evaluate(() => names), ['I', 'X', 'Y', 'color', 'i', 'random', 'seed', 'split', 'state', 'stream', 'wait', 'warn', 'words', 'x', 'y']);
     }));
 
@@ -625,6 +626,87 @@ describe('component', { concurrency: 4 }, () => {
         assertColor(image, 15, 60, '#fff');
         assertColor(image, 25, 60, '#000');
         assertColor(image, 115, 60, '#fff');
+    }));
+
+    test('each step of a state has its own time and pointer', () => chrome.withPage(async page => {
+        let el = await mount(page, '@grid: 1 / 120px; @content: @paint(state { steps: 4; fill: t - fill.y, t; } fill: step(abs(state(1).x - 1 / 240), .0004), 0, 0);');
+        assertColor((await shot(page, el)).image, 60, 60, '#f00');
+        await el.evaluate(el => el.remove());
+        el = await mount(page, '@grid: 1 / 120px; @content: @paint(state { grid: 8x1; steps: 8; match(mouse && abs(pos.x - mouse.x) < .07) { fill: 1; } } fill: state(x).x, 0, 0);');
+        await shot(page, el);
+        await page.mouse.move(5, 30);
+        await page.waitForTimeout(200);
+        assertColor((await shot(page, el)).image, 60, 60, '#000');
+        await page.mouse.move(115, 30);
+        await page.waitForTimeout(200);
+        let { image } = await shot(page, el);
+        for (let x of [7, 22, 37, 52, 67, 82, 97, 112]) assertColor(image, x, 60, '#f00');
+    }));
+
+    test('a state takes three steps in a late frame', () => chrome.withPage(async page => {
+        let el = await mount(page, '@grid: 1 / 120px; @content: @paint(state { match { t - fill.x > .03 { fill: t, 1, fill.y; } else { fill: t, fill.y + 1, fill.z; } } } fill: step(abs(state(1).z - 3), .1), 0, 0);');
+        await shot(page, el);
+        await el.evaluate(el => new Promise(done => {
+            let n = 0;
+            requestAnimationFrame(function late() {
+                let from = performance.now();
+                while (performance.now() - from < 100);
+                n++ < 8 ? requestAnimationFrame(late) : done(el.pause());
+            });
+        }));
+        assertColor((await shot(page, el)).image, 60, 60, '#f00');
+    }));
+
+    test('a background with a state is a still unless something reads t, and each scene keeps its own picture', () => chrome.withPage(async page => {
+        let scene = (size, fill = 1) => `@scene(state { fill: ${fill}; } eye: 0 0 9; look: 0 0 0; light: 1 1 1; box { size: ${size} * state(1).x; fill: #f00 })`;
+        let el = await mount(page, `@grid: 2x1 / 120px 60px; @nth(1) { background: ${scene(2)}; } @nth(2) { background: ${scene(.2)}; }`);
+        let { image } = await shot(page, el);
+        assert.notDeepEqual(colorAt(image, 20, 30), colorAt(image, 80, 30));
+        assert.equal(await el.evaluate(el => el.animations.length), 0);
+        for (let code of [scene(1, 't'), '@paint(state { fill: t; } fill: state(1))']) {
+            el = await mount(page, `@grid: 1 / 60px; background: ${code};`);
+            await settle(page, el);
+            assert.equal(await el.evaluate(el => el.animations.length), 1);
+        }
+    }));
+
+    test('u_mouse in a shader addon is in pixels from the bottom left', () => chrome.withPage(async page => {
+        await page.evaluate(() => customElements.get('css-doodle').use('addon-mouse', {
+            shader: () => 'uniform vec2 u_mouse; void main() { FragColor = vec4(u_mouse / u_resolution, 0.0, 1.0); }',
+        }));
+        let el = await mount(page, '@grid: 1 / 120px; background: @addon-mouse(1);');
+        assertColor((await shot(page, el)).image, 60, 60, '#808000');
+        await page.mouse.move(30, 30);
+        assertColor((await shot(page, el)).image, 60, 60, '#40bf00');
+    }));
+
+    test('eye and ray of a state meet under the pointer, in a parallel view too', () => chrome.withPage(async page => {
+        for (let lens of ['none', 2]) {
+            let el = await mount(page, `@grid: 1 / 120px; background: @scene(state { fill: eye - ray * eye.z / ray.z; } eye: 0 0 4; look: 0 0 0; light: none; sky: #000; perspective: ${lens}; box { size: .4; move: state(1).x state(1).y 0; fill: #f00 });`);
+            assertColor((await shot(page, el)).image, 60, 60, '#f00');
+            await page.mouse.move(90, 30);
+            let { image } = await shot(page, el);
+            assertColor(image, 90, 30, '#f00');
+            assertColor(image, 60, 60, '#000');
+            await el.evaluate(el => el.remove());
+            await page.mouse.move(300, 300);
+        }
+    }));
+
+    test('a state keeps what it holds when the host resizes', () => chrome.withPage(async page => {
+        let errors = [];
+        page.on('console', m => /INVALID/.test(m.text()) && errors.push(m.text()));
+        let past = 'state { match(age < 1) { fill: 100px; } }', scene = 'eye: 0 0 9; look: 0 0 0; light: none;';
+        for (let code of [`@paint(${past} fill: step(100px + .1, state(1).x), 0, 0)`, `@scene(${past} ${scene} box { size: 20; fill: step(1.2, state(1).x), 0, 0 })`]) {
+            let el = await mount(page, `@grid: 1 / 60px; @content: ${code};`);
+            await shot(page, el);
+            await el.evaluate(el => el.style.width = el.style.height = '120px');
+            await page.waitForFunction(el => el.shadowRoot.querySelector('canvas').width === 120, el);
+            let { image } = await shot(page, el);
+            assertColor(image, 60, 60, '#f00');
+            assertColor(image, 110, 110, '#f00');
+        }
+        assert.deepEqual(errors, []);
     }));
 
     test('filter: @paint() draws the doodle through its shader, then the CSS filters after it', () => chrome.withPage(async page => {

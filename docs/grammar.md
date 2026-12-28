@@ -591,12 +591,13 @@ copies          = '*' integer [ 'x' integer ]
 ```
 
 ```
-paint-body  = { paint-row | loop | match | texture }
+paint-body  = { paint-row | loop | match | texture | state }
 paint-row   = target { ',' target } [ '+' | '-' | '*' | '/' ] ':' paint-value [ ';' ]
 target      = name [ '.' swizzle ]
 loop        = name '*' loop-count { name '*' loop-count } '{' paint-body '}'
 loop-count  = ( integer | name ) [ '-' ( integer | name ) ]
 texture     = name '{' doodle '}'
+state       = 'state' '{' paint-body '}'
 paint-value = css-color | expression { ',' expression }
 ```
 

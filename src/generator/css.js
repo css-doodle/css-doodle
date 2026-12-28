@@ -444,19 +444,13 @@ class Rules {
         this.props = {};
         this.keyframes = new Map();
         this.suffix = '';
-        this.grid = null;
-        this.seed = null;
         this.cellPrefix = '#';
-        this.isGapSet = false;
         this.uniforms = {};
         this.skips = new WeakSet();
         this.ruleMemo = new WeakMap();
         this.condMemo = new WeakMap();
         this.warned = new Set();
         this.ruleOrder = [];
-        this.hasPlace = false;
-        this.hasTile = false;
-        this.hasImage = false;
         this.cells = [];
         this.bgSized = new Set();
         this.nextId = nextId(instance ? '-' + instance : '');
@@ -488,7 +482,7 @@ class Rules {
     warn(message, node) {
         if (this.warned.has(message)) return;
         this.warned.add(message);
-        this.warnings.push(node?.index >= 0 ? { message, index: node.index } : { message });
+        this.warnings.push(node?.index >= 0 ? { message, 'index': node.index } : { message });
     }
 
     addRule(selector, rule) {
@@ -1056,9 +1050,8 @@ class Rules {
                     break;
                 }
             }
-            e.kind = !distinct ? 'cells'
-                : (count > 1 && distinct.size === 1 && texts.length === count) ? 'shared'
-                : 'group';
+            e.own = !distinct;
+            e.shared = count > 1 && distinct?.size === 1 && texts.length === count;
             let [first] = texts, head = first.slice(0, first.indexOf(':') + 1);
             e.families = new Set();
             familiesOf(first, e.families);
@@ -1069,8 +1062,8 @@ class Rules {
 
         let seen = new Set();
         let place = (e, where) => {
-            let { kind, families } = e;
-            if (!e.where && kind !== 'cells' && (!seen.size || !seen.has('*') && !families.has('*') && families.isDisjointFrom(seen))) e.where = where;
+            let { families } = e;
+            if (!e.where && !e.own && (!seen.size || !seen.has('*') && !families.has('*') && families.isDisjointFrom(seen))) e.where = where;
             else for (let f of families) seen.add(f);
         };
         for (let e of entries) place(e, 'before');
@@ -1090,10 +1083,10 @@ class Rules {
                 for (let j = 0; j < texts.length; j++) {
                     (lists[e.cells[j].uid - 1] ??= []).push(texts[j]);
                 }
-            } else if (e.kind === 'shared') {
+            } else if (e.shared) {
                 pending += (pending && '\n') + texts[0];
                 let next = entries[i + 1];
-                if (next?.kind === 'shared' && next.selector === selector && next.where === where) continue;
+                if (next?.shared && next.selector === selector && next.where === where) continue;
                 sections[where] += `${selector.replaceAll('&', shared)} {${pending}}`;
                 pending = '';
             } else {

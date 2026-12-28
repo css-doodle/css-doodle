@@ -1,4 +1,5 @@
 import { isEmpty } from '../lib/type.js';
+import { memo } from '../lib/cache.js';
 import { scan } from './tokenizer.js';
 
 function parse(input, option = {}) {
@@ -45,7 +46,7 @@ function parse(input, option = {}) {
     return group;
 }
 
-const memo = new Map();
+const parsers = { __proto__: null };
 
 const RE_PLAIN = /[,()'"`\s]/;
 const RE_SIMPLE = /^[\w.%#+\-\s,]*$/;
@@ -80,23 +81,8 @@ function parseCached(input, option) {
     if (plain && (typeof input === 'number' || (typeof input === 'string' && input.length)) && RE_SIMPLE.test(input)) {
         return parseSimple(String(input), option?.noSpace);
     }
-    let optKey = option
-        ? (Array.isArray(symbol) ? symbol.join('\x01') : String(symbol))
-            + (option.noSpace ? 'n' : '') + (option.verbose ? 'v' : '')
-        : '';
-    let inner = memo.get(optKey);
-    if (!inner) {
-        memo.set(optKey, inner = new Map());
-    }
-    let result = inner.get(input);
-    if (result === undefined) {
-        if (inner.size >= 512) {
-            inner.clear();
-        }
-        result = parse(input, option);
-        inner.set(input, result);
-    }
-    return result;
+    let key = option ? symbol + (option.noSpace ? 'n' : '') + (option.verbose ? 'v' : '') : '';
+    return (parsers[key] ??= memo(input => parse(input, option)))(input);
 }
 
 export default parseCached;

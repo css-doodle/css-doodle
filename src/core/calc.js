@@ -143,13 +143,13 @@ export const operators = {
 
 const PREC = { __proto__: operators, '-u': 8.5, '·': 8.75, ' ': .5 };
 
-const spelling = {
+export const spelling = {
     __proto__: null,
     '**': '^', '=': '==', '≤': '<=', '≥': '>=', '≠': '!=', 'and': '&&', 'or': '||',
 };
 
 const PREFIX = new Set(['!', 'not', '-u']);
-const RELATIONAL = new Set(['<', '>', '<=', '>=']);
+export const RELATIONAL = new Set(['<', '>', '<=', '>=']);
 
 export const binary = {
     __proto__: null,
@@ -655,7 +655,7 @@ function dashedCandidates(input) {
         for (let k = name.lastIndexOf('-'); k > name.indexOf('-'); k = name.lastIndexOf('-', k - 1)) {
             names.push(name.slice(0, k));
         }
-        (candidates ??= []).push({ index: m.index + m[1].length, names });
+        (candidates ??= []).push({ index: m['index'] + m[1].length, names });
     }
     return candidates;
 }

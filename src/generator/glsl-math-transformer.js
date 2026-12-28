@@ -1,34 +1,18 @@
 import { scan } from '../parser/tokenizer.js';
+import { closing } from '../parser/expand-functions.js';
 import { fillStops } from '../lib/math.js';
+import { operators, spelling, RELATIONAL } from '../core/calc.js';
 import { glsl } from '../lib/tagged-template.js';
 
-const PREC = {
-    __proto__: null,
-    '**': 15,
-    '*': 14, '/': 14, '%': 14,
-    '+': 13, '-': 13,
-    '<<': 12, '>>': 12,
-    '&': 11,
-    '|': 10,
-    '<': 9, '<=': 9, '>': 9, '>=': 9,
-    '==': 8, '!=': 8,
-    '&&': 6,
-    '||': 5
-};
+const PREC = { ...operators, __proto__: null, '!': 0, not: 0 };
 
 const PREFIX = {
     __proto__: null,
     '-': Infinity, '+': Infinity, '!': Infinity, '~': Infinity,
-    'not': PREC['&&'] + 1
+    'not': operators.not
 };
 
-const ALIAS = {
-    __proto__: null,
-    '^': '**', '=': '==', '≤': '<=', '≥': '>=', '≠': '!=',
-    'and': '&&', 'or': '||', 'not': 'not'
-};
-
-const RELATIONAL_OPS = new Set(['<', '<=', '>', '>=']);
+const ALIAS = { ...spelling, __proto__: null, '^': '**', '**': '**', not: 'not' };
 const GLSL_NAMES = new Set(['PI', 'true', 'false']);
 const CONSTANTS = { __proto__: null, deg: glsl`(PI / 180.0)`, turn: glsl`(2.0 * PI)` };
 const COLOR_CALL = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)$/i;
@@ -45,7 +29,7 @@ for (const [type, names] of Object.entries({
     float: `${POINT_CALLS} g_shape distance dot determinant g_stroke g_union g_intersect g_subtract`,
     vec2: 'rotate g_uv',
     vec3: 'hsl',
-    vec4: 'texture',
+    vec4: 'texture g_state g_blend',
     bool: 'any all',
     bvec: 'isnan isinf ' + Object.values(VEC_COMPARE).join(' '),
 })) {
@@ -54,9 +38,9 @@ for (const [type, names] of Object.entries({
 
 const SCALAR_ARGS = { __proto__: null, mix: '2', clamp: '12', min: '1', max: '1', mod: '1', step: '0', smoothstep: '01', refract: '2' };
 
-const POINTS = new Set(`${POINT_CALLS} rotate g_uv`.split(' '));
+const POINTS = new Set(`${POINT_CALLS} rotate g_uv g_state`.split(' '));
 
-const CALLS = { __proto__: null, random: 'rand', rot: 'rotate', ramp: 'gradient', uv: 'g_uv', shape: 'g_shape', stroke: 'g_stroke', smin: 'g_union', union: 'g_union', intersect: 'g_intersect', subtract: 'g_subtract' };
+const CALLS = { __proto__: null, random: 'rand', rot: 'rotate', ramp: 'gradient', uv: 'g_uv', shape: 'g_shape', stroke: 'g_stroke', smin: 'g_union', union: 'g_union', intersect: 'g_intersect', subtract: 'g_subtract', state: 'g_state' };
 
 const RANK = 'bool int float mat2 mat3 mat4 bvec2 bvec3 bvec4 vec2 vec3 vec4'.split(' ');
 
@@ -194,9 +178,9 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         while (peek()) {
             const op = peek().value;
             const p = PREC[op];
-            if (!p || p < min) break;
+            if (!p || p <= min) break;
             consume();
-            const right = parse(p + 1);
+            const right = parse(p);
             if (!right) {
                 report(`trailing ${op}`);
                 break;
@@ -206,16 +190,10 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         return n;
     }
 
-    function close() {
-        let end = pos, depth = 0;
-        while (end < tokens.length && (tokens[end].value === '(' ? ++depth : tokens[end].value !== ')' || --depth)) end++;
-        return end;
-    }
-
     function color(t) {
         if (!COLOR_CALL.test(t.value)) return null;
-        const end = close();
-        const v = end < tokens.length && unknown?.(source.slice(t.index, tokens[end].index + 1));
+        const end = closing(tokens, pos);
+        const v = end > 0 && unknown?.(source.slice(t.index, tokens[end].index + 1));
         if (!v) return null;
         pos = end + 1;
         return { type: 'Call', val: `vec${v.length}`, args: v.map(c => ({ type: 'Lit', val: String(c) })) };
@@ -223,7 +201,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
 
     function live(t) {
         if (t.value !== 'var' || !vars) return null;
-        const end = close(), [name, now] = (end < tokens.length ? source.slice(tokens[pos].index + 1, tokens[end].index) : '').split(':').map(v => v.trim());
+        const end = closing(tokens, pos), [name, now] = (end > 0 ? source.slice(tokens[pos].index + 1, tokens[end].index) : '').split(':').map(v => v.trim());
         if (!/^--[^\s,()]+$/.test(name)) return null;
         pos = end + 1;
         if (!vars.includes(name)) vars.push(name);
@@ -266,6 +244,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         if (name === 'rand' && !args.length && rand) return { type: 'Var', val: rand() };
         if (name === 'pow' && args.length === 2) return { type: 'Bin', val: '**', left: args[0], right: args[1], group: true };
         if (name === 'round' && args.length === 1) return { type: 'Call', val: 'floor', args: [{ type: 'Bin', val: '+', left: args[0], right: { type: 'Lit', val: '.5' } }] };
+        if (name === 'texture' && args[0]?.val === 'u_state') return { type: 'Call', val: 'g_blend', args: args.slice(1) };
         if ((name === 'min' || name === 'max') && args.length > 2) return args.reduce((a, b) => ({ type: 'Call', val: name, args: [a, b] }));
         return { type: 'Call', val: name, args, at };
     }
@@ -310,8 +289,10 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
                 return cast(out, res, exp);
             }
             if (n.val === 'gradient') return cast(gradient(a, res), res, exp);
-            const s = n.val === 'g_stroke' && scales && scaleOf(a[0]);
-            if (s && s !== '0') return cast(`g_stroke(${gen(a[0], 'float')}, ${a[1] ? gen(a[1], 'float') : '0.0'}, ${s})`, res, exp);
+            if (n.val === 'g_stroke') {
+                const s = scales && scaleOf(a[0]);
+                return cast(`g_stroke(${gen(a[0], 'float')}, ${a[1] ? gen(a[1], 'float') : '0.0'}, ${s && s !== '0' ? s : '0.0'})`, res, exp);
+            }
             const wide = /^vec/.test(res) && !CALL_TYPES[n.val] && n.val !== res;
             let args = a.map((v, i) => gen(v, res[0] === 'b' ? null : wide && (!isVector(infer(v)) || infer(v) + res === 'vec3vec4') && !SCALAR_ARGS[n.val]?.includes(i) ? res : 'float'));
             if (POINTS.has(n.val) && a.length > 1 && !isVector(infer(a[0]))) {
@@ -324,7 +305,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
 
         const op = n.val;
 
-        if (RELATIONAL_OPS.has(op) && n.left.type === 'Bin' && !n.left.group && RELATIONAL_OPS.has(n.left.val)) {
+        if (RELATIONAL.has(op) && n.left.type === 'Bin' && !n.left.group && RELATIONAL.has(n.left.val)) {
             const second = { type: 'Bin', val: op, left: n.left.right, right: n.right };
             return cast(`(${gen(n.left, 'bool')} && ${gen(second, 'bool')})`, 'bool', exp);
         }
@@ -407,7 +388,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             const known = CALL_TYPES[n.val];
             if (known === 'bvec') return infer(n.args[0]).replace(/^vec/, 'bvec').replace('float', 'bool');
             if (known) return known;
-            if (/^(b?vec[234]|mat[234]|float|int|bool)$/.test(n.val)) return n.val;
+            if (RANK.includes(n.val)) return n.val;
             if (n.val === 'match') return widest(n.args.filter((_, i) => i % 2 || i === n.args.length - 1).map(infer));
             if (n.at) return widest(n.args.slice(1).map(infer));
             if (n.val === 'gradient') return widest(n.args.slice(1).map(a => infer(valueOf(a))), true);

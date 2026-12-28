@@ -127,6 +127,7 @@ test('random(n) picks exactly n distinct cells from n = 1, below 1 it is a chanc
     assert.equal(random(40).length, 16);
     assert.equal(random(0).length, 0);
     assert.equal(random(-1).length, 0);
+    assert.deepEqual([random(2.5), random(5)], [[6, 7, 9], [6, 7, 8, 9, 13]]);
     let half = random(.5).length;
     assert.ok(half > 3 && half < 13, half);
     // the seed decides which cells

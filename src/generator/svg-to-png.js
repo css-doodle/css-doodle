@@ -10,5 +10,5 @@ export default async function svgToPng(svg, width, height, scale) {
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
 
     let blob = canvas.width && canvas.height ? await canvas.convertToBlob() : null;
-    return { blob, source };
+    return { blob, 'source': source };
 }

@@ -3,7 +3,7 @@ import { clamp, map2d, cos, sin, tan, asin, atan2, sqrt, hypot, log, ceil, floor
 import Perlin from '../lib/noise.js';
 import { memo } from '../lib/cache.js';
 import calc, { defaultContext, randomOf } from '../core/calc.js';
-import { mix, dist, lists, sum, perimeter, turn, insideTest, bridge, resample, keepers, scale, bounds, signed, area } from './polygon.js';
+import { mix, dist, lists, sum, perimeter, turn, insideTest, bridge, resample, keepers, scale, bounds, toPairs, signed, area } from './polygon.js';
 
 const SCATTER_SAMPLES = 16;
 const SCATTER_ROUNDS = 10;
@@ -521,11 +521,7 @@ function bend(p, [cx, cy], edge, classes, tol, toShape, marks) {
 }
 
 function inset(p, x, y, d, q = p) {
-    let per = 0;
-    for (let i = 0; i < p.length; i += 2) {
-        per += hypot(p[(i + 2) % p.length] - p[i], p[(i + 3) % p.length] - p[i + 1]);
-    }
-    let f = 1 - d * per / 2 / area(p);
+    let f = 1 - d * perimeter(toPairs(p)) / 2 / area(p);
     return f > 0 ? scale(q, [x, y], f) : [];
 }
 

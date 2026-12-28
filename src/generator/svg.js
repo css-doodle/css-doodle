@@ -75,15 +75,14 @@ const RE_LT_TEXT = /<(?![a-zA-Z\/!?])/g;
 
 function escapeText(text) {
     text = String(text);
-    if (text.indexOf('&') < 0 && text.indexOf('<') < 0 && text.indexOf(']]>') < 0) return text;
+    if (!/&|<|]]>/.test(text)) return text;
     text = text.replace(RE_AMP, '&amp;').replace(RE_LT_TEXT, '&lt;');
     return text.includes('<![CDATA[') ? text : text.replaceAll(']]>', ']]&gt;');
 }
 
 function plain(text) {
     return text
-        .replace(/&#x([0-9a-f]+);?/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff)))
-        .replace(/&#(\d+);?/g, (_, d) => String.fromCodePoint(Math.min(+d, 0x10ffff)))
+        .replace(/&#(x[0-9a-f]+|\d+);?/gi, (_, n) => String.fromCodePoint(Math.min('0' + n, 0x10ffff)))
         .replace(/&(tab|newline);?/gi, '')
         .replace(/&colon;?/gi, ':')
         .replace(/[\0-\x20\x7f-\x9f]/g, '');
@@ -91,7 +90,7 @@ function plain(text) {
 
 function escapeAttr(text) {
     text = String(text);
-    if (text.indexOf('&') < 0 && text.indexOf('<') < 0 && text.indexOf('"') < 0) return text;
+    if (!/[&<"]/.test(text)) return text;
     return text.replace(RE_AMP, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 }
 

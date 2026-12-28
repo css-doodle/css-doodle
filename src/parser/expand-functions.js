@@ -12,7 +12,7 @@ function quoteEnd(tokens, i) {
     return i;
 }
 
-function closing(tokens, i) {
+export function closing(tokens, i) {
     let open = tokens[i].value;
     let close = open === '(' ? ')' : '}';
     for (let depth = 0; i < tokens.length; i++) {

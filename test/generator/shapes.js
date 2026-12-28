@@ -649,6 +649,7 @@ test('a pick without k: is reported', () => {
 
 test('unknown shapes are reported', () => {
     assert.deepEqual(shapeWarnings('cirle'), ['unknown cirle']);
+    assert.deepEqual(shapeWarnings('circle; state { fill: x; }'), ['unknown state']);
     assert.deepEqual(shapeWarnings('subtract { circle; cirle { scale: .5 } }'), ['unknown cirle']);
     assert.deepEqual(shapeWarnings('union { #nope }'), ['unknown #nope']);
     for (let s of ['star 6 .3; scale: .5', 'polygon { points: 0 1, 1 -1, -1 -1 }', 'shape { r: .5 }', '(points: 8; r: .5)', 'circle#a { scale: .2 } union { #a }', 'r: cos(3t)']) {

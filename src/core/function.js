@@ -217,7 +217,7 @@ const piecePath = piece => {
     return 'M' + points.join('L').replaceAll('L' + points[0] + 'L', 'ZM') + 'Z';
 };
 const cellTiles = new WeakMap();
-const tileAxis = i => cell => () => cellTiles.get(cell)?.origin?.split(' ')[i] ?? '';
+const tileOf = read => cell => () => read(cellTiles.get(cell) ?? '') ?? '';
 
 const countOf = (cell, e) => e?.[SEQ.index] ? e[SEQ.max] : cell.grid.count;
 
@@ -670,11 +670,11 @@ Function.tile.slice = Function.tile;
 for (let kind of ['voronoi', 'delaunay', 'hex', 'triangle', 'grid', 'circle', 'cube', 'penrose']) {
     Function.tile[kind] = createPlot(false, kind, true);
 }
-Function.tile.x = tileAxis(0);
-Function.tile.y = tileAxis(1);
-Function.tile.xy = cell => () => cellTiles.get(cell)?.origin ?? '';
-Function.tile.k = cell => () => cellTiles.get(cell)?.kind ?? '';
-Function.tile.r = cell => () => cellTiles.get(cell)?.r ?? '';
+Function.tile.x = tileOf(t => t.origin?.split(' ')[0]);
+Function.tile.y = tileOf(t => t.origin?.split(' ')[1]);
+Function.tile.xy = tileOf(t => t.origin);
+Function.tile.k = tileOf(t => t.kind);
+Function.tile.r = tileOf(t => t.r);
 
 function arcShorthand(args) {
     let c = { ranges: [] };
@@ -742,9 +742,7 @@ Function.svg = lazy((cell, env, position, ...args) => {
     env.svg = outer;
     tile ? cellTiles.set(cell, tile) : cellTiles.delete(cell);
     let { url, warnings } = composeSvgUrl(value);
-    for (let message of warnings) {
-        env.rules.warn(message);
-    }
+    warnings.forEach(m => env.rules.warn(m));
     return url;
 });
 
@@ -758,9 +756,7 @@ Function['svg-filter'] = lazy((_, env, position, ...args) => {
     }
     if (!value.startsWith('<')) {
         let filter = composeFilter(value, String(env.seed), !shorthand, !!env.svg);
-        for (let message of filter.warnings) {
-            env.rules.warn(message);
-        }
+        filter.warnings.forEach(m => env.rules.warn(m));
         if (env.svg) {
             return filter.value;
         }

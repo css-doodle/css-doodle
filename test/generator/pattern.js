@@ -1236,9 +1236,9 @@ test('a place only inside repeat is a variable of the body', () => {
 test('angle, circle, rect, stroke, union, intersect and subtract', () => {
     let s = shader('d: subtract(union(circle(pos, .2), rect(pos - .2, .3, .1), .05), intersect(circle(pos, .1, 6), circle(du, dv, .3))); fill: red, shape(d); fill: #000, stroke(d, 2px); fill: angle(1, 2)');
     assert.match(s, /g_subtract\(g_union\(circle\(pos, \.2\), rect\(\(pos - \.2\), \.3, \.1\), \.05\), g_intersect\(circle\(pos, \.1, 6\.0\), circle\(vec2\(du, dv\), \.3\)\)\)/);
-    assert.match(s, /g_stroke\(g_\d+, \(2\.0 \* px\)\)/);
+    assert.match(s, /g_stroke\(g_\d+, \(2\.0 \* px\), 0\.0\)/);
     assert.match(s, /angle\(vec2\(1\.0, 2\.0\)\)/);
-    for (let sig of ['float angle(vec2 p)', 'float circle(vec2 p, float r, float n)', 'float g_union(float a, float b, float k)', 'float g_stroke(float d, float w)']) {
+    for (let sig of ['float angle(vec2 p)', 'float circle(vec2 p, float r, float n)', 'float g_union(float a, float b, float k)', 'float g_stroke(float d, float w, float s)']) {
         assert.ok(s.includes(sig), sig);
     }
     assert.doesNotMatch(shader('fill: red'), /float circle|g_stroke|g_union|float rect/);
@@ -1260,7 +1260,7 @@ test('stroke() takes the slope of segment(), arc() and abs() from how their poin
 
 test('a name a match arm sets to another slope keeps no slope after the match', () => {
     let floor = code => shader(`${code} fill: red, stroke(d, .01)`).match(/g_stroke\((.*)\)\);/)[1];
-    assert.equal(floor('d: length(pos) - .3; match(pos.x > 0) { d: length(pos * 4) - .3 }'), 'g_1, .01');
+    assert.equal(floor('d: length(pos) - .3; match(pos.x > 0) { d: length(pos * 4) - .3 }'), 'g_1, .01, 0.0');
     assert.equal(floor('d: length(pos * 4) - .3; match(pos.x > 0) { d: length(pos * 4) - .4 }'), 'g_1, .01, 1.0 / g_res * 4.0');
 });
 
@@ -1268,8 +1268,8 @@ test('stroke() scales its slope by a name that is the same at every pixel', () =
     let floor = code => shader(`${code} fill: red, stroke(d, .01)`).match(/g_stroke\((.*)\)\);/)[1];
     assert.equal(floor('w: 2; d: segment(pos, vec2(0), vec2(.3)) * w;'), 'g_2, .01, 1.0 / g_res * abs(g_1)');
     assert.equal(floor('w: 2; d: segment(pos, vec2(0), vec2(.3)) / (1 + w);'), 'g_2, .01, 1.0 / g_res / abs((1.0 + g_1))');
-    assert.equal(floor('w: 2; d: segment(pos, vec2(0), vec2(.3)) * w; w: 3;'), 'g_2, .01');
-    assert.equal(floor('w: vec2(2); d: segment(pos * w, vec2(0), vec2(.3));'), 'g_2, .01');
+    assert.equal(floor('w: 2; d: segment(pos, vec2(0), vec2(.3)) * w; w: 3;'), 'g_2, .01, 0.0');
+    assert.equal(floor('w: vec2(2); d: segment(pos * w, vec2(0), vec2(.3));'), 'g_2, .01, 0.0');
 });
 
 test('smin() is a smooth union', () => {
@@ -1279,4 +1279,55 @@ test('smin() is a smooth union', () => {
 test('min() and max() take any number of arguments, as in CSS', () => {
     assert.equal(color('fill: max(x, y, .5)'), 'g_color = vec4(vec3(max(max(x, y), .5)), 1.0);');
     assert.equal(color('fill: min(.2, uv, vec2(.1)), 0'), 'g_color = vec4(vec3(min(min(vec2(.2), uv), vec2(.1)), 0.0), 1.0);');
+});
+
+test('state is a hidden pattern the body reads by cell', () => {
+    let { fragment, state } = draw('state { grid: 4x3; steps: 2; fill: state(x - 1, y) + fill; } fill: state(x, y).x + age', extra);
+    assert.deepEqual([state.x, state.y, state.steps], [4, 3, 2]);
+    assert.equal(draw('state /* memory */ { steps: var(--n: 4); fill: x; } fill: red', extra).state.steps, 4);
+    assert.match(state.fragment, /g_color = g_state\(vec2\(x, y\)\);\s*g_color = \(g_state\(vec2\(\(x - 1\.0\), y\)\) \+ g_color\);/);
+    assert.match(fragment, /g_color = vec4\(vec3\(\(g_state\(vec2\(x, y\)\)\.x \+ u_age\)\), 1\.0\);/);
+    assert.match(main('state { fill: x; } fill: texture(state, uv - .1).x'), /g_color = vec4\(vec3\(g_blend\(\(uv - \.1\)\)\.x\), 1\.0\);/);
+    assert.deepEqual(warnings('state { fill: x; } fill: state(1).x + age'), []);
+    assert.deepEqual(warnings('fill: state(1).x'), ['missing state']);
+    assert.deepEqual(warnings('fill: vec3(age)'), ['unknown age']);
+    assert.deepEqual(warnings('state { fill: x; } age: 2; fill: age'), ['read-only age']);
+    assert.deepEqual(warnings('match(x > 1) { state { fill: x; } } fill: eye'), ['misplaced state', 'unknown eye']);
+});
+
+test('a body with a state has its grid unless it sets one', () => {
+    assert.match(main('state { grid: 4x3; } fill: x / X'), /float X = 4\.0, Y = 3\.0/);
+    assert.match(main('state { grid: 4x3; } grid: 7; fill: x / X'), /float X = 7\.0, Y = 7\.0/);
+    assert.equal(draw('state { grid: 50x1; } place: state(x).xy; size: .1; fill: red', extra).x, 50);
+});
+
+test('fill in a state holds up to four numbers, 0 for the ones left out', () => {
+    let last = code => draw(`state { ${code} } fill: red`, extra).state.fragment.match(/g_color = [^;]*/g).at(-1).slice(10);
+    assert.equal(last('fill: 0'), 'vec4(0.0, 0.0, 0.0, 0.0)');
+    assert.equal(last('fill: x, y'), 'vec4(vec2(x, y), 0.0, 0.0)');
+    assert.equal(last('fill: pos, x'), 'vec4(vec3(pos, x), 0.0)');
+    assert.equal(last('fill: pos, x, y'), 'vec4(pos, x, y)');
+    assert.deepEqual(warnings('state { fill: pos, pos, 1; } fill: red'), ['invalid channels']);
+    assert.deepEqual(warnings('fill: x, y'), ['invalid channels']);
+});
+
+test('size, shape and place are names like any other in a state', () => {
+    let { state } = draw('state { size, shape, place: 3, vec2(x, y), 1; fill: size, shape, place; } fill: red', extra);
+    assert.match(state.fragment, /g_color = vec4\(g_1, g_2, g_3\);/);
+    assert.doesNotMatch(state.fragment, /g_dist = /);
+    assert.deepEqual(warnings('state { size: vec2(1, 2); fill: size; } fill: red'), []);
+});
+
+test('random() in a state draws a new number at every step', () => {
+    let { fragment, state } = draw('state { fill: random(), random(vec2(x, y)); k*3 { fill+: random(); } } fill: random()', extra);
+    assert.match(state.fragment, /rand\(vec3\(g_i, 0\.0, u_age\), 1\.0\), rand\(vec2\(x, y\)\)/);
+    assert.match(state.fragment, /rand\(vec3\(g_i, [^,]+, u_age\), 2\.0\)/);
+    assert.match(fragment, /rand\(vec2\(g_i, 0\.0\), 1\.0\)/);
+});
+
+test('a texture written inside a state is one of the body, a texture block has to stand there', () => {
+    let { textures, state } = draw('state { fill: texture(url(a.png), uv); } fill: texture(url(b.png), uv)', extra);
+    assert.deepEqual(textures.map(t => t.value), ['url(a.png)', 'url(b.png)']);
+    assert.match(state.fragment, new RegExp(`g_color = texture\\(${textures[0].name}, uv\\);`));
+    assert.deepEqual(warnings('state { texture { @doodle(1) } fill: texture(texture, uv); } fill: red'), ['misplaced texture']);
 });

@@ -1,4 +1,4 @@
-import { hash } from '../lib/math.js';
+import { hash, lerp } from '../lib/math.js';
 import { glsl } from '../lib/tagged-template.js';
 
 const DEFAULT_VERTEX_SHADER = glsl`#version 300 es
@@ -19,19 +19,25 @@ export const MAX_SLOTS = 1024;
 
 let painting = Promise.resolve();
 
-function checkProgram(gl, entry) {
+function checkProgram(gl, entry, textures) {
+    const { program } = entry;
     if (entry.shaders) {
         const [vs, fs] = entry.shaders;
-        const linked = gl.getProgramParameter(entry.program, gl.LINK_STATUS);
-        const log = linked ? '' : [gl.getShaderInfoLog(fs), gl.getShaderInfoLog(vs)].find(log => /ERROR/.test(log)) || gl.getProgramInfoLog(entry.program) || '';
+        const linked = gl.getProgramParameter(program, gl.LINK_STATUS);
+        const log = linked ? '' : [gl.getShaderInfoLog(fs), gl.getShaderInfoLog(vs)].find(log => /ERROR/.test(log)) || gl.getProgramInfoLog(program) || '';
         entry.shaders.forEach(shader => gl.deleteShader(shader));
         entry.shaders = null;
         if (!linked) entry.error = shaderError(log);
     }
     if (entry.error) throw entry.error;
+    gl.useProgram(program);
+    textures.forEach((n, i) => gl.uniform1i(gl.getUniformLocation(program, n.name), i));
+    ['fit', 'hit', , 'dark', 'state'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, 'u_' + name), 15 - i));
+    const block = gl.getUniformBlockIndex(program, 'u_seeded');
+    if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(program, block, 1);
+    entry.uniforms = Object.fromEntries(['resolution', 'seed', 'time', 'drag', 'px', 'mouse', 'slot', 'vary', 'var', 'light', 'age']
+        .map(name => [name, gl.getUniformLocation(program, 'u_' + name)]));
 }
-
-const later = () => new Promise(resolve => setTimeout(resolve, 4));
 
 function fence(gl) {
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -52,31 +58,19 @@ function rand(x, y, seed) {
 async function finish(surface, sync) {
     const { gl } = surface;
     while (!surface.disposed && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED) {
-        await later();
+        await new Promise(resolve => setTimeout(resolve, 4));
     }
     gl.deleteSync(sync);
 }
-
-function units(gl, program, textures) {
-    textures.forEach((n, i) => gl.uniform1i(gl.getUniformLocation(program, n.name), i));
-    ['fit', 'hit', , 'dark'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, 'u_' + name), 15 - i));
-    const block = gl.getUniformBlockIndex(program, 'u_seeded');
-    if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(program, block, 1);
-}
-
-const locate = (gl, program) => Object.fromEntries(['resolution', 'seed', 'time', 'drag', 'px', 'mouse', 'slot', 'vary', 'var', 'light']
-    .map(name => [name, gl.getUniformLocation(program, 'u_' + name)]));
 
 async function settle(surface, entry, warm, textures) {
     const { gl, parallel } = surface;
     gl.flush();
     while (!surface.disposed && (surface.painter || parallel && !gl.getProgramParameter(entry.program, parallel.COMPLETION_STATUS_KHR))) {
-        await later();
+        await new Promise(resolve => setTimeout(resolve, 4));
     }
     if (surface.disposed) return;
-    checkProgram(gl, entry);
-    gl.useProgram(entry.program);
-    units(gl, entry.program, textures);
+    checkProgram(gl, entry, textures);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(0, 0, 1, 1);
     warm();
@@ -160,6 +154,7 @@ function createSurface(key, width, height, kind) {
         throw new Error('no WebGL2');
     }
 
+    gl.getExtension('EXT_color_buffer_float');
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const surface = { canvas, gl, kind, parallel, users: new Set(), waiting: new Set(), programs: new Map(), disposed: false };
     surface.buffer = gl.createBuffer();
@@ -273,7 +268,7 @@ function acquireSlot(width, height, drawing) {
 
 export default function drawShader(shaders, seed, onLost) {
     const dpr = devicePixelRatio;
-    const { textures, points, transfer, marks, reaches, cells, split, table } = shaders;
+    const { textures, points, transfer, marks, reaches, cells, split, table, state } = shaders;
     const kind = transfer ? 't' : points ? 'p' : '';
     const seeds = [hash(seed) / 1e16, hash(seed, 1) / 1e16];
     const vertex = shaders.vertex?.trim() || DEFAULT_VERTEX_SHADER;
@@ -281,15 +276,15 @@ export default function drawShader(shaders, seed, onLost) {
     const stride = marks && marks.record.length * 16;
     const uploaded = [...textures];
     const raster = size => Math.min(size * dpr, MAX_TEXTURE_SIZE) | 0;
-    const atlas = transfer && raster(shaders.width) * raster(shaders.height) <= 3e6;
+    const atlas = transfer && !state && raster(shaders.width) * raster(shaders.height) <= 3e6;
 
-    let surface, gl, entries, program, textureList, uniforms, size, records, quads, resolution, passes, balls, seeded, depth;
+    let surface, gl, entries, program, textureList, uniforms, size, records, quads, passes, balls, seeded, depth, past = [], age, since, hand;
 
     const drawing = { onLost, draw, paint, dispose, idle, atlas };
 
-    function setup(width, height) {
+    function setup(width, height, kept) {
         size = { width, height };
-        surface = atlas && acquireSlot(width, height, drawing) || acquireSurface(width, height, drawing, kind);
+        surface = kept || atlas && acquireSlot(width, height, drawing) || acquireSurface(width, height, drawing, kind);
         gl = surface.gl;
         entries = [acquireProgram(surface, vertex, fragment, marks?.record)];
         program = entries[0].program;
@@ -320,31 +315,38 @@ export default function drawShader(shaders, seed, onLost) {
         }
         if (split) {
             depth = gl.createTexture();
-            gl.getExtension('EXT_color_buffer_float');
             gl.bindTexture(gl.TEXTURE_2D, depth);
             gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, width || 1, height || 1);
             gl.depthFunc(gl.GEQUAL);
         }
-        let texture, buffer;
+        const layer = (unit, format, w, h, deep) => {
+            const texture = gl.createTexture(), buffer = gl.createFramebuffer();
+            gl.activeTexture(unit);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+            gl.texStorage2D(gl.TEXTURE_2D, 1, format, w || 1, h || 1);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+            if (deep) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
+            return { unit, texture, buffer };
+        };
+        let made;
         passes = [reaches, cells, ...split?.layers || []].filter(Boolean).map((spec, k) => {
             const i = split ? k : 0;
             const entry = acquireProgram(surface, i > 1 ? split.cards : DEFAULT_VERTEX_SHADER, i ? generateFragment(spec, textures) : spec.code || shaders.probe);
             entries.push(entry);
-            if (i != 2) {
-                texture = gl.createTexture();
-                buffer = gl.createFramebuffer();
-                gl.activeTexture(gl.TEXTURE15 - k);
-                gl.bindTexture(gl.TEXTURE_2D, texture);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-                gl.texStorage2D(gl.TEXTURE_2D, 1, [gl.RGBA32UI, gl.RGBA32F, , gl.RGBA8][i], spec.width || width || 1, spec.height || height || 1);
-                gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
-                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-                if (i) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
-                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            }
-            return { i, spec, entry, texture, buffer, unit: gl.TEXTURE15 - (i == 2 ? 1 : k) };
+            if (i != 2) made = layer(gl.TEXTURE15 - k, [gl.RGBA32UI, gl.RGBA32F, , gl.RGBA8][i], spec.width || width, spec.height || height, i);
+            return { i, spec, entry, ...made };
         });
+        if (state) {
+            const entry = acquireProgram(surface, DEFAULT_VERTEX_SHADER, generateFragment(state.fragment, textures));
+            entries.push(entry);
+            if (!kept) {
+                age = 0;
+                past = [0, 1].map(() => ({ entry, ...layer(gl.TEXTURE15 - 4, gl.RGBA32F, state.x, state.y) }));
+            }
+        }
         if (reaches?.parts) {
             balls = gl.createBuffer();
             gl.bindBuffer(gl.UNIFORM_BUFFER, balls);
@@ -354,25 +356,17 @@ export default function drawShader(shaders, seed, onLost) {
 
     function bind() {
         try {
-            entries.forEach(entry => checkProgram(gl, entry));
+            entries.forEach(entry => checkProgram(gl, entry, textures));
         } catch (e) {
             dispose();
             throw e;
         }
-        gl.useProgram(program);
-        units(gl, program, textures);
-        uniforms = locate(gl, program);
-        drawing.animated = !!uniforms.time;
-        drawing.mouse = !!uniforms.mouse;
-        if (marks) resolution = gl.getUniformLocation(entries[1].program, 'u_resolution');
-        for (const pass of passes) {
-            gl.useProgram(pass.entry.program);
-            units(gl, pass.entry.program, textures);
-            pass.uniforms = locate(gl, pass.entry.program);
-        }
+        uniforms = entries[0].uniforms;
+        drawing.animated = state && transfer || entries.some(entry => entry.uniforms.time);
+        drawing.mouse = entries.some(entry => entry.uniforms.mouse);
     }
 
-    function teardown() {
+    function teardown(kept) {
         textureList.forEach(texture => gl.deleteTexture(texture));
         entries.forEach(entry => entry.users--);
         gl.deleteBuffer(records);
@@ -380,7 +374,7 @@ export default function drawShader(shaders, seed, onLost) {
         gl.deleteTexture(depth);
         gl.deleteVertexArray(quads);
         gl.deleteBuffer(seeded);
-        for (const pass of passes) {
+        for (const pass of kept ? passes : [...passes, ...past]) {
             gl.deleteTexture(pass.texture);
             gl.deleteFramebuffer(pass.buffer);
         }
@@ -388,7 +382,7 @@ export default function drawShader(shaders, seed, onLost) {
             drawing.slot.drawing = null;
             drawing.slot = null;
         }
-        surface.users.delete(drawing);
+        if (!kept) surface.users.delete(drawing);
         sweeper ||= setTimeout(sweep, 1000);
         surface = null;
     }
@@ -408,15 +402,16 @@ export default function drawShader(shaders, seed, onLost) {
         gl.disable(gl.RASTERIZER_DISCARD);
     }
 
-    function draw(t, w, h, images, drag, [x = w / 2, y = h / 2] = [], scale, band) {
+    function draw(t, w, h, images, drag, pointer, scale, band) {
         if (!surface) return false;
         if (surface.painter && surface.painter !== drawing) {
             surface.waiting.add(drawing);
             return false;
         }
         if (surface.disposed || raster(w) !== size.width || raster(h) !== size.height) {
-            teardown();
-            setup(raster(w), raster(h));
+            const kept = state && !surface.disposed && surface;
+            teardown(kept);
+            setup(raster(w), raster(h), kept);
         }
         if (!uniforms) bind();
         const width = Math.ceil(size.width * scale);
@@ -430,29 +425,62 @@ export default function drawShader(shaders, seed, onLost) {
                 uploaded[i] = n;
             }
         });
-        const live = shaders.vars?.length ? shaders.live() : [];
+        const live = shaders.vars?.length ? shaders.live() : [], px = 1 / Math.min(w, h), mouse = pointer ? [pointer[0] / w, 1 - pointer[1] / h] : [.5, .5];
+        const aim = (buffer, wide, high, x, y) => {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+            gl.viewport(x, y, wide, high);
+        };
         const feed = at => {
-            gl.uniform2f(at.seed, seeds[0], seeds[1]);
+            gl.uniform2f(at.resolution, width, height);
+            gl.uniform2f(at.mouse, mouse[0] * width, mouse[1] * height);
+            gl.uniform1f(at.px, px);
+            gl.uniform2fv(at.seed, seeds);
             gl.uniform1f(at.time, t * 0.001);
+            gl.uniform1f(at.age, age - 1);
             if (at.vary) gl.uniform1fv(at.vary, shaders.values);
             if (at.var) gl.uniform1fv(at.var, live);
         };
-        blocks();
-        if (split) {
-            gl.disable(gl.BLEND);
-            gl.enable(gl.DEPTH_TEST);
+        gl.disable(gl.SCISSOR_TEST);
+        if (state || split) gl.disable(gl.BLEND);
+        if (state) {
+            if (!transfer) age = 0;
+            let due = (t - since) * .06 | 0;
+            if (!age || due < 0 || due > 3) {
+                due = age ? 3 : 1;
+                since = t - due / .06 - 8;
+            }
+            gl.activeTexture(gl.TEXTURE15 - 4);
+            const [{ entry: { program, uniforms: at }, buffer }] = past;
+            gl.useProgram(program);
+            feed(at);
+            if (!age) {
+                aim(buffer);
+                gl.clear(gl.COLOR_BUFFER_BIT);
+            }
+            const { steps } = state, from = age && hand || mouse;
+            for (let i = 1; i <= due * steps; i++, age++) {
+                hand = mouse.map((v, j) => lerp(i / due / steps, from[j], v));
+                aim(past[age + 1 & 1].buffer, state.x, state.y);
+                gl.bindTexture(gl.TEXTURE_2D, past[age & 1].texture);
+                gl.uniform1f(at.age, age);
+                gl.uniform1f(at.time, Math.max(since + (i / steps + .5) / .06, 0) * .001);
+                gl.uniform2f(at.mouse, hand[0] * width, hand[1] * height);
+                gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
+            since += due / .06;
+            hand = pointer && hand;
+            gl.bindTexture(gl.TEXTURE_2D, past[age & 1].texture);
         }
+        blocks();
+        if (split) gl.enable(gl.DEPTH_TEST);
         for (const pass of passes) {
-            const { spec, i } = pass, at = i || spec.timed ? t : 0, read = [live, width].join();
-            if (pass.t !== at || pass.read !== read) {
-                gl.bindFramebuffer(gl.FRAMEBUFFER, pass.buffer);
-                gl.viewport(0, 0, spec.width || width, spec === reaches && !split && pass.read === read ? 1 : spec.height || height);
+            const { spec, i, entry: { program, uniforms } } = pass, at = i || spec.timed ? t : 0, read = [live, width].join();
+            if (state || pass.t !== at || pass.read !== read) {
+                aim(pass.buffer, spec.width || width, spec === reaches && !split && pass.read === read ? 1 : spec.height || height);
                 pass.t = at;
                 pass.read = read;
-                gl.disable(gl.SCISSOR_TEST);
-                gl.useProgram(pass.entry.program);
-                feed(pass.uniforms);
-                gl.uniform2f(pass.uniforms.resolution, width, height);
+                gl.useProgram(program);
+                feed(uniforms);
                 if (i & 1) {
                     gl.depthMask(i < 2);
                     gl.clearBufferfv(gl.COLOR, 0, [1, 1, 1, 1.5]);
@@ -463,7 +491,7 @@ export default function drawShader(shaders, seed, onLost) {
                     gl.blendEquation(gl.MIN);
                 }
                 for (const light of i > 2 ? split.lights : [-1]) {
-                    gl.uniform1i(pass.uniforms.light, light);
+                    gl.uniform1i(uniforms.light, light);
                     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, i > 1 ? split.count : 1);
                 }
                 if (spec.parts) {
@@ -471,8 +499,6 @@ export default function drawShader(shaders, seed, onLost) {
                     gl.readPixels(reaches.width - reaches.parts, 0, reaches.parts, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
                     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
                 }
-                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-                gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
             }
             gl.activeTexture(pass.unit);
             gl.bindTexture(gl.TEXTURE_2D, pass.texture);
@@ -481,40 +507,31 @@ export default function drawShader(shaders, seed, onLost) {
         if (split) {
             gl.disable(gl.DEPTH_TEST);
             gl.blendEquation(gl.FUNC_ADD);
-            if (!surface.kind) gl.disable(gl.BLEND);
         }
+        if (surface.kind) gl.enable(gl.BLEND);
+        else gl.disable(gl.BLEND);
 
-        const { canvas } = surface, { slot } = drawing, [from, rows] = band || [0, height];
-        if (slot) {
-            gl.viewport(slot.x, slot.y, width, height);
-        } else if (canvas.width !== width || canvas.height !== height) {
+        const { canvas } = surface, { x, y } = drawing.slot || { x: 0, y: 0 }, [from, rows] = band || [0, height];
+        if (!drawing.slot && (canvas.width !== width || canvas.height !== height)) {
             canvas.width = width;
             canvas.height = height;
-            gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
         }
-        if (slot || band) {
-            gl.scissor(slot?.x || 0, (slot?.y || 0) + from, width, rows);
-            gl.enable(gl.SCISSOR_TEST);
-        } else {
-            gl.disable(gl.SCISSOR_TEST);
-        }
-        drawing.rect = slot ? [slot.x, canvas.height - slot.y - height, width, height] : [0, 0, width, height];
+        drawing.rect = [x, canvas.height - y - height, width, height];
+        aim(null, width, height, x, y);
+        gl.scissor(x, y + from, width, rows);
+        gl.enable(gl.SCISSOR_TEST);
         gl.useProgram(program);
-        if (slot) gl.uniform2f(uniforms.slot, slot.x, slot.y);
-        gl.uniform2f(uniforms.resolution, width, height);
-
+        gl.uniform2f(uniforms.slot, x, y);
         gl.clear(gl.COLOR_BUFFER_BIT);
         feed(uniforms);
-        gl.uniform3f(uniforms.drag, ...drag);
-        gl.uniform2f(uniforms.mouse, x / w * width, (1 - y / h) * height);
-        gl.uniform1f(uniforms.px, 1 / Math.min(w, h));
+        gl.uniform3fv(uniforms.drag, drag);
         if (!marks) {
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
             return true;
         }
         capture(points);
         gl.useProgram(entries[1].program);
-        gl.uniform2f(resolution, width, height);
+        gl.uniform2f(entries[1].uniforms.resolution, width, height);
         gl.bindVertexArray(quads);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, points);
         gl.bindVertexArray(null);
@@ -525,7 +542,7 @@ export default function drawShader(shaders, seed, onLost) {
         const turn = painting.then(async () => {
             const own = surface, rows = raster(h);
             if (!own || !rows || !raster(w)) return;
-            let step = marks || split || rows * raster(w) < BAND_PIXELS ? rows : 32, last;
+            let step = marks || split || state || rows * raster(w) < BAND_PIXELS ? rows : 32, last;
             own.painter = drawing;
             try {
                 for (let from = 0, band; from < rows; from += band) {
@@ -566,11 +583,10 @@ export default function drawShader(shaders, seed, onLost) {
     const first = surface;
     const warm = i => {
         if (surface !== first) return;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, passes[i - 1]?.buffer);
         if (marks && !i) return capture(1);
         blocks();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, passes[i - 1]?.buffer);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     };
     drawing.ready = Promise.all(entries.map((entry, i) => entry.ready ||= settle(surface, entry, () => warm(i), textures))).then(() => surface && !surface.disposed && !uniforms && bind(), e => {
         dispose();

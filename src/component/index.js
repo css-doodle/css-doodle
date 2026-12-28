@@ -62,7 +62,7 @@ function serializeDoodle(root) {
 }
 
 function mountFilterDefs(parent, markup, slot) {
-    let holder = [...parent.children].find(el => el.localName === 'ft');
+    let holder = [...parent['children']].find(el => el.localName === 'ft');
     if (!markup) {
         holder?.remove();
         return null;
@@ -553,7 +553,7 @@ if (typeof HTMLElement !== 'undefined') {
         report(warnings, source) {
             if (fonts.wait?.length) return;
             for (let warning of warnings) {
-                let { message, pos, index } = warning;
+                let { message, pos, 'index': index } = warning;
                 let name = /^unused (\S+)$/.exec(message)?.[1];
                 if (name && reads(this._code || '', name)) continue;
                 if (!this.triggerEvent('warn', warning)) continue;
@@ -753,7 +753,7 @@ if (typeof HTMLElement !== 'undefined') {
             `;
             if (filter) {
                 let canvas = this.shadowRoot.querySelector('canvas');
-                for (let el of canvas.children) el.setAttribute('drawable', '');
+                for (let el of canvas['children']) el.setAttribute('drawable', '');
                 canvas.onpaint = () => drawChildren(canvas);
             }
             if (hasTransition) {

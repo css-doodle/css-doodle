@@ -34,6 +34,7 @@ test('a custom symbol, as used by @grid', () => {
     assert.deepEqual(group('5/100%'), ['5', '100%']);
     assert.deepEqual(group('5 / calc(100% / 5)'), ['5', 'calc(100% / 5)']);
     assert.deepEqual(group('5x10 / @r(100px)'), ['5x10', '@r(100px)']);
+    assert.deepEqual(parseValueGroup('a constructor b', { symbol: 'constructor', noSpace: true }), ['a', 'b']);
 });
 
 test('space as the symbol makes commas part of the value', () => {

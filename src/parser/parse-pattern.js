@@ -28,7 +28,7 @@ function doodleOf(tokens) {
 }
 
 function readMatchBlocks(iter, head) {
-    let name = textOf(head);
+    let name = textOf(head).trim();
     if (/^texture\w*$/.test(name)) {
         let body = readRaw(iter), start = 0, depth = 0;
         while (body.at(-1)?.isSymbol(';') || body.at(-1)?.isSpace()) body.pop();
@@ -36,6 +36,7 @@ function readMatchBlocks(iter, head) {
         let inner = doodleOf(body.slice(start));
         return [{ type: 'texture', name, value: still(inner ? textOf(body.slice(0, start)) + textOf(inner) : textOf(body)) }];
     }
+    if (name === 'state') return [{ type: name, value: textOf(inlineTextures(readRaw(iter))) }];
     let match = readMatch(iter, head, pattern);
     if (match) return [match];
     let loops = loopHeads(scan(still(textOf(head)))).map(([word, count]) => ({ type: 'block', name: 'repeat', args: [`${count} as ${word}`], from: 1 }));

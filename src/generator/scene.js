@@ -4,7 +4,7 @@ import { compile as parse, float } from './glsl-math-transformer.js';
 import { outline } from './shapes.js';
 import { away, segments } from './tiling.js';
 import { bounds, lists, hull } from './polygon.js';
-import { HELPERS, DERIVATIVES, NAME, cssColor, colorReader, compileValue, words } from './pattern.js';
+import drawPattern, { HELPERS, DERIVATIVES, NAME, cssColor, colorReader, compileValue, words } from './pattern.js';
 import { reads, used, still } from '../parser/parse-body.js';
 import { glsl } from '../lib/tagged-template.js';
 import { memo } from '../lib/cache.js';
@@ -40,13 +40,6 @@ const HOLD = glsl`
 `;
 
 const SCENE_HELPERS = glsl`
-    vec4 g_op(vec4 a, vec4 b, float k, float sa, float sb) {
-        a.w *= sa;
-        b.w *= sb;
-        k = max(k, 1e-6);
-        float h = clamp(0.5 + 0.5 * (b.w - a.w) / k, 0.0, 1.0);
-        return vec4(mix(b.rgb, a.rgb, h), sa * (mix(b.w, a.w, h) - k * h * (1.0 - h)));
-    }
     vec3 g_rotate(vec3 p, vec3 k, float a) {
         k = normalize(k);
         return mix(k * dot(k, p), p, cos(a)) - cross(k, p) * sin(a);
@@ -54,10 +47,6 @@ const SCENE_HELPERS = glsl`
     float g_ellipsoid(vec3 p, vec3 r) {
         float k0 = length(p / r);
         return max(k0 * (k0 - 1.0) / length(p / (r * r)), length(p) - max(r.x, max(r.y, r.z)));
-    }
-    float g_cylinder(vec3 p, float r, float h) {
-        vec2 d = vec2(length(p.xz) - r, abs(p.y) - h);
-        return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
     }
     float g_cone(vec3 p, float h, float r1, float r2) {
         vec2 q = vec2(length(p.xz), p.y), k1 = vec2(r2, h), k2 = vec2(r2 - r1, 2.0 * h);
@@ -83,7 +72,7 @@ const SCENE_HELPERS = glsl`
         return mat3(x, y, cross(x, y));
     }
     vec3 g_tap(int k) {
-        return 2.0 * vec3(float(((k + 3) >> 1) & 1), float((k >> 1) & 1), float(k & 1)) - 1.0;
+        return 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;
     }
     vec2 g_slab(vec3 o, vec3 r, vec3 lo, vec3 hi) {
         vec3 a = (lo - o) / (r + 1e-9), b = (hi - o) / (r + 1e-9);
@@ -258,8 +247,8 @@ function checkAll(node, warn, unread, code, shades, copy) {
 
 export default function drawScene(code, extra, report = () => {}) {
     let said = new Set(), warn = message => said.has(message) || (said.add(message), report(message)), live = [];
-    let tree = readShapes(code, warn, { parens: true });
-    let root = { name: 'union', rows: [], children: tree.children }, camera = {};
+    let tree = readShapes(code, warn, { parens: true }), past = tree.children.findLast(n => n.name === 'state')?.code;
+    let root = { name: 'union', rows: [], children: tree.children.filter(n => n.code == null) }, camera = {};
     for (let r of tree.rows) {
         if (/^(view|perspective|zoom|light|shadow|ambient|orbit|eye|look|sky|finish)$/.test(r.name)) camera[r.name] = r.value;
         else root.rows.push(r);
@@ -291,8 +280,8 @@ export default function drawScene(code, extra, report = () => {}) {
     };
     let build = (dist, warn, fit, drop = fit, store) => {
         let counter = 0, sites = 0, slots = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, shade, cut, held, open, loose, vague, ball, sym, endless;
-        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
-        let names = { __proto__: null, t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
+        let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', u_state: 'sampler2D', 'vec3(0.0)': 'vec3' };
+        let names = { __proto__: null, state: past && 'u_state', age: past && 'u_age', t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
         let unknown = colorReader(extra, name => warn(`unknown ${name}`));
         let next = () => `g_${++counter}`;
         let cell, keep = (type, code) => {
@@ -444,7 +433,9 @@ export default function drawScene(code, extra, report = () => {}) {
                 }
                 out = head + glsl`
                     ${own && !vague ? `{\nint ${i} = ${own};` : `for (int ${i} = 0; ${i} < ${same ? 1 : X * Y}; ${i}++) {`}
-                        float ${n} = float(${i} + 1), ${nx} = float(${i} % ${X} + 1), ${ny} = float(${i} / ${X} + 1);
+                        float ${n} = float(${i} + 1);
+                        float ${nx} = float(${i} % ${X} + 1);
+                        float ${ny} = float(${i} / ${X} + 1);
                 ` + '\n' + out + '}\n';
             }
             names = outer;
@@ -748,7 +739,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 ball[3] = +r1 + +r2;
             } else if (name === 'cylinder') {
                 h = get('height')[0] || '0.5';
-                d = glsl`g_cylinder(${p}, ${r1 ||= '0.2'} - ${k}, ${h} * 0.5 - ${k}) - ${k}`;
+                d = glsl`rect(vec2(length(${p}.xz), ${p}.y), vec2(2.0 * ${r1 ||= '0.2'}, ${h}) - 2.0 * ${k}) - ${k}`;
                 ball[3] = Math.hypot(r1, h / 2);
             } else if (name === 'cone') {
                 h = get('height')[0] || '0.4';
@@ -880,7 +871,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return { out, result, base: +angles[1] || 0 };
     };
     let full = build(false, warn);
-    let timed = code => /(?<![\w.])t\b/.test(code.join('\n'));
+    let timed = code => past || /(?<![\w.])t\b/.test(code.join('\n'));
     if (eye && !drags && turn + tilt == '0.00.0' && depth != '0.0' && lights[0] && !lights[3] && timed([full.out, eye, look, ...lights.flat()])) {
         build(true, () => {});
         split = true;
@@ -897,13 +888,14 @@ export default function drawScene(code, extra, report = () => {}) {
     let drawn = [full.out, full.result, ambient, sky, finish, ...lights.flat()].join('\n');
     if (!lights.length && /\bsun\b/.test(drawn)) warn('no light');
     let lens = [turn, tilt, depth, zoom, shadow, wide, eye, look];
-    let usesTime = timed([drawn, fit.out, ...lens]);
+    let usesTime = /(?<![\w.])t\b/.test([drawn, fit.out, ...lens].join('\n'));
     let slopes = DERIVATIVES.test(drawn), ranged = /\bg_whi\b/.test(bare.out);
     let views = ranged && (turn != '0.0' || tilt != '0.0') ? 12 : 6;
     let size = Math.hypot(...fit.ball.slice(0, 3)) + fit.ball[3], shrink = float(isFinite(size) ? +Math.min(Math.max(1, size * size / 100), 10).toFixed(3) : 1), span = parts ? 'g_span' : shrink;
     let consts = code => [...arrays].filter(([, v]) => new RegExp(`\\b${v}\\b`).test(code)).map(([array, v]) => `const ${array.match(/^\w+/)} ${v}[] = ${array};`).join('\n');
     let shown = [drawn, cells.code, bare.out, bare.result, ...lens].join('\n'), emitted = [shown, fit.out, fit.result].join('\n');
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
+    if (!past && /\bg_state\b/.test(emitted)) warn('missing state');
     let cols = Math.ceil(Math.sqrt(fields.size)), rows = Math.ceil(fields.size / cols);
     let packed = table.length > MAX_SLOTS;
     let common = glsl`
@@ -961,6 +953,7 @@ export default function drawScene(code, extra, report = () => {}) {
             return c;
         }
     `;
+    past &&= drawPattern(past, extra, warn, false, { vars: live, types: eye && { eye: 'vec3', ray: 'vec3' }, gaze: eye && gaze + (depth == '0.0' ? glsl`vec3 eye = ${eye} + g_ev * vec3(mouse / ${zoom} * length(g_ez), 0.0), ray = -g_ev[2];` : glsl`vec3 eye = ${eye}, ray = g_ev * vec3(mouse / ${zoom}, -${depth});`) });
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let fin = c => finish ? `(color = ${c}, g_finish())` : c;
     let miss = sky ? `vec4(${fin('sky')}, 1.0)` : 'vec4(0.0)', lit = self || shiny ? '' : SHADE;
@@ -1317,5 +1310,5 @@ export default function drawScene(code, extra, report = () => {}) {
         gl_Position = g_ball.w > 1e4 ? vec4(0.0) : side < r ? vec4(c, 1.0, 1.0) : vec4(v.xy * ${depth} * 2.0 * g_px / u_resolution, 8.02e-4 * g_k + v.z, -v.z);
     }
     `;
-    return { vertex: split ? '' : vertex, fragment: fragment(split ? 4 : 0), split: split && { cards, count: parts, lights: [...lights.keys()], layers: (shadow ? [1, 2, 3] : [1, 2]).map(fragment) }, probe, reaches, cells: cells.width && { ...cells, code: cellsProbe, timed: timed([cells.code, eye, look]) }, table, vars: live, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
+    return { state: past, vertex: split ? '' : vertex, fragment: fragment(split ? 4 : 0), split: split && { cards, count: parts, lights: [...lights.keys()], layers: (shadow ? [1, 2, 3] : [1, 2]).map(fragment) }, probe, reaches, cells: cells.width && { ...cells, code: cellsProbe, timed: timed([cells.code, eye, look]) }, table, vars: live, textures: fields.size ? [{ name: 'u_sdf', value: atlas(fields, cols, rows) }] : [], drag: drags && [full.base * Math.PI / 180, drag.includes('zoom')] };
 }

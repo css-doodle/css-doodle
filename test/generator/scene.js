@@ -82,7 +82,7 @@ test('a scene without shapes draws nothing', () => {
 
 test('sizes are attributes', () => {
     assert.match(scene('box { size: .1 .2 .3 }').body, /rect\(p, vec3\(\.1, ?\.2, ?\.3\) - 2\.0 \* 0\.0\) - 0\.0/);
-    assert.match(scene('cylinder { r: .1; height: .4 }').body, /g_cylinder\(p, \.1 - 0\.0, \.4 \* 0\.5 - 0\.0\) - 0\.0/);
+    assert.match(scene('cylinder { r: .1; height: .4 }').body, /rect\(vec2\(length\(p\.xz\), p\.y\), vec2\(2\.0 \* \.1, \.4\) - 2\.0 \* 0\.0\) - 0\.0/);
     assert.match(scene('cone { r: .2 .1; height: .3 }').body, /g_cone\(p, \.3 \* 0\.5, \.2, \.1\)/);
     assert.match(scene('capsule { from: 0 0 0; to: 0 .3 0; r: .05 .01 }').body, /g_capsule\(p, vec3\(0\.0, 0\.0, 0\.0\), vec3\(0\.0, \.3, 0\.0\), vec2\(\.05, \.01\)\)/);
     assert.match(scene('torus { r: .3 .05 }').body, /length\(p\.xz\) - \.3, p\.y\)\) - \.05/);
@@ -319,7 +319,7 @@ test('*N and *XxY make copies with n, N, nx and ny', () => {
     let { body, warnings } = scene('box*5x3 { size: .05; move: nx * .1, ny * .1, n / N }');
     assert.deepEqual(warnings, []);
     assert.match(body, /for \(int (g_\d+) = 0; \1 < 15; \1\+\+\)/);
-    assert.match(body, /= float\(g_\d+ % 5 \+ 1\), g_\d+ = float\(g_\d+ \/ 5 \+ 1\)/);
+    assert.match(body, /= float\(g_\d+ % 5 \+ 1\);\s+float g_\d+ = float\(g_\d+ \/ 5 \+ 1\)/);
     // no copies draw nothing, as in @shape
     assert.deepEqual(scene('sphere*0; box;').warnings, []);
     assert.doesNotMatch(scene('sphere*0; box;').body, /length\(|for \(/);
@@ -1233,4 +1233,16 @@ test('noise() in a short scene keeps its cell between steps where that saves wor
     assert.equal(kept(`sdf { d: noise(p.x${' + 1'.repeat(15)}) }`), '0');
     assert.doesNotMatch(scene(hills).probe, /g_noise/);
     assert.doesNotMatch(scene(hills + 'sphere { r: .1; move: .1 .2 .3 }'.repeat(60)).fragment, /g_noise/);
+});
+
+test('a state in a scene reads the pointer from its eye, and its copies read it once per ray', () => {
+    let { state, split, vars } = draw('state { grid: 3x1; fill: eye - ray * eye.y / ray.y; } eye: 0 5 9; look: 0 0 0; light: 1 1 1; sdf { d: p.y } box*3 { h: state(n).x; size: .2 h .2; move: n var(--y) 0 }', extra);
+    assert.deepEqual([state.x, state.y], [3, 1]);
+    assert.match(state.fragment, /vec3 eye = [^;]*, ray = [^;]*\bmouse\b/);
+    assert.deepEqual(vars, ['--y']);
+    assert.match(split.layers[0], /if \(g_new\) \{[^}]*= float\(g_\d+ \+ 1\);[^}]*= g_state\(g_\d+\)\.x;\n\}/);
+    assert.deepEqual(scene('state { grid: 3x1; fill: x; } sphere*3 { r: state(n).x + age }').warnings, []);
+    assert.deepEqual(scene('sphere { r: state(1).x }').warnings, ['missing state']);
+    assert.deepEqual(scene('union { state { fill: x; } sphere; }').warnings, ['unknown state']);
+    assert.doesNotMatch(draw('state { fill: t; } sphere { r: state(1).x }', extra).fragment, /t = u_time/);
 });
