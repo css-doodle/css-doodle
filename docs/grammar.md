@@ -684,7 +684,7 @@ dir       = [ 'auto' | 'reverse' ] [ expression [ 'deg' | 'rad' | 'grad' | 'turn
 
 `@nth`, `@row`, `@col` and `@depth` match a cell that satisfies any of
 their `an-plus-b`. `dir` turns the cells of a
-[`@plot`](languages.md#plots).
+[`@plot`](languages.md#plot).
 
 ## 11. Error recovery
 

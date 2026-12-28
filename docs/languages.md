@@ -7,19 +7,24 @@ shares.
 
 **Contents**
 
-1. [SVG](#1-svg): `@svg`, `@svg-filter` and `@arc`
-2. [Shapes](#2-shapes): [`@shape` and `@plot`](#shape),
-   [`@tile`](#tiles), [`@scene`](#scene)
+1. [SVG](#1-svg): `@svg`, [`@svg-filter`](#svg-filter), [`@arc`](#arc)
+2. [Shapes](#2-shapes): [`@shape`](#shape),
+   [`@svg-polygon`](#svg-polygon), [`@plot`](#plot), [`@tile`](#tile)
 3. [Paint](#3-paint): `@paint`
+4. [Scene](#4-scene): `@scene`
 
 ## 1. SVG
 
-`@svg` draws an SVG image from nested blocks.
+`@svg` draws an SVG from nested blocks. It is an image in `background`
+or `mask`, and the element itself in `@content`. SVG markup works in
+place of a body, `@svg(<svg>…</svg>)`. Elements that run or load code,
+such as `script` and `iframe`, and `on…` attributes are dropped.
 
 ### Elements
 
 - A block is an element and its rows are its attributes; `g circle` and
   `g > circle` both nest. Names are case-sensitive, as in SVG.
+- Several elements share a body: `circle, rect { … }`.
 - A bare name, `feMergeNode;`, is an empty element, except right after a
   row, where it continues the value: `values: 1; 2; 3`.
 - Several names split a value at spaces or commas: `x, y: 1 2`.
@@ -29,6 +34,8 @@ shares.
   as do siblings of one name and `#id`.
 - `content:` adds its text, markup included.
 - `style: { … }` and `style fill: red` add to the `style` attribute.
+- `style { … }` is a stylesheet for the image, and `style circle { … }`
+  one rule of it.
 - `viewBox` takes four numbers, one, `0 0 n n`, or two, `0 0 w h`, and
   `padding n` grows it.
 
@@ -43,6 +50,7 @@ grid, and `$(…)` reads them bare: `circle*3 { r: $(n * 2) }`.
 `--name: value` sets a variable where it stands, once per copy. Blocks
 don't scope it, and the latest value wins:
 `circle*3 { --i: @n; r: $(i * 2) }` gives radii 2, 4 and 6.
+`--c, fill: red` sets the variable and the attribute at once.
 
 ### Conditions
 
@@ -78,8 +86,9 @@ and work as in `@shape`.
 `animate r: 1; 5 / 2s ease-in-out infinite` adds an `<animate>`: values
 before `/`, a single value animating `to` it, and timing after, read
 like the CSS `animation` shorthand. `animate transform: rotate 0; 90`
-makes an `<animateTransform>` of that `type`. `draw: 2s` draws a shape's
-stroke along its length.
+makes an `<animateTransform>` of that `type`. `draw: 2s`, or `animate`
+with no attribute, `animate: 2s`, draws a shape's stroke along its
+length.
 
 | Timing word                      | Becomes                                |
 | -------------------------------- | -------------------------------------- |
@@ -92,8 +101,9 @@ stroke along its length.
 
 ### @svg-filter
 
-`@svg-filter` builds a filter from short commands. Inside `@svg` it is a
-block value: `filter: @svg-filter(blur: 4)`.
+`@svg-filter` builds a filter from short commands, for `filter` or
+`backdrop-filter`. Inside `@svg` it is a block value:
+`filter: @svg-filter(blur: 4)`.
 
 ```css
 filter: @svg-filter(
@@ -105,94 +115,97 @@ filter: @svg-filter(
 
 | Command                          | Effect                                     |
 | -------------------------------- | ------------------------------------------ |
-| `frequency: x [y]`               | makes turbulence, with `octave` and `seed` |
+| `frequency: x [y]`               | makes turbulence, with `octave` and `seed`, the doodle's by default |
 | `scale`                          | displaces by the turbulence                |
 | `blur`, `erode`, `dilate`        | add their primitive                        |
 | `region: x [y] / width [height]` | the filter region; one percentage grows every side, `20%` by default |
 | `channels { … }`                 | an `feColorMatrix`                         |
 
+- **Short form.** `@svg-filter(.02, 30)` takes the values of
+  `frequency`, `scale`, `octave`, `seed`, `blur`, `erode` and `dilate`
+  in that order, and `scale=30` names one.
+- **Primitives.** SVG's own, `feGaussianBlur { … }`, may stand between
+  the commands, and `<filter>` markup works in place of a body.
 - **Order.** Adjacent commands form a group, emitted as dilation,
   erosion, blur, turbulence, then displacement; any other row or a block
   starts the next. `scale` displaces the last primitive before its
   turbulence, or `SourceGraphic`.
 - **Channels.** Each output channel, `r`, `g`, `b` or `a`, is a sum of
   input channels and constants, all reading the original input:
-  `r: b; b: r` swaps red and blue.
+  `r: b; b: r` swaps red and blue. A channel not set stays as it is.
 
 ### @arc
 
 `@arc(r: 40; from: 0; to: 120; at: 50 50)` is the path data of an arc
-for `d:`, `r` one or two radii and `at` the center; in short,
-`@arc(40 at 50 50, 0 to 120)`.
+for `d:`, `r` one or two radii and `at` the center, `0 0` by default; in
+short, `@arc(40 at 50 50, 0 to 120)`.
 
 - Angles are degrees, or take a unit, `.5turn`, clockwise from three
-  o'clock, `0` to `360` by default.
+  o'clock, `0` to `360` by default. From a larger angle to a smaller the
+  arc runs counterclockwise.
+- The short form takes several ranges, `@arc(40, 0 to 90, 180 to 270)`,
+  each a piece of its own.
 - The arc continues the current path, its first `L` an `M` at the start,
   so `@arc(r: 40; to: 90) L 0 0 Z` is a pie slice.
 
 ## 2. Shapes
 
 `@shape` draws 2D outlines for `clip-path` or `@svg`, and `@plot`,
-`@tile` and `@svg-polygon` read the same body. `@scene` draws a 3D model
-as an image.
-
-|            | `@shape`                                               | `@scene`                                        |
-| ---------- | ------------------------------------------------------ | ----------------------------------------------- |
-| Space      | the box is 2 across, `0 0` at its center               | the shorter side shows 1 unit around the origin |
-| Attributes | `round`, `smooth`, `fill-rule`, `unit`, `seed`, `turn` | `round` on `box`, `cylinder` and `polygon`, `smooth`, `fill`, `shade`, `shine`, `light: none` |
+`@tile` and `@svg-polygon` read the same body. The box is 2 across,
+`0 0` at its center and `y` up. [`@scene`](#4-scene) builds its 3D model
+from such a body too.
 
 ### Rows
 
 A row is a step, an attribute of its shape, or a variable its block
-reads: `k: .3; sphere { r: k }`. Unknown shapes and names nothing reads
+reads: `k: .3; circle { r: k }`. Unknown shapes and names nothing reads
 are reported.
 
 **Steps** run in the order written, each on the shape so far, a preset's
 own first: `scale: .5; move: .5 0` halves the shape, then moves it a
-quarter of the box right. `y` points up. The parts of `move` and `scale`
-split at spaces or commas, an operator keeping its operands, so
-`move: .5 -.25` has two.
+quarter of the box right. The parts of `move` and `scale` split at
+spaces or commas, an operator keeping its operands, so `move: .5 -.25`
+has two.
 
-| Step                       | Effect                                             |
-| -------------------------- | -------------------------------------------------- |
-| `move: x y`                | moves the shape                                    |
-| `rotate: angle`            | turns it counterclockwise, in degrees; in `@scene`, `rotate: [axis] angle, …`, and `x 60, z 20` turns around `x`, then `z` |
-| `scale: x [y]`             | scales it                                          |
-| `mirror: x y`              | keeps the shape and its copies with `x`, `y` or both negated as one shape |
-| `grow: d`                  | pushes the outline out by `d`, or in when negative |
-| `frame: w`                 | keeps a band `w` wide inside the outline           |
-| `repeat`, `place`, `twist` | in `@scene` only: see [Solids](#solids) and [Scattering](#scattering) |
+| Step            | Effect                                             |
+| --------------- | -------------------------------------------------- |
+| `move: x y`     | moves the shape                                    |
+| `rotate: angle` | turns it counterclockwise, in degrees              |
+| `scale: x [y]`  | scales it                                          |
+| `mirror: x y`   | keeps the shape and its copies with `x`, `y` or both negated as one shape |
+| `grow: d`       | pushes the outline out by `d`, or in when negative |
+| `frame: w`      | keeps a band `w` wide inside the outline           |
 
-**Attributes** are the other rows, the last one winning.
+**Attributes** are the other rows, the last one winning: `round`,
+`smooth`, `fill-rule`, `unit`, `seed` and `turn`.
 
 **Several names** split a value as `move` does: `x, y: cos(t) sin(t)`.
 
-**Signs and angles.** A `-` before a name negates its value, and only
-the angle of a `rotate`: `-move: .5 0`. `rotate` takes degrees, though a
-call such as `sin(90deg)` takes radians.
+**Signs and angles.** A `-` before a name negates its value:
+`-move: .5 0`. `rotate` takes degrees or `.25turn`, though a call such
+as `sin(90deg)` takes radians.
 
 ### Match blocks
 
 `match` sets rows where a test holds, as in `@paint`:
-`sphere*6 { r: .1; match(n > 3) { r: .2 } }`. Elsewhere a row keeps the
+`circle*6 { r: .1; match(n > 3) { r: .2 } }`. Elsewhere a row keeps the
 value set earlier in the same body, so it needs one; `move`, `rotate`,
-`scale`, `grow` and `twist` need none. The body holds rows and `match`
-blocks only.
+`scale` and `grow` need none. The body holds rows and `match` blocks
+only.
 
 ### Groups
 
 A group joins whole shapes, and its own rows apply to the joined shape.
 
 - `union` joins all of its shapes, and `intersect` keeps what they
-  share.
+  share. Shapes side by side with no group around them are a `union`.
 - `subtract` takes the rest from the first:
   `subtract { circle; circle { scale: .9; move: .45 .135 } }` is a
   crescent.
-- `exclude` keeps what an odd number of shapes cover, in 2D only.
+- `exclude` keeps what an odd number of shapes cover.
 - `smooth: r` rounds where shapes meet with a curve of radius `r`.
 - A group name before a shape holds it: `exclude circle*8 { … }` ≡
-  `exclude { circle*8 { … } }`. In `@scene` that shape cannot be a body
-  in parentheses.
+  `exclude { circle*8 { … } }`.
 
 ### Reuse
 
@@ -206,17 +219,16 @@ subtract { circle; #hole { move: .5 0 } }
 ```
 
 The id goes right after the name, before or after a count; a space
-before `#` starts a new shape. In `@scene` a body in parentheses cannot
-have one.
+before `#` starts a new shape.
 
 **Functions.** A [function](grammar.md#function-definitions) call pastes
 its body, so a function meant as one shape wraps it in parentheses. It
 then takes a count and a block as a name does:
 
 ```text
---leg(r): (capsule { … r: $r })
-$leg(.1)*4 { rotate: y n * 90 }
-                             ≡  union*4 { capsule { … r: .1 } rotate: y n * 90 }
+--dot(r): (circle { r: $r; move: 0 .5 })
+$dot(.1)*4 { rotate: n * 90 }
+              ≡  union*4 { circle { r: .1; move: 0 .5 } rotate: n * 90 }
 ```
 
 **Stored bodies.** A custom property holding a body in parentheses works
@@ -235,10 +247,9 @@ or override it: `--gear: (points: 4n; r: 1, .5)` and
 `text:` is its text, traced in the `font:` style, weight and family;
 `path:` is SVG path data. Both fit the box by their ink,
 `@plot.hex(text: A; font: 900 serif)`,
-`@shape(path: M12 2 L22 22 H2 Z)`, except in a `lathe`, where a path
-keeps its own `x = 0` as the axis and text starts at it. A size in `em`
-sets text by the font instead, 1em the box. A quoted `text:` keeps its
-commas, `;` and parentheses.
+`@shape(path: M12 2 L22 22 H2 Z)`. A size in `em` sets text by the font
+instead, 1em the box. A quoted `text:` keeps its commas, `;` and
+parentheses.
 
 ### @shape
 
@@ -267,9 +278,10 @@ take a number, held to its range, as in `star 6 .3`:
 
 | Row           | Value                                                      |
 | ------------- | ---------------------------------------------------------- |
-| `r`, `x`, `y` | expressions in the angle `t`, evaluated at each point      |
+| `r`           | the distance from the center, 1 by default, an expression in the angle `t`, 0 to 2π |
+| `x`, `y`      | the point itself in place of `r`, `cos(t)` and `sin(t)` by default |
 | `t`           | an expression that replaces the angle, `t: t / 2`          |
-| `points`      | the number of points around the circle, 180 by default if `r`, `x` or `y` reads `t` or `random()`, else 3; or a list of corners, `0 1, 1 -1, -1 -1` for a triangle |
+| `points`      | the number of points around the circle, 180 by default if `r`, `x` or `y` reads `t` or `random()`, else 3, and 3600 at most; or a list of corners, `0 1, 1 -1, -1 -1` for a triangle |
 | `turn`        | how many times the points go around, 1 by default: `points: 5; turn: 2` is a pentagram |
 | `unit`        | the unit of the points: see below                          |
 | `seed`        | the draw of `random()` and `@R.t`, the doodle's by default |
@@ -294,18 +306,45 @@ as far as the sides allow.
 from 0 to 2π along the outline.
 
 **Group outlines** are cut where they cross, and a body with a group
-draws only the group. `points` at the top then spreads that many points
-over the outlines by length, so groups with the same count morph in
-`@keyframes`.
+draws only the group, of up to 64 shapes, copies counted. `points` at
+the top then spreads that many points over the outlines by length, so
+groups with the same count morph in `@keyframes`.
 
 **Noise.** `@R.t(from, to)` writes a closed noise curve in `t`:
 `r: @R.t(.8, 1)`.
 
-#### Plots
+**Result.** `@shape` gives a `polygon()`, or a smooth `shape()` for
+corners with `round` and for expressions without `points`, unless
+`grow`, `frame` or `mirror` changes the outline. `@shape(circle)` alone
+is an `ellipse()`. CSS animates between two results of the same kind
+with the same number of points.
+
+### @svg-polygon
+
+`@svg-polygon(star; stroke-width: .05)` draws the outline as an SVG
+image, so it can have a stroke. It takes the rows of `@shape` but
+`frame`, and these, in units of the box:
+
+| Row            | Value                                                 |
+| -------------- | ----------------------------------------------------- |
+| `stroke`       | `currentColor` by default, which is black in an image |
+| `stroke-width` | `.01` by default                                      |
+| `fill`         | `none` by default                                     |
+| `padding`      | the space around the box, half of `stroke-width` by default |
+
+Other rows that start with `stroke`, `fill`, `clip`, `marker`, `mask`,
+`animate` or `draw` go to the element as in `@svg`.
+
+### @plot
 
 `@plot` spreads its cells along the outline, reading only its points.
-`@plot.scatter`, `@plot.hex`, `@plot.grid` and `@plot.penrose`, like
-`@tile`, fill the region and leave its holes empty.
+
+- Each cell takes the next point, as does each step of an `@m` or copy
+  in `@svg` around the call.
+- `points: n` gives `n` points at once, a list for `@place`, `points` in
+  `@svg` or `place` in `@scene`.
+- `@Plot` gives plain numbers in place of percentages, `0 0` at the
+  center and `y` down.
 
 `@place: @plot(…)` also turns each cell to point away from the shape's
 center:
@@ -317,22 +356,31 @@ center:
 | `auto 90deg` | away from the center, with an angle added    |
 | an angle     | the same for every cell, upright at `-90deg` |
 
-The filling kinds turn their cells only when `dir` is set, and with
+**Filling kinds.** `@plot.scatter`, `@plot.hex`, `@plot.grid` and
+`@plot.penrose` fill the region instead, a circle by default, and leave
+its holes empty, one point per cell. `scatter` spreads random points,
+and the others give the centers of that lattice's pieces, which
+`jitter`, `shift`, `op` and `star` move. Their commands are those of
+[`@tile`](#tile). They turn their cells only when `dir` is set, and with
 `points` none turn.
 
-#### Inside @svg
+### @tile
 
-`@shape`, `@plot` and `@tile` give plain numbers inside `@svg`, the box
-2 across, `0 0` at its center and `y` down. Place them with
-`viewBox: -1 -1 2 2`. `@shape` gives path data, `@tile` the next piece's
-path data for each copy, and `@plot` the next point as `x y`.
+`@tile(…)` fills a region with pieces, one per cell. The body is the
+region, `square` by default, and a variant chooses the kind of piece,
+`@tile.hex(…)`:
 
-### Tiles
-
-`@tile(…)` and the filling `@plot` variants read the body as the region
-to fill, `square` by default for `@tile`. A variant chooses the kind,
-`@tile.hex(…)`: `slice`, the default, `voronoi`, `delaunay`, `grid`,
-`hex`, `triangle`, `cube`, `penrose` or `circle`.
+| Kind       | Pieces                                             | `@tile.k`                            |
+| ---------- | -------------------------------------------------- | ------------------------------------ |
+| `slice`    | the box cut by straight lines, the default         | 1                                    |
+| `voronoi`  | the areas around scattered points, filling the box | from 1, never the same as a neighbor |
+| `delaunay` | triangles between scattered points                 | 1                                    |
+| `grid`     | squares                                            | 1                                    |
+| `hex`      | hexagons                                           | 1                                    |
+| `triangle` | triangles                                          | 1 pointing down, 2 up                |
+| `cube`     | hexagons split into three rhombs                   | 1 top, 2 left, 3 right               |
+| `penrose`  | the rhombs of a Penrose tiling                     | 1 thin, 2 thick                      |
+| `circle`   | packed circles, the largest first                  | 1                                    |
 
 | Command         | Kinds                                                   | Value                                                    |
 | --------------- | ------------------------------------------------------- | -------------------------------------------------------- |
@@ -356,173 +404,59 @@ to fill, `square` by default for `@tile`. A variant chooses the kind,
 `d` is the distance from the region's outline, 1 being half the shorter
 side: `size: .2 + d * 6` packs small circles against the outline.
 
+**Edges.** In `edge` and `slide`, `t` runs from 0 to 2π along the edge,
+`e` numbers its direction from 1, and `x`, `y` are its midpoint. They
+have no effect with `op` or `star`.
+
+**Operators.** `d` is dual, `a` ambo, `t` truncate, `k` kis, `e` expand,
+`b` bevel and `s` snub. `g`, `j` and `o` count as two of the five, `m`
+as three. Afterwards `@tile.k` is 1 for the original pieces, 2 for new
+ones at their corners and 3 for those along their edges.
+
 **Pieces.** A cell with a piece reads:
 
 | Function                         | Value              |
 | -------------------------------- | ------------------ |
 | `@tile.x`, `@tile.y`, `@tile.xy` | the piece's center |
-| `@tile.k`                        | its kind           |
+| `@tile.k`                        | its number in the table of kinds; with `pair`, that of its turn |
 | `@tile.r`                        | the radius of the largest circle about the center inside it, in percent of the shorter side |
 
+They are empty in a cell without a piece.
+
 **Placement.** A rule that makes a piece sets `@place: center` and
-`@size: 100%` unless the doodle sets them. `@place: @tile.circle(…)`
-places the cell at its piece's center instead.
+`@size: 100%` unless the doodle sets them, and `transform-origin` to the
+piece's center. `@place: @tile.circle(…)` places the cell at its piece's
+center instead.
 
-**Lattice points.** `@plot.hex(…)`, `@plot.grid(…)` and
-`@plot.penrose(…)` give the centers of that lattice's pieces inside the
-region, one per cell, as `@plot.scatter(…)` does; `jitter`, `shift`,
-`op` and `star` move them.
+### Inside @svg
 
-### @scene
-
-`@scene` raymarches its model in WebGL into an image, with the math of
-[`@paint`](#3-paint): `p` is the point in the shape's own space, `t` the
-time in seconds, and `random()` differs from copy to copy. An animated
-scene, or one with `orbit`, draws best in `@content`.
-
-#### Solids
-
-| Solid       | Rows                                     |
-| ----------- | ---------------------------------------- |
-| `sphere`    | `r`                                      |
-| `ellipsoid` | `r: x y z`                               |
-| `box`       | `size`                                   |
-| `cylinder`  | `r`, `height`                            |
-| `cone`      | `r: r1 r2`, `height`                     |
-| `torus`     | `r: R r`                                 |
-| `capsule`   | `from`, `to`, `r`                        |
-| `polygon`   | `points` or a `@shape` body, and `depth` |
-| `lathe`     | `points` or a `@shape` body              |
-| `plane`     | none                                     |
-| `sdf`       | `d`                                      |
-
-- `polygon` takes the body as its outline, holes and all:
-  `polygon { heart; depth: .2 }`.
-- `lathe` turns the outline's right half around `y`: `lathe { vase }`.
-- `sdf` takes a distance in `p`, which must keep growing far from the
-  shape, since the scene's bounds are found from it.
-- Rows inside the body of a `polygon` or `lathe` move the outline in 2D,
-  the shape's own rows in 3D. A `path` or `text` there is 2 units on its
-  longer side.
-- `round` keeps the outer size of a `box`, `cylinder` or `polygon`,
-  while `grow` makes any shape bigger.
-- `repeat: x y z` repeats a shape that far apart along each axis, 0 for
-  none, one value for all three.
-- `twist: a` turns it `a` degrees per unit up `y`.
-
-#### Scattering
-
-`place: x z, …` draws a shape once at each point of a list on the
-ground: `place: @plot.scatter(circle; points: 30; scale: 2)`.
-
-- Rows before `place` run for each copy and read `place` as `(x, 0, z)`;
-  rows after it run once for them all.
-- `skip: test` leaves out the copies where the test holds.
-- With `repeat`, `place` is the center of the copy's cell.
-- Keep each copy within about half the spacing of its point.
-
-#### Fill
-
-`fill` is a color, or an expression in `p` that gives one. Shapes take
-their group's fill unless they have their own, and shapes joined with
-`smooth` blend their colors; otherwise each part of the surface has the
-color of the shape that makes it. The rows on the right also read these
-names:
-
-| Name     | Value                                                | Read in                                   |
-| -------- | ---------------------------------------------------- | ----------------------------------------- |
-| `normal` | the surface normal as the camera sees it             | `fill`, `shade`, `shine`                  |
-| `light`  | how much light reaches the point, shadows included   | `fill`, `shade`, `shine`                  |
-| `dist`   | the distance from the eye; in `finish`, 0 on the sky | `fill`, `shade`, `shine`, `finish`        |
-| `pos`    | the point on the picture                             | `fill`, `shade`, `shine`, `sky`, `finish` |
-| `ray`    | the way the pixel looks                              | `fill`, `shade`, `shine`, `sky`, `finish` |
-| `sun`    | the way toward the first light                       | `fill`, `shade`, `shine`, `sky`, `finish` |
-| `sky`    | the color of the sky                                 | `fill`, `shade`, `shine`, `finish`        |
-| `color`  | in `shade`, the shape's own fill; in `finish`, the picture so far | `shade`, `finish`                         |
-
-`1 - normal.z` is bright at the edges, `smoothstep(5, 40, dist)` grows
-into the distance, `dot(normal, sun)` is how squarely a face meets the
-light, and `noise(pos * 500)` is grain that stays put as the model
-turns.
-
-#### Camera
-
-These rows stand at the top of the scene.
-
-| Row                | Value                                                     |
-| ------------------ | --------------------------------------------------------- |
-| `view: turn tilt`  | turns the camera around `y` and tilts it, in degrees      |
-| `perspective: d`   | its distance, 2 by default, or `none` for a parallel view |
-| `zoom: k`          | scales the view after the camera has fitted the model     |
-| `orbit: turn tilt` | lets the pointer turn and tilt the view, `orbit: turn` only turn it; with `zoom` in the list, a pinch, or the wheel with ctrl or ⌘, scales it from half to eight times |
-| `eye: x y z`       | puts the camera at a point instead, without fitting; `perspective` is then the lens, long at 2 and wide at .5 |
-| `look: x y z`      | the point `eye` faces, the origin by default              |
-
-The camera backs off to fit the model, a moving one over its first 2π
-seconds.
-
-#### Light
-
-These rows stand at the top of the scene.
-
-| Row                   | Value                            |
-| --------------------- | -------------------------------- |
-| `light: x y z`        | points toward the light, in the axes of `normal`, `.6 .8 .5` by default; a color after it tints it, a number sets a white one's strength, and a list adds lights |
-| `light: none`         | leaves `fill` as the final color |
-| `shadow: s [width]`   | 0 to 1, darkens the light that shapes block and the places they crowd; the width of the light is 5.7 degrees by default, `0` for hard edges |
-| `ambient: sky ground` | the light from all around, `sky` facing up and `ground` down, `.3` by default; one value fades to a fifth facing down |
-
-- **Highlights.** `shine: s` adds each light's highlight, `.3` a broad
-  sheen, `1` a sharp polish.
-- **Unlit shapes.** `light: none` on a shape or a group leaves its own
-  `fill` as the final color, for a lamp, a lit window or a silhouette:
-  `sphere { fill: #ffd878; light: none }` keeps its color in the shade,
-  and still casts a shadow.
-- **Self-lit fills.** A fill that reads `light` lights itself, and the
-  scene leaves it as it is. `fill: #c3a066 * light` looks like
-  `fill: #c3a066` under white light, and `floor(light * 4) / 4` paints
-  in four steps. With `light: none` it reads 1.
-
-#### Flat shading
-
-`shade: c` is the color where no light falls, on the side turned away
-and in a shadow. The light side is then `fill` as it is, with no tones
-between: `sphere { fill: #e8452c; shade: #6b2f3f }`.
-
-- At the top or on a group it goes for every shape inside, and `color`
-  in it is the shape's own fill: `shade: mix(color, #3b3672, .6)`.
-- `none` takes it off a shape, and a fill that reads `light` still
-  lights itself.
-- `shadow: 1 0` gives the cast shadows the same hard edge.
-- A variable named `shade` that other rows read stays a variable.
-
-#### Sky and finish
-
-Both stand at the top of the scene and read the other rows there.
-
-**`sky: c`** paints where the rays miss the model, so the picture is no
-longer see-through: `mix(#f2c29a, #6c5c98, smoothstep(0, .3, ray.y))`
-darkens up from the horizon, and `dot(ray, sun)` peaks at the light.
-
-**`finish: c`** runs last on every pixel:
-`finish: mix(color, sky, smoothstep(20, 80, dist))` fades the shapes
-into the sky.
+`@shape`, `@plot` and `@tile` give plain numbers inside `@svg`, the box
+2 across, `0 0` at its center and `y` down. Place them with
+`viewBox: -1 -1 2 2`. `@shape` gives path data, `@tile` the next piece's
+path data for each copy, and `@plot` the next point as `x y`.
 
 ## 3. Paint
 
 `@paint` runs its body for every pixel of an image, or once for each
-mark, in WebGL.
+mark, in WebGL. The image has the size of its element, or the one after
+the name in pixels, `@paint800(…)` or `@paint800x400(…)`. In `@content`
+it is a `<canvas>`.
 
 ### Rows
 
-`grid`, `shape`, `size`, `fill`, `marks` and `place` are built in. Any
-other name is a variable, typed by its first assignment: a number is a
-float, a color a `vec3`, or a `vec4` with alpha. The cell variables,
-`pos` and `du` among them, may be assigned too.
+`grid`, `shape`, `size`, `fill`, `marks` and `place` are built in.
+`grid: 16x9` divides the image into columns and rows, `grid: 20` into 20
+of each, and the body reads the cell its pixel is in. Any other name is
+a variable, typed by its first assignment: a number is a float, a color
+a `vec3`, or a `vec4` with alpha. The cell variables, `pos` and `du`
+among them, may be assigned too.
 
 - `v.xz:` writes those channels.
 - Several targets split the value at commas.
 - `a+: x` is `a: a + (x)`, and `-`, `*` and `/` likewise.
+- `match(test) { … }` runs its body where the test holds, and
+  `match { test { … } else { … } }` that of the first test that does. A
+  name first set inside stays inside.
 
 ### Expressions
 
@@ -558,7 +492,8 @@ counts from 0 to 9, `k*9-0` down.
 `fill` is a CSS color, an expression, or a list whose channels add up to
 three or four, `x / X, y / Y, .5` or `red, .5`. A later `fill` paints
 over the earlier one, and `fill` reads the color so far, black at first:
-`fill+: .2` lightens it.
+`fill+: .2` lightens it. One number is a gray, and a cell without a
+`fill` stays transparent.
 
 After the body the cell is masked by `shape`: `circle`, `square` or
 `diamond`, each `size` wide, `none`, or a signed distance, below 0
@@ -621,6 +556,7 @@ while `y` counts rows down.
 | `size`        | the current `size`: `1`, or with marks the cell's shorter side, until set |
 | `px`          | one CSS pixel in `pos` units                          |
 | `deg`, `turn` | one degree and one turn in radians                    |
+| `π`, `PI`     | the number π                                          |
 
 - Without `grid` the image is one cell, so `du`, `dv`, `uv` and `pos`
   address every pixel.
@@ -724,6 +660,22 @@ the edges, and the body may stand in for the name:
 )
 ```
 
+### Filter
+
+On `:doodle`, `filter: @paint(…)` redraws the doodle, whose picture is
+the texture `source`:
+
+```css
+:doodle {
+  filter: @paint(
+    fill: texture(source, uv + .02 * sin(20uv.yx));
+  );
+}
+```
+
+It needs the HTML-in-Canvas API, in Chrome and Edge from version 157.
+Other browsers show the doodle unfiltered.
+
 ### User functions
 
 Functions defined as `--name(params): body` work on values in `@paint`
@@ -750,3 +702,193 @@ and hides a built-in of its name.
   first.
 - **Without `result`,** a body runs where it is called and writes the
   caller's names.
+
+## 4. Scene
+
+`@scene` raymarches a 3D model in WebGL into an image. The model is a
+body as in [Shapes](#2-shapes), with [solids](#solids) in place of the
+outlines. Its values are the [expressions](#expressions) of `@paint`,
+with the same [functions](#functions) and
+[custom properties](#custom-properties).
+
+```css
+@scene(
+  view: 30 25;
+  subtract {
+    box { size: .8; round: .05 }
+    sphere { r: .5 }
+    fill: #f2b134;
+  }
+  sphere { r: .3; fill: #d8412f }
+)
+```
+
+- The shorter side of the image is 1 unit, `0 0 0` at its center, `y` up
+  and `z` toward the viewer.
+- `p` is the point in the shape's own space, `t` the time in seconds,
+  and `random()` differs from copy to copy.
+- It reads `deg`, `turn` and `π` as `@paint` does, but not the cell
+  variables, and it has no textures.
+- The image takes a size as that of `@paint` does, `@scene800(…)`.
+- An animated scene, or one with `orbit`, draws best in `@content`.
+
+### Rows
+
+Steps, `match` blocks, groups, reuse and copies work as in
+[Shapes](#2-shapes), with a third axis and three more steps:
+
+| Step                      | Effect                                     |
+| ------------------------- | ------------------------------------------ |
+| `move: x y z`             | moves the shape                            |
+| `rotate: [axis] angle, …` | turns it in degrees, around `z` unless an axis is given: `x 60, z 20` turns around `x`, then `z`, and `1 1 0 45` around a line between `x` and `y` |
+| `scale: x y z`            | scales it                                  |
+| `mirror: x y z`           | keeps the shape and its copies with the axes named negated as one shape |
+| `grow: d`                 | pushes the surface out by `d`              |
+| `frame: w`                | keeps a shell `w` thick inside the surface |
+| `twist: a`                | turns it `a` degrees per unit up `y`       |
+| `repeat: x y z`           | repeats it without end, that far apart along each axis, 0 for none |
+| `place: x z, …`           | draws it at each point: see [Scattering](#scattering) |
+
+- One value of `move`, `scale` or `repeat` goes for all three axes.
+- `-rotate` negates only the angles.
+- In a `match` block, `twist` needs no earlier value.
+- The attributes are `smooth`, `fill`, `shade`, `shine` and
+  `light: none`, besides the rows of each solid. `smooth` joins copies
+  too: `sphere*3 { smooth: .1; … }`.
+- There is no `exclude`.
+- A body in parentheses takes no id and cannot follow a group name.
+
+### Solids
+
+| Solid       | Rows                                          | Default               |
+| ----------- | --------------------------------------------- | --------------------- |
+| `sphere`    | `r`                                           | `r: .3`               |
+| `ellipsoid` | `r: x y z`                                    | `r: .3`               |
+| `box`       | `size: x y z`, `round`                        | `size: .5`            |
+| `cylinder`  | `r`, `height`, `round`                        | `r: .2; height: .5`   |
+| `cone`      | `r: bottom top`, `height`                     | `r: .2 0; height: .4` |
+| `torus`     | `r: ring tube`                                | `r: .3 .08`           |
+| `capsule`   | `from: x y z`, `to: x y z`, `r: start end`    | `r: .1`               |
+| `polygon`   | `points` or a `@shape` body, `depth`, `round` | `depth: .1`           |
+| `lathe`     | `points` or a `@shape` body                   |                       |
+| `plane`     | none                                          |                       |
+| `sdf`       | `d`                                           |                       |
+
+- `size`, `height` and `depth` measure from end to end. One value of
+  `size`, or of an `ellipsoid`'s or `capsule`'s `r`, goes for all.
+- `cylinder` and `cone` stand along `y`, and the ring of a `torus` goes
+  around it.
+- `polygon` takes the body as its outline, holes and all, and `depth`
+  runs along `z`: `polygon { heart; depth: .2 }`.
+- `lathe` turns the outline's right half around `y`: `lathe { vase }`. A
+  `path` in it keeps its own `x = 0` as the axis, and `text` starts at
+  the axis.
+- `plane` is everything below `y = 0`.
+- `sdf` takes a distance in `p`, which must keep growing far from the
+  shape, since the scene's bounds are found from it.
+- Rows inside the body of a `polygon` or `lathe` move the outline in 2D,
+  the shape's own rows in 3D. A `path` or `text` there is 2 units on its
+  longer side.
+- `round` keeps the outer size, while `grow` makes any shape bigger.
+
+### Scattering
+
+`place: x z, …` draws a shape once at each point of a list on the
+ground: `place: @plot.scatter(circle; points: 30; scale: 2)`.
+
+- Rows before `place` run for each copy and read `place` as `(x, 0, z)`;
+  rows after it run once for them all.
+- `skip: test` leaves out the copies where the test holds.
+- With `repeat`, `place` is the center of the copy's cell.
+- Keep each copy within about half the spacing of its point.
+
+### Fill
+
+`fill` is a color, or an expression in `p` that gives one; alpha is
+ignored. Shapes take their group's fill unless they have their own, and
+shapes joined with `smooth` blend their colors; otherwise each part of
+the surface has the color of the shape that makes it. The rows on the
+right also read these names:
+
+| Name     | Value                                                | Read in                                   |
+| -------- | ---------------------------------------------------- | ----------------------------------------- |
+| `normal` | the surface normal as the camera sees it             | `fill`, `shade`, `shine`                  |
+| `light`  | how much light reaches the point, shadows included   | `fill`, `shade`, `shine`                  |
+| `dist`   | the distance from the eye; in `finish`, 0 on the sky | `fill`, `shade`, `shine`, `finish`        |
+| `pos`    | the point on the picture                             | `fill`, `shade`, `shine`, `sky`, `finish` |
+| `ray`    | the way the pixel looks                              | `fill`, `shade`, `shine`, `sky`, `finish` |
+| `sun`    | the way toward the first light                       | `fill`, `shade`, `shine`, `sky`, `finish` |
+| `sky`    | the color of the sky                                 | `fill`, `shade`, `shine`, `finish`        |
+| `color`  | in `shade`, the shape's own fill; in `finish`, the picture so far | `shade`, `finish`                         |
+
+`1 - normal.z` is bright at the edges, `smoothstep(5, 40, dist)` grows
+into the distance, `dot(normal, sun)` is how squarely a face meets the
+light, and `noise(pos * 500)` is grain that stays put as the model
+turns.
+
+### Camera
+
+These rows stand at the top of the scene.
+
+| Row                     | Value                                       |
+| ----------------------- | ------------------------------------------- |
+| `view: turn tilt`       | moves the camera around the model, in degrees, `0 0` by default; a positive `turn` goes to the left, a positive `tilt` up |
+| `perspective: d`        | the camera's distance, 2 by default, a smaller one giving a stronger perspective, or `none` for a parallel view |
+| `zoom: k`               | scales the view after fitting, 1 by default |
+| `orbit: turn tilt zoom` | what the pointer may change, any of the three, none by default: a drag turns and tilts, and a trackpad pinch, or the wheel with ctrl or ⌘, zooms from half to eight times |
+| `eye: x y z`            | puts the camera at a point instead, without fitting; `perspective` is then the lens, long at 2 and wide at .5 |
+| `look: x y z`           | the point `eye` faces, `0 0 0` by default   |
+
+**Fitting.** The camera backs off until the whole model shows, a moving
+one over its first 2π seconds. It does not come closer to a small model,
+and an endless one, as with `repeat`, is not fitted.
+
+**With `eye`,** `view` still turns the camera, around the origin. An
+endless model is drawn farther the farther `look` is from `eye`.
+
+### Light
+
+These rows stand at the top of the scene.
+
+| Row                   | Value                            |
+| --------------------- | -------------------------------- |
+| `light: x y z`        | points toward the light, in the axes of `normal`, `.6 .8 .5` by default; a color after it tints it, a number sets a white one's strength, and a list adds lights |
+| `light: none`         | leaves `fill` as the final color |
+| `shadow: s [width]`   | 0 to 1, none by default, darkens the light that shapes block and the places they crowd; the width of the light is 5.7 degrees by default, `0` for hard edges |
+| `ambient: sky ground` | the light from all around, `sky` facing up and `ground` down, `.3` by default; one value fades to a fifth facing down |
+
+- **Highlights.** `shine: s` adds each light's highlight, `.3` a broad
+  sheen, `1` a sharp polish.
+- **Unlit shapes.** `light: none` on a shape or a group leaves its own
+  `fill` as the final color, for a lamp, a lit window or a silhouette:
+  `sphere { fill: #ffd878; light: none }` keeps its color in the shade,
+  and still casts a shadow.
+- **Self-lit fills.** A fill that reads `light` lights itself, and the
+  scene leaves it as it is. `fill: #c3a066 * light` looks like
+  `fill: #c3a066` under white light, and `floor(light * 4) / 4` paints
+  in four steps. With `light: none` it reads 1.
+
+### Flat shading
+
+`shade: c` is the color where no light falls, on the side turned away
+and in a shadow. The light side is then `fill` as it is, with no tones
+between: `sphere { fill: #e8452c; shade: #6b2f3f }`.
+
+- At the top or on a group it goes for every shape inside, and `color`
+  in it is the shape's own fill: `shade: mix(color, #3b3672, .6)`.
+- `none` takes it off a shape, and a fill that reads `light` still
+  lights itself.
+- `shadow: 1 0` gives the cast shadows the same hard edge.
+- A variable named `shade` that other rows read stays a variable.
+
+### Sky and finish
+
+Both stand at the top of the scene and read the other rows there.
+
+**`sky: c`** paints where the rays miss the model, so the picture is no
+longer see-through: `mix(#f2c29a, #6c5c98, smoothstep(0, .3, ray.y))`
+darkens up from the horizon, and `dot(ray, sun)` peaks at the light.
+
+**`finish: c`** runs last on every pixel:
+`finish: mix(color, sky, smoothstep(20, 80, dist))` fades the shapes
+into the sky.
