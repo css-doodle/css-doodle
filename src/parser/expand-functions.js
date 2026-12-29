@@ -62,7 +62,7 @@ function afterTag(tokens, i) {
     return tokens[tokens[i - 1].isSpace() ? i - 2 : i - 1]?.isSymbol('>');
 }
 
-function isBuiltin(name) {
+export function isBuiltin(name) {
     return name in defaultContext || name === 'pick';
 }
 

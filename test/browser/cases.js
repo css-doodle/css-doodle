@@ -184,47 +184,47 @@ export default [
     },
     {
         name: 'state-steps',
-        code: `@grid: 1 / 120px; background: @pattern(state { grid: 3x1; steps: 4; fill: fill.x + x; } fill: state(x).x / 16, age / 4, 0);`,
+        code: `@grid: 1 / 120px; background: @pattern(state*3 { steps: 4; from { n: 0; } n: n + x; } fill: n(x) / 16, age / 4, 0);`,
         probes: [[20, 60, '#40bf00'], [60, 60, '#80bf00'], [100, 60, '#bfbf00']],
     },
     {
         name: 'state-missing-numbers',
-        code: `@grid: 1 / 120px; background: @pattern(state { grid: 2x1; fill: 0; match(x > 1) { fill: 0, 1; } } fill: state(x).w, state(x).y, 1);`,
+        code: `@grid: 1 / 120px; background: @pattern(state*2 { from { b: 0; } match(x > 1) { b: 1; } } fill: 0, b(x), 1);`,
         probes: [[30, 60, '#00f'], [90, 60, '#0ff']],
     },
     {
         name: 'state-position',
-        code: `@grid: 1 / 120px 40px; background: @pattern(state { grid: 3; fill: pos; } fill: step(.9, abs(state(x, y).x)), 0, 0);`,
+        code: `@grid: 1 / 120px 40px; background: @pattern(state*3x3 { from { q: pos; } } fill: step(.9, abs(q(x, y).x)), 0, 0);`,
         probes: [[20, 20, '#f00'], [60, 20, '#000'], [100, 20, '#f00']],
     },
     {
         name: 'state-per-cell',
-        code: `@grid: 2x1 / 120px 60px; --k: @i; background: @pattern(state { fill: $k / 2; } fill: 0, state(1).x, 0);`,
+        code: `@grid: 2x1 / 120px 60px; --k: @i; background: @pattern(state { from { half: $k / 2; } } fill: 0, half(1), 0);`,
         probes: [[30, 30, '#008000'], [90, 30, '#0f0']],
     },
     {
         name: 'state-by-number',
-        code: `@grid: 1 / 120px; background: @pattern(state { grid: 3x2; fill: i; } fill: step(abs(state(i).x - i), .1), step(abs(state(4).x - 4), .1), 0);`,
+        code: `@grid: 1 / 120px; background: @pattern(state*3x2 { from { k: i; } } fill: step(abs(k(i) - i), .1), step(abs(k(4) - 4), .1), 0);`,
         probes: [[20, 30, '#ff0'], [100, 30, '#ff0'], [20, 90, '#ff0'], [100, 90, '#ff0']],
     },
     {
         name: 'state-past-the-edge',
-        code: `@grid: 1 / 120px; background: @pattern(state { grid: 3; fill: x, y; } fill: state(x + 1, y).x / 5, state(x, y - 1).y / 5, texture(state, uv + 1).x / 5);`,
+        code: `@grid: 1 / 120px; background: @pattern(state*3x3 { from { c: vec2(x, y); } } fill: c(x + 1, y).x / 5, c(x, y - 1).y / 5, texture(c, uv + 1).x / 5);`,
         probes: [[20, 20, '#663399'], [60, 60, '#993399'], [100, 100, '#996699']],
     },
     {
         name: 'state-between-cells',
-        code: `@grid: 1 / 120px; background: @pattern(state { grid: 2; fill: x - 1, y - 1; } fill: texture(state, uv).xy, 0);`,
+        code: `@grid: 1 / 120px; background: @pattern(state*2x2 { from { c: vec2(x - 1, y - 1); } } fill: texture(c, uv), 0);`,
         probes: [[10, 10, '#000'], [60, 10, '#800000'], [110, 60, '#ff8000'], [60, 60, '#808000'], [110, 110, '#ff0']],
     },
     {
         name: 'state-random',
-        code: `@grid: 1 / 120px; background: @pattern(state { grid: 8; steps: 64; fill: fill.x + random() / 64; } fill: step(.25, state(x, y).x) * step(state(x, y).x, .75), 0, 0);`,
+        code: `@grid: 1 / 120px; background: @pattern(state*8x8 { steps: 64; from { n: 0; } n: n + random() / 64; } fill: step(.25, n(x, y)) * step(n(x, y), .75), 0, 0);`,
         probes: [[8, 8, '#f00'], [52, 38, '#f00'], [68, 98, '#f00'], [112, 112, '#f00']],
     },
     {
         name: 'state-in-scene',
-        code: `@grid: 1 / 120px; background: @scene(state { grid: 2x1; fill: 1.2x - 1.8, step(1.5, x); } eye: 0 0 9; look: 0 0 0; light: none; sky: #000; box*2 { size: 1; move: state(n).x 0 0; fill: state(n).y, 1 - state(n).y, 0 });`,
+        code: `@grid: 1 / 120px; background: @scene(state*2 { from { at, c: 1.2x - 1.8, step(1.5, x); } } eye: 0 0 9; look: 0 0 0; light: none; sky: #000; box*2 { size: 1; move: at(n) 0 0; fill: c(n), 1 - c(n), 0 });`,
         probes: [[47, 60, '#0f0'], [73, 60, '#f00'], [60, 20, '#000']],
     },
     {

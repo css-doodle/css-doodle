@@ -1,5 +1,5 @@
 import { scan } from '../parser/tokenizer.js';
-import { closing } from '../parser/expand-functions.js';
+import { closing, isBuiltin } from '../parser/expand-functions.js';
 import { fillStops } from '../lib/math.js';
 import { operators, spelling, RELATIONAL } from '../core/calc.js';
 import { glsl } from '../lib/tagged-template.js';
@@ -38,9 +38,9 @@ for (const [type, names] of Object.entries({
 
 const SCALAR_ARGS = { __proto__: null, mix: '2', clamp: '12', min: '1', max: '1', mod: '1', step: '0', smoothstep: '01', refract: '2' };
 
-const POINTS = new Set(`${POINT_CALLS} rotate g_uv g_state`.split(' '));
+const POINTS = new Set(`${POINT_CALLS} rotate g_uv`.split(' '));
 
-const CALLS = { __proto__: null, random: 'rand', rot: 'rotate', ramp: 'gradient', uv: 'g_uv', shape: 'g_shape', stroke: 'g_stroke', smin: 'g_union', union: 'g_union', intersect: 'g_intersect', subtract: 'g_subtract', state: 'g_state' };
+const CALLS = { __proto__: null, random: 'rand', rot: 'rotate', ramp: 'gradient', uv: 'g_uv', shape: 'g_shape', stroke: 'g_stroke', smin: 'g_union', union: 'g_union', intersect: 'g_intersect', subtract: 'g_subtract' };
 
 const RANK = 'bool int float mat2 mat3 mat4 bvec2 bvec3 bvec4 vec2 vec3 vec4'.split(' ');
 
@@ -95,7 +95,9 @@ function lex(source) {
     return tokens;
 }
 
-export function compile(code, { types = { __proto__: null }, names, unknown, warn, rand, scales, vars } = {}) {
+export const isFunction = name => isBuiltin(name) || name in CALL_TYPES || name in CALLS;
+
+export function compile(code, { types = { __proto__: null }, names, unknown, warn, rand, scales, vars, memory } = {}) {
     const source = hexColors(code);
     const tokens = lex(source);
 
@@ -141,7 +143,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         } else if (t.value === 'π') {
             n = { type: 'Var', val: 'PI' };
         } else if (t.isWord()) {
-            n = peek()?.value === '(' && !peek().spaced ? color(t) || live(t) || call(t.value) : variable(t.value);
+            n = peek()?.value === '(' && !peek().spaced ? color(t) || live(t) || recall(t.value) || call(t.value) : variable(t.value);
         } else {
             report(`unexpected ${t.value}`);
             n = ZERO;
@@ -207,6 +209,15 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         return { type: 'Var', val: `u_var[${vars.indexOf(name)}]`, now };
     }
 
+    function recall(name) {
+        const blend = name === 'texture' && tokens[pos + 2]?.value === ',';
+        const kept = memory?.[blend ? tokens[pos + 1].value : name];
+        if (!kept) return null;
+        if (blend) pos += 2;
+        const at = call('vec2');
+        return { type: 'Member', val: kept.part, left: { type: 'Call', val: blend ? 'g_blend' : 'g_state', args: [{ type: 'Var', val: `u_state[${kept.sheet}]` }, at.args.length > 1 ? at : at.args[0]] } };
+    }
+
     function call(name) {
         name = CALLS[name] || name;
         consume();
@@ -242,7 +253,6 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         if (name === 'rand' && !args.length && rand) return { type: 'Var', val: rand() };
         if (name === 'pow' && args.length === 2) return { type: 'Bin', val: '**', left: args[0], right: args[1], group: true };
         if (name === 'round' && args.length === 1) return { type: 'Call', val: 'floor', args: [{ type: 'Bin', val: '+', left: args[0], right: { type: 'Lit', val: '.5' } }] };
-        if (name === 'texture' && args[0]?.val === 'u_state') return { type: 'Call', val: 'g_blend', args: args.slice(1) };
         if ((name === 'min' || name === 'max') && args.length > 2) return args.reduce((a, b) => ({ type: 'Call', val: name, args: [a, b] }));
         return { type: 'Call', val: name, args, at };
     }

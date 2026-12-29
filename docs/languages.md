@@ -662,37 +662,46 @@ the edges, and the body may stand in for the name:
 
 ### State
 
-A top-level `state { … }` block is memory: a hidden `@paint` that runs
-step after step, each time from the picture it left before. The body
-around it draws from what the state holds.
+A top-level `state { … }` block is memory: names that keep their value
+from step to step, for each cell of a hidden grid. The body around it
+draws from what they hold.
 
 ```css
 @paint(
-  state {
-    grid: 90x60;
-    h, v: fill.x, fill.y;
-    near: state(x - 1, y) + state(x + 1, y)
-        + state(x, y - 1) + state(x, y + 1);
-    v: .98(v + .2(near.x - 4h));
-    match(mod(age, 60) < 1 && length(pos - mouse) < .06) { v: .6; }
-    fill: .98h + v, v;
+  state*90x60 {
+    from { height, speed: 0; }
+    near: height(x - 1, y) + height(x + 1, y)
+        + height(x, y - 1) + height(x, y + 1);
+    speed: .98(speed + .2(near - 4height));
+    match(mod(age, 60) < 1 && length(pos - mouse) < .06) { speed: .6; }
+    height: .98height + speed;
   }
-  fill: mix(navy, white, state(x, y).x);
+  fill: mix(navy, white, height(x, y));
 )
 ```
 
-| Written             | Value                                                 |
-| ------------------- | ----------------------------------------------------- |
-| `fill`              | in the state, what the cell holds: up to four numbers, the ones left out 0 |
-| `state(x, y)`       | what a cell holds, a `vec4`; past an edge, the cell at the edge |
-| `state(n)`          | the same for cell `n`, counted as `i` is              |
-| `texture(state, p)` | the same at `p`, 0 to 1, smooth between cells         |
-| `age`               | the number of the step, from 0; outside the state, that of the last one |
+The names are yours. With `height` in `from`:
 
-- **A step** computes all cells from the step before: `state()` reads
-  the old numbers, and `fill` starts as the cell's own. Before the first
-  step every number is 0. `match(age < 1) { fill: … }`, last in the
-  block, sets another start.
+| Written              | Value                                                |
+| -------------------- | ---------------------------------------------------- |
+| `height`             | in the state, the cell's own value                   |
+| `height(x, y)`       | the value at a cell after the last step; past an edge, the cell at the edge |
+| `height(n)`          | the same at cell `n`, counted as `i` is              |
+| `texture(height, p)` | the same at `p`, 0 to 1, smooth between cells        |
+| `age`                | the number of the step, from 0; outside the state, that of the last one |
+
+- **`from { … }`** names what is kept and says where it starts, before the
+  first step. The first value also sets the type: `p: vec3(0)` keeps a
+  point. A name set only in the steps is forgotten after each one, so a
+  sum that starts over is written `sum: 0;`.
+- **Size.** `state*20` is a list of 20 cells, `state*90x60` a surface, and
+  `state` one cell. The body takes the grid over unless it sets `grid` or
+  `marks`. In the state, `pos` and `uv` are the cell's center on the
+  picture, whatever the shape of the grid, so `pos` compares with `mouse`.
+- **Room.** A cell keeps up to 16 numbers, a `vec3` counted as three; more
+  warn `state limit`. A name that only `from` reads isn't kept.
+- **A step** computes all cells from the step before: `height(x - 1, y)`
+  reads the old value, even where `height` is already set anew.
 - **`steps: n`** sets how many steps are taken every 1/60 of a second, 1
   by default, at the same pace on every screen that draws 20 frames a
   second or more. In a `background` the state takes `steps` steps in all
@@ -702,14 +711,10 @@ around it draws from what the state holds.
   evenly between two frames. With `steps: 8` a fast pointer draws a
   line, where one step a frame leaves dots. After a late frame `t` jumps
   and `age` doesn't, so a rule that has to run evenly counts by `age`.
-- **Grid.** `grid` is how many cells the state remembers: `20x1` for a
-  list of 20, `90x60` for a surface. Left out, it is one cell. The body
-  takes the grid over unless it sets `grid` or `marks`. In the state,
-  `pos` and `uv` are the cell's center on the picture, whatever the shape
-  of the grid, so `pos` compares with `mouse`.
 - **Scope.** The variables of the state are its own. It reads the
-  textures and custom properties of the body. It draws no marks, so
-  `size`, `shape` and `place` are free as names.
+  textures and custom properties of the body. It draws nothing itself, so
+  `fill`, `size`, `shape` and `place` are free as names. The name of a
+  function, such as `angle`, warns `reserved angle`.
 - **Random numbers.** `random()` gives a cell a new number at every step,
   `random(vec2(x, y))` the same one.
 - **Starting over.** A new seed clears the memory; a new size of the
@@ -951,20 +956,20 @@ into the sky.
 ### State
 
 `state { … }` at the top of the scene is the [state](#state) of
-`@paint`. The rows of the scene read `state()`, `texture(state, p)` and
-`age`, and `state(n)` in a copy is that copy's own cell, in rows too:
-`sphere*20x10` over `grid: 20x10`.
+`@paint`. The rows of the scene read `p(n)`, `texture(p, uv)` and `age`,
+and `p(n)` in a copy is that copy's own cell: `sphere*20` over
+`state*20`, `sphere*20x10` over `state*20x10`.
 
 ```css
 @scene(
-  state {
-    grid: 20x1;
-    fill: mix(fill, state(x - 1), .3);
-    match(x == 1) { fill: eye - ray * eye.z / ray.z; }
+  state*20 {
+    from { p: vec3(0); }
+    p: mix(p, p(x - 1), .3);
+    match(x == 1) { p: eye - ray * eye.z / ray.z; }
   }
   eye: 0 0 5;
   sphere*20 {
-    s: state(n);
+    s: p(n);
     r: .02n;
     move: s.x s.y (-.2n);
     fill: hsl(n * 18deg, .7, .6);

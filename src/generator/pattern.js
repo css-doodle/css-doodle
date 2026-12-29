@@ -1,9 +1,10 @@
 import parsePattern from '../parser/parse-pattern.js';
 import { RE_IDENT } from '../parser/css-tokens.js';
-import { isStatement, used, still, armsOf } from '../parser/parse-body.js';
+import { isStatement, reads, used, still, armsOf } from '../parser/parse-body.js';
+import { scan, textOf } from '../parser/tokenizer.js';
 import parseGrid from '../parser/parse-grid.js';
 import parseValueGroup from '../parser/parse-value-group.js';
-import { compile as parse, float } from './glsl-math-transformer.js';
+import { compile as parse, float, isFunction } from './glsl-math-transformer.js';
 import { LAB_TO_LMS, LMS_TO_RGB } from '../lib/oklab.js';
 import { glsl } from '../lib/tagged-template.js';
 
@@ -30,21 +31,20 @@ const CELL_INDEX = glsl`
 const WORDS = [
     [/\b(g_state|g_blend|u_age)\b/, glsl`
     uniform float u_age;
-    uniform highp sampler2D u_state;
-    vec4 g_state(vec2 c) {
-        vec2 s = vec2(textureSize(u_state, 0));
-        return texelFetch(u_state, ivec2(clamp(vec2(c.x - 0.5, s.y - c.y + 0.5), vec2(0.0), s - 1.0)), 0);
+    vec4 g_state(highp sampler2D m, vec2 c) {
+        vec2 s = vec2(textureSize(m, 0));
+        return texelFetch(m, ivec2(clamp(vec2(c.x - 0.5, s.y - c.y + 0.5), vec2(0.0), s - 1.0)), 0);
     }
-    vec4 g_state(float n) {
-        vec2 s = vec2(textureSize(u_state, 0));
+    vec4 g_state(highp sampler2D m, float n) {
+        vec2 s = vec2(textureSize(m, 0));
         n = clamp(n, 1.0, s.x * s.y);
         float r = floor((n - 0.5) / s.x);
-        return g_state(vec2(n - r * s.x, r + 1.0));
+        return g_state(m, vec2(n - r * s.x, r + 1.0));
     }
-    vec4 g_blend(vec2 p) {
-        vec2 c = vec2(p.x, 1.0 - p.y) * vec2(textureSize(u_state, 0)) + 0.5, f = fract(c);
+    vec4 g_blend(highp sampler2D m, vec2 p) {
+        vec2 c = vec2(p.x, 1.0 - p.y) * vec2(textureSize(m, 0)) + 0.5, f = fract(c);
         c -= f;
-        return mix(mix(g_state(c), g_state(c + vec2(1.0, 0.0)), f.x), mix(g_state(c + vec2(0.0, 1.0)), g_state(c + 1.0), f.x), f.y);
+        return mix(mix(g_state(m, c), g_state(m, c + vec2(1.0, 0.0)), f.x), mix(g_state(m, c + vec2(0.0, 1.0)), g_state(m, c + 1.0), f.x), f.y);
     }`],
     [/\bangle\(/, glsl`
     float angle(vec2 p) {
@@ -301,10 +301,10 @@ function newScope(parent) {
 }
 
 function compile(value, scope, ctx, expect) {
-    return compileValue(value, scope.ids[value], v => expr(v, scope, ctx), ctx.extra, ctx.warn, expect, ctx.state);
+    return compileValue(value, scope.ids[value], v => expr(v, scope, ctx), ctx.extra, ctx.warn, expect);
 }
 
-export function compileValue(value, named, expr, extra, warn, expect, state) {
+export function compileValue(value, named, expr, extra, warn, expect) {
     let rgba = !named && cssColor(extra, value);
     if (rgba) {
         rgba = channels(rgba);
@@ -325,11 +325,11 @@ export function compileValue(value, named, expr, extra, warn, expect, state) {
     let n = 0, codes = [];
     for (let v of items) {
         let { type, code } = expr(v);
-        let width = /^vec\d$/.test(type) ? Number(type[3]) : 1;
+        let width = sizeOf(type);
         n += width;
         codes.push(code(width > 1 ? type : 'float'));
     }
-    if (n > 4 || n < 3 && !state) {
+    if (n > 4 || n < 3) {
         warn('invalid channels');
         return null;
     }
@@ -360,7 +360,7 @@ function vector(n, items) {
 }
 
 function expr(code, scope, ctx) {
-    return parse(code, { types: ctx.types, names: scope.ids, unknown: ctx.unknown, warn: ctx.warn, scales: ctx.scales, vars: ctx.vars, rand: () => `rand(${ctx.state ? 'vec3' : 'vec2'}(g_i, ${scope.key || '0.0'}${ctx.state ? ', u_age' : ''}), ${float(++ctx.sites)})` });
+    return parse(code, { types: ctx.types, names: scope.ids, unknown: ctx.unknown, warn: ctx.warn, scales: ctx.scales, vars: ctx.vars, memory: ctx.memory, rand: () => `rand(${ctx.state ? 'vec3' : 'vec2'}(g_i, ${scope.key || '0.0'}${ctx.state ? ', u_age' : ''}), ${float(++ctx.sites)})` });
 }
 
 function generateStatement(name, value, scope, ctx) {
@@ -419,8 +419,7 @@ function generateFill(value, scope, ctx, opts) {
     let v = compile(value, scope, ctx);
     if (!v) return '';
     let { type, code } = v;
-    if (ctx.state && type !== 'vec4') return `g_color = vec4(${code}${', 0.0'.repeat({ vec3: 1, vec2: 2 }[type] || 3)});\n`;
-    let over = !ctx.state && (ctx.filled || opts.loop);
+    let over = ctx.filled || opts.loop;
     ctx.filled = true;
     if (type === 'vec4') return `g_color = ${over ? `g_over(${code}, g_color)` : code};\n`;
     let rgb = { vec3: code, vec2: `${code}, 0.0`, float: `vec3(${code})`, bool: `vec3(float(${code}))` }[type];
@@ -542,12 +541,12 @@ function generateBody(tokens, scope, ctx, opts = {}) {
     opts = { ...opts, top: false, shaped: opts.shaped || hasShape };
     for (let t of tokens) {
         if (t.type === 'statement') {
-            let output = (ctx.state ? t.name === 'fill' : t.name !== 'place' || ctx.marks) && OUTPUT_GENERATORS[t.name];
+            let output = !ctx.state && (t.name !== 'place' || ctx.marks) && OUTPUT_GENERATORS[t.name];
             if (t.name === 'stop') {
                 let test = loop ? expr(t.value, scope, ctx).code('bool') : ctx.warn('misplaced stop');
                 if (test) out += `if (${test}) break;\n`;
             } else if (t.name === 'grid' || t.name === 'marks' || ctx.state && t.name === 'steps') {
-                if (!top) ctx.warn(`misplaced ${t.name}`);
+                if (!top || ctx.state && t.name !== 'steps') ctx.warn(`misplaced ${t.name}`);
             } else if (!output) {
                 out += generateStatement(t.name, t.value, scope, ctx);
             } else if (loop && t.name !== 'fill') {
@@ -557,6 +556,8 @@ function generateBody(tokens, scope, ctx, opts = {}) {
             }
         } else if (t.type === 'text') {
             ctx.warn('missing :');
+        } else if (t.type === 'from') {
+            if (!top || !ctx.state) ctx.warn('misplaced from');
         } else if (t.type === 'texture' || t.type === 'state') {
             if (!top || ctx.state) ctx.warn(`misplaced ${t.type}`);
         } else if (t.name === 'repeat') {
@@ -570,7 +571,7 @@ function generateBody(tokens, scope, ctx, opts = {}) {
     return out;
 }
 
-function generateShader(grid, body, marks, textures, vars, state) {
+function generateShader(grid, body, marks, textures, vars, state, sheets = 0) {
     let usesTime = /(?<![\w.])t\b/.test(body);
     let usesPx = /(?<![\w.])px\b/.test(body);
     let usesMouse = /(?<![\w.])mouse\b/.test(body);
@@ -581,7 +582,7 @@ function generateShader(grid, body, marks, textures, vars, state) {
     const float PI = 3.1415927;
     vec2 g_hold(vec2 p) { return p; }
     vec3 g_hold(vec3 p) { return p; }
-    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform float u_var[${vars.length}];` : ''}
+    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform float u_var[${vars.length}];` : ''}${sheets ? `uniform highp sampler2D u_state[${sheets}];` : ''}
     `;
     let dims = `float X = ${float(grid.x)}, Y = ${float(grid.y)}, I = X * Y, g_res = min(u_resolution.x, u_resolution.y);`;
     let run = glsl`
@@ -594,7 +595,7 @@ function generateShader(grid, body, marks, textures, vars, state) {
         ${body}
     `;
     if (!marks) return { fragment: glsl`
-    ${head}
+    ${head}${state ? Array.from({ length: sheets - 1 }, (_, k) => `layout(location = ${k + 1}) out vec4 g_out${k + 1};`).join('\n') : ''}
     void main() {
         ${dims}
         vec2 uv = gl_FragCoord.xy / ${state ? 'vec2(X, Y)' : 'u_resolution.xy'};
@@ -603,7 +604,7 @@ function generateShader(grid, body, marks, textures, vars, state) {
         float y = floor((1.0 - uv.y) * Y) + 1.0;
         ${run}
         ${masked ? glsl`float g_mask = g_shape(g_dist, g_sized ? size : 0.0);\nif (g_masked) g_color.a *= g_mask;` : ''}
-        FragColor = g_color;
+        ${state ? '' : 'FragColor = g_color;'}
     }
   ` };
     let vertex = glsl`#version 300 es
@@ -717,13 +718,38 @@ function drawsMarks(tokens) {
     return tokens.some(t => t.type === 'statement' ? t.name === 'place' : t.name !== 'repeat' && (t.arms || [t]).some(a => Array.isArray(a.value) && drawsMarks(a.value)));
 }
 
-export default function drawPattern(code, extra, warn = () => {}, filter, state) {
-    let tokens = parsePattern(code), past = tokens.findLast(t => t.type === 'state')?.value;
-    if (filter) tokens.unshift({ type: 'texture', name: 'source' });
-    let ctx = {
-        extra, warn, state, id: 0, sites: 0, vars: state?.vars || [], types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2', u_state: 'sampler2D', ...state?.types }, counts: new Map(), readonly: new Set(['u_state', 'u_age']), declared: new Set(),
+const sizeOf = type => +/^vec(\d)/.exec(type)?.[1] || 1;
+
+export function remember(states, all, extra, types, warn) {
+    let { code, size } = states.at(-1), start = parsePattern(code).find(t => t.type === 'from')?.code || '';
+    let ctx = newContext(extra, () => {}, { types }), root = newScope({ ids: { __proto__: null, age: 'u_age' } }), from = parsePattern(start), memory = { __proto__: null }, room = [];
+    generateBody(from, root, ctx);
+    let rest = textOf(scan(all)).replace(start, ''), names = Object.keys(root.ids).filter(name => reads(rest, name));
+    let typeOf = name => ctx.types[root.ids[name]].replace('bool', 'float');
+    for (let name of names.sort((a, b) => sizeOf(typeOf(b)) - sizeOf(typeOf(a)))) {
+        if (isFunction(name)) warn(`reserved ${name}`);
+        let type = typeOf(name), size = sizeOf(type), sheet = room.findIndex(n => n + size <= 4);
+        if (sheet < 0) sheet = room.push(0) - 1;
+        memory[name] = { type, sheet, part: '.' + 'xyzw'.substr(room[sheet], size) };
+        room[sheet] += size;
+    }
+    if (states.length > 1) warn('extra state');
+    if (!start) warn('missing from');
+    if (room.length > 4) warn('state limit');
+    return { code, size, from, memory, sheets: room.length };
+}
+
+function newContext(extra, warn, state) {
+    return {
+        extra, warn, state, memory: state?.memory, id: 0, sites: 0, vars: state?.vars || [], types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2', ...state?.types }, counts: new Map(), readonly: new Set(['u_age']), declared: new Set(),
         unknown: colorReader(extra, name => warn(name == 'grid' ? 'use X,Y' : `${name === 'shape' ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
     };
+}
+
+export default function drawPattern(code, extra, warn = () => {}, filter, state) {
+    let tokens = parsePattern(code), states = tokens.filter(t => t.type === 'state'), past;
+    if (filter) tokens.unshift({ type: 'texture', name: 'source' });
+    let ctx = newContext(extra, warn, state);
     let find = name => tokens.findLast(isStatement(name));
     let grid = find('grid'), marks = find('marks');
     if (grid && marks) warn('grid ignored');
@@ -743,23 +769,41 @@ export default function drawPattern(code, extra, warn = () => {}, filter, state)
             ctx.types[name] = 'sampler2D';
         }
     }
-    let body = '', root = newScope();
-    if (past || state) Object.assign(root.ids, { state: 'u_state', age: 'u_age' });
-    root.ids.fill = state ? 'g_color' : 'g_color.rgb';
-    ctx.types[root.ids.fill] = state ? 'vec4' : 'vec3';
+    if (states.length) {
+        let stored = remember(states, code, extra, ctx.types, warn);
+        ctx.memory = stored.memory;
+        past = drawPattern(stored.code, extra, warn, false, { ...ctx, ...stored });
+    }
+    let root = newScope(), open = '', close = '';
+    if (ctx.memory) root.ids.age = 'u_age';
+    if (state) {
+        for (let name in ctx.memory) {
+            let { type, sheet, part } = ctx.memory[name], id = root.ids[name] = `g_${++ctx.id}`;
+            ctx.types[id] = type;
+            open += `${type} ${id} = g_state(u_state[${sheet}], vec2(x, y))${part};\n`;
+            close += `${sheet ? `g_out${sheet}` : 'FragColor'}${part} = ${id};\n`;
+        }
+    } else {
+        root.ids.fill = 'g_color.rgb';
+        ctx.types['g_color.rgb'] = 'vec3';
+    }
     if (ctx.marks) {
         root.ids.place = 'g_place';
         ctx.types.g_place = 'vec2';
     }
-    past &&= drawPattern(past, extra, warn, false, ctx);
-    body = generateBody(tokens, root, ctx, { top: true });
+    let from = state && generateBody(state.from, newScope(root), ctx);
+    let body = generateBody(tokens, root, ctx, { top: true });
     for (let name of ctx.declared) {
         if (!used(code, name)) warn(`unused ${name}`);
     }
-    if (state) body = glsl`g_color = g_state(vec2(x, y));` + (state.gaze || '') + body;
-    else if (!past && /\bg_state\b/.test(body)) warn('missing state');
+    if (state) body = `${state.gaze || ''}${open}if (u_age < 0.0) {\n${from}} else {\n${body}}\n${close}`;
     let list = [...textures.values()];
     let size = parts.join('x');
-    let { x, y } = !size && past || parseGrid(marks && /^\d+$/.test(size) ? size + 'x1' : size, Infinity);
-    return { ...generateShader({ x, y }, body, ctx.marks, list, ctx.vars, state), textures: list, vars: ctx.vars, x, y, steps: +still(find('steps')?.value || '1'), state: past };
+    let { x, y } = !size && past || parseGrid(state ? state.size : marks && /^\d+$/.test(size) ? size + 'x1' : size, Infinity);
+    let sheets = (state || past)?.sheets, steps = +still(state && find('steps')?.value || '1');
+    if (!(steps >= 1)) {
+        warn('invalid steps');
+        steps = 1;
+    }
+    return { ...generateShader({ x, y }, body, ctx.marks, list, ctx.vars, state, sheets), textures: list, vars: ctx.vars, x, y, sheets, steps, state: past?.sheets && past };
 }

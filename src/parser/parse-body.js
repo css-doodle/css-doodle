@@ -99,6 +99,11 @@ const used = (code, name) => /^\w+_\d+_/.test(name) || reads(code, name);
 
 const still = text => text.replace(/var\(--[^():]+:\s*([^()]+)\)/g, (m, n, at) => guardParens(n, text.slice(0, at), text.slice(at + m.length)));
 
+const stateOf = head => {
+    let [found, x = 1, y = 1] = still(textOf(head)).match(/^\s*state(?:\s*\*\s*(\d+)(?:\s*x\s*(\d+))?)?\s*$/) || [];
+    return found && `${x}x${y}`;
+};
+
 const isStatement = name => token => token.type === 'statement' && token.name === name;
 
 const namesOf = head => itemsOf(head).map(t => textOf(t).trim());
@@ -139,4 +144,4 @@ function armsOf(arms, warn) {
 
 const armIndex = arms => `match(${arms.map(({ test }, k) => test === 'else' ? '' : `(${test}), ${k + 1}, `).join('')}${arms.findIndex(a => a.test === 'else') + 1})`;
 
-export { isStatement, parseBody, readRaw, readValue, reads, used, still, namesOf, rowsOf, callOf, readMatch, armsOf, armIndex };
+export { stateOf, isStatement, parseBody, readRaw, readValue, reads, used, still, namesOf, rowsOf, callOf, readMatch, armsOf, armIndex };

@@ -1,5 +1,5 @@
 import { scan, iterator, textOf } from './tokenizer.js';
-import { parseBody, readRaw, readValue, still, namesOf, rowsOf, readMatch, armsOf, armIndex } from './parse-body.js';
+import { stateOf, parseBody, readRaw, readValue, still, namesOf, rowsOf, readMatch, armsOf, armIndex } from './parse-body.js';
 import parseValueGroup from './parse-value-group.js';
 import { ANGLE_TAKERS } from '../core/calc.js';
 
@@ -119,7 +119,8 @@ function readShapes(input, warn = () => {}, options) {
     let reader = {
         readBlocks(iter, head) {
             last = null;
-            if (textOf(head).trim() === 'state') return [{ ...shapeOf('state', []), code: textOf(readRaw(iter)) }];
+            let size = stateOf(head);
+            if (size) return [{ ...shapeOf('state', []), size, code: textOf(readRaw(iter)) }];
             let match = readMatch(iter, head, reader), groups = !match && options?.parens && groupsOf(head);
             let nodes = match ? [match]
                 : groups ? held(groups, parseBody(iter, {}, reader).value)

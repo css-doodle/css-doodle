@@ -598,7 +598,8 @@ target      = name [ '.' swizzle ]
 loop        = name '*' loop-count { name '*' loop-count } '{' paint-body '}'
 loop-count  = ( integer | name ) [ '-' ( integer | name ) ]
 texture     = name '{' doodle '}'
-state       = 'state' '{' paint-body '}'
+state       = 'state' [ copies ] '{' { from | paint-row | loop | match } '}'
+from        = 'from' '{' paint-body '}'
 paint-value = css-color | expression { ',' expression }
 ```
 

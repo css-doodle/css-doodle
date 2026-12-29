@@ -1,6 +1,6 @@
 import { scan, iterator, textOf, itemsOf } from './tokenizer.js';
 import { RE_TEXTURE_HEAD } from './css-tokens.js';
-import { parseBody, readRaw, readValue, still, namesOf, rowsOf, callOf, readMatch } from './parse-body.js';
+import { stateOf, parseBody, readRaw, readValue, still, namesOf, rowsOf, callOf, readMatch } from './parse-body.js';
 
 export function loopHeads(head) {
     let parts = [], loops = [], spaced = false;
@@ -37,7 +37,9 @@ function readMatchBlocks(iter, head) {
         let inner = doodleOf(body.slice(start));
         return [{ type: 'texture', name, value: still(inner ? textOf(body.slice(0, start)) + textOf(inner) : textOf(body)) }];
     }
-    if (name === 'state') return [{ type: name, value: textOf(inlineTextures(readRaw(iter))) }];
+    let size = stateOf(head);
+    if (size) return [{ type: 'state', size, code: textOf(inlineTextures(readRaw(iter))) }];
+    if (name === 'from') return [{ type: 'from', code: textOf(readRaw(iter)) }];
     let match = readMatch(iter, head, pattern);
     if (match) return [match];
     let loops = loopHeads(scan(still(textOf(head)))).map(([word, count]) => ({ type: 'block', name: 'repeat', args: [`${count} as ${word}`], from: 1 }));

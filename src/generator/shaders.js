@@ -29,7 +29,8 @@ function checkProgram(gl, entry, textures) {
     if (entry.error) throw entry.error;
     gl.useProgram(program);
     textures.forEach((n, i) => gl.uniform1i(gl.getUniformLocation(program, n.name), i));
-    ['fit', 'hit', , 'dark', 'state'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, 'u_' + name), 15 - i));
+    ['fit', 'hit', , 'dark'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, 'u_' + name), 15 - i));
+    gl.uniform1iv(gl.getUniformLocation(program, 'u_state'), [11, 10, 9, 8]);
     const block = gl.getUniformBlockIndex(program, 'u_seeded');
     if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(program, block, 1);
     entry.uniforms = Object.fromEntries(['resolution', 'seed', 'time', 'drag', 'px', 'mouse', 'slot', 'vary', 'var', 'light', 'age']
@@ -84,7 +85,7 @@ export function generateFragment(fragment, textures) {
     return [
         '#version 300 es',
         'precision highp float;',
-        'out vec4 FragColor;',
+        'layout(location = 0) out vec4 FragColor;',
         'uniform vec2 u_resolution;',
         'uniform float u_time;',
         'uniform vec2 u_seed;',
@@ -315,15 +316,15 @@ export default function drawShader(shaders, seed, onLost) {
             gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, width || 1, height || 1);
             gl.depthFunc(gl.GEQUAL);
         }
-        const layer = (unit, format, w, h, deep) => {
-            const texture = gl.createTexture(), buffer = gl.createFramebuffer();
+        const layer = (unit, format, w, h, deep, sheets = []) => {
+            const texture = gl.createTexture(), buffer = sheets[0]?.buffer || gl.createFramebuffer();
             gl.activeTexture(unit);
             gl.bindTexture(gl.TEXTURE_2D, texture);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
             gl.texStorage2D(gl.TEXTURE_2D, 1, format, w || 1, h || 1);
             gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
-            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + sheets.length, gl.TEXTURE_2D, texture, 0);
             if (deep) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth, 0);
             return { unit, texture, buffer };
         };
@@ -336,11 +337,15 @@ export default function drawShader(shaders, seed, onLost) {
             return { i, spec, entry, ...made };
         });
         if (state) {
-            const entry = acquireProgram(surface, DEFAULT_VERTEX_SHADER, generateFragment(state.fragment, textures));
-            entries.push(entry);
+            entries.push(acquireProgram(surface, DEFAULT_VERTEX_SHADER, generateFragment(state.fragment, textures)));
             if (!kept) {
-                age = 0;
-                past = [0, 1].map(() => ({ entry, ...layer(gl.TEXTURE15 - 4, gl.RGBA32F, state.x, state.y) }));
+                age = -1;
+                past = [0, 1].map(() => {
+                    const sheets = [];
+                    while (sheets.length < state.sheets) sheets.push(layer(gl.TEXTURE15 - 4 - sheets.length, gl.RGBA32F, state.x, state.y, 0, sheets));
+                    gl.drawBuffers(sheets.map((_, k) => gl.COLOR_ATTACHMENT0 + k));
+                    return sheets;
+                });
             }
         }
         if (reaches?.parts) {
@@ -370,7 +375,7 @@ export default function drawShader(shaders, seed, onLost) {
         gl.deleteTexture(depth);
         gl.deleteVertexArray(quads);
         gl.deleteBuffer(seeded);
-        for (const pass of kept ? passes : [...passes, ...past]) {
+        for (const pass of kept ? passes : [...passes, ...past.flat()]) {
             gl.deleteTexture(pass.texture);
             gl.deleteFramebuffer(pass.buffer);
         }
@@ -426,6 +431,10 @@ export default function drawShader(shaders, seed, onLost) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
             gl.viewport(x, y, wide, high);
         };
+        const hold = ({ unit, texture }) => {
+            gl.activeTexture(unit);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+        };
         const feed = at => {
             gl.uniform2f(at.resolution, width, height);
             gl.uniform2f(at.mouse, mouse[0] * width, mouse[1] * height);
@@ -439,25 +448,24 @@ export default function drawShader(shaders, seed, onLost) {
         gl.disable(gl.SCISSOR_TEST);
         if (state || split) gl.disable(gl.BLEND);
         if (state) {
-            if (!transfer) age = 0;
+            if (!transfer) age = -1;
             let due = (t - since) * .06 | 0;
-            if (!age || due < 0 || due > 3) {
-                due = age ? 3 : 1;
+            if (age < 0 || due < 0 || due > 3) {
+                due = age < 0 ? 1 : 3;
                 since = t - due / .06 - 8;
             }
-            gl.activeTexture(gl.TEXTURE15 - 4);
-            const [{ entry: { program, uniforms: at }, buffer }] = past;
+            const { program, uniforms: at } = entries.at(-1);
             gl.useProgram(program);
             feed(at);
-            if (!age) {
-                aim(buffer);
+            if (age < 0) {
+                aim(past[1][0].buffer);
                 gl.clear(gl.COLOR_BUFFER_BIT);
             }
-            const { steps } = state, from = age && hand || mouse;
-            for (let i = 1; i <= due * steps; i++, age++) {
+            const { steps } = state, from = age > 0 && hand || mouse;
+            for (let i = age < 0 ? 0 : 1; i <= due * steps; i++, age++) {
                 hand = mouse.map((v, j) => lerp(i / due / steps, from[j], v));
-                aim(past[age + 1 & 1].buffer, state.x, state.y);
-                gl.bindTexture(gl.TEXTURE_2D, past[age & 1].texture);
+                aim(past[age + 1 & 1][0].buffer, state.x, state.y);
+                past[age & 1].forEach(hold);
                 gl.uniform1f(at.age, age);
                 gl.uniform1f(at.time, Math.max(since + (i / steps + .5) / .06, 0) * .001);
                 gl.uniform2f(at.mouse, hand[0] * width, hand[1] * height);
@@ -465,7 +473,7 @@ export default function drawShader(shaders, seed, onLost) {
             }
             since += due / .06;
             hand = pointer && hand;
-            gl.bindTexture(gl.TEXTURE_2D, past[age & 1].texture);
+            past[age & 1].forEach(hold);
         }
         blocks();
         if (split) gl.enable(gl.DEPTH_TEST);
@@ -496,8 +504,7 @@ export default function drawShader(shaders, seed, onLost) {
                     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
                 }
             }
-            gl.activeTexture(pass.unit);
-            gl.bindTexture(gl.TEXTURE_2D, pass.texture);
+            hold(pass);
         }
 
         if (split) {
