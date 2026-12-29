@@ -800,7 +800,7 @@ Steps, `match` blocks, groups, reuse and copies work as in
 | Step                      | Effect                                     |
 | ------------------------- | ------------------------------------------ |
 | `move: x y z`             | moves the shape                            |
-| `rotate: [axis] angle, …` | turns it in degrees, around `z` unless an axis is given: `x 60, z 20` turns around `x`, then `z`, and `1 1 0 45` around a line between `x` and `y` |
+| `rotate: [axis] angle …`  | turns it in degrees, around `z` unless an axis is given: `x 60 z 20` turns around `x`, then `z`, and `1 1 0 45` around a line between `x` and `y` |
 | `scale: x y z`            | scales it                                  |
 | `mirror: x y z`           | keeps the shape and its copies with the axes named negated as one shape |
 | `grow: d`                 | pushes the surface out by `d`              |

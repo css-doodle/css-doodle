@@ -6,6 +6,7 @@ import { ANGLE_TAKERS } from '../core/calc.js';
 
 const GROUPS = ['union', 'subtract', 'intersect', 'exclude'];
 const STEPS = ['move', 'rotate', 'scale', 'grow', 'frame', 'mirror'];
+const AXIS = /^[xyz]$/;
 const SEMICOLON = scan(';')[0];
 const NONE = { __proto__: null, move: '0', rotate: '0', scale: '1', grow: '0', twist: '0' };
 
@@ -39,11 +40,8 @@ function spaced(input) {
     return parts;
 }
 
-function negate(name, text) {
-    return parseValueGroup(text, { noSpace: true }).map(item => {
-        let parts = spaced(item);
-        return parts.map((v, i) => name != 'rotate' || i == parts.length - 1 ? `-1 * (${v})` : v).join(' ');
-    }).join(', ');
+function mapParts(value, each) {
+    return scan(parseValueGroup(textOf(value), { noSpace: true }).map(item => spaced(item).map(each).join(' ')).join(', '));
 }
 
 function partsOf(input) {
@@ -139,9 +137,12 @@ function readShapes(input, warn = () => {}, options) {
                 }
             }
             return rowsOf(namesOf(head), value, v => partsOf(textOf(v)).map(p => scan(p))).map(({ name, value }) => {
+                if (options?.parens && /^-?rotate$/.test(name)) {
+                    value = mapParts(value, (v, i, parts) => i && parts[i + 1] && AXIS.test(v) && !AXIS.test(parts[i - 1]) ? ', ' + v : v);
+                }
                 if (/^-[^-]/.test(name)) {
                     name = name.slice(1).trim();
-                    if (textOf(value).trim() && !name.startsWith('fill')) value = scan(negate(name, textOf(value)));
+                    if (textOf(value).trim() && !name.startsWith('fill')) value = mapParts(value, (v, i, parts) => name != 'rotate' || i == parts.length - 1 ? `-1 * (${v})` : v);
                 }
                 return last = { name, value };
             });

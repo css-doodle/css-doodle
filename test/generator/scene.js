@@ -151,6 +151,28 @@ test('each angle of a rotate is a turn, in order, around the axis before it', ()
     assert.notEqual(ball('rotate: x 68, z -24'), ball('rotate: z -24'));
 });
 
+test('an axis after an angle starts the next turn of a rotate, with or without a comma', () => {
+    let turns = code => scene(`a: vec3(1, 1, 0); sphere { r: .1 } box { size: a; ${code} }`);
+    for (let [spaced, listed] of [
+        ['rotate: x 10deg y 20deg', 'rotate: x 10deg, y 20deg'],
+        ['rotate: x 10 y -20 z .25turn', 'rotate: x 10, y -20, z .25turn'],
+        ['rotate: y t * 90 + 4 x (t * 9)', 'rotate: y (t * 90 + 4), x (t * 9)'],
+        ['rotate: 10 y 20', 'rotate: 10, y 20'],
+        ['rotate: 1 1 0 45 x 20', 'rotate: 1 1 0 45, x 20'],
+        ['rotate: a 30 z a.x', 'rotate: a 30, z a.x'],
+        ['rotate: x 10, 20 y 30', 'rotate: x 10, 20, y 30'],
+        ['-rotate: x 10 y 20', '-rotate: x 10, y 20'],
+        ['rotate, move: x 10 y 20, 1 0 0', 'rotate: x 10, y 20; move: 1 0 0'],
+        ['match { t > 1 { rotate: x 10 y 20 } }', 'match { t > 1 { rotate: x 10, y 20 } }'],
+    ]) {
+        let { fragment, warnings } = turns(spaced);
+        assert.equal(fragment.replace(/[()]/g, ''), turns(listed).fragment.replace(/[()]/g, ''), spaced);
+        assert.deepEqual(warnings, [], spaced);
+    }
+    assert.equal(turns('rotate: 30 y').fragment, turns('rotate: y 30').fragment);
+    assert.deepEqual(turns('rotate: x 10 20').warnings, ['invalid rotate']);
+});
+
 test('commands apply top to bottom', () => {
     let { body } = scene('box { size: .2; rotate: 30deg; move: .3 0 0 }');
     assert.ok(body.indexOf('- vec3(.3, 0.0, 0.0)') < body.indexOf('g_rotate('));
