@@ -1998,6 +1998,15 @@ test('@t runs the host through keyframes of its own', () => {
         '#c-1-1-1 {width:calc(var(--cssd-utime) * 1px);}');
 });
 
+test('the document gets the time keyframes along with the time properties', () => {
+    let { property } = compile('width: calc(@t * 1px);').styles;
+    assert.deepEqual(property.map(rule => rule.match(/@[\w-]+ [\w-]+/g)), [
+        ['@property --cssd-utime'],
+        ['@property --cssd-UTime'],
+        ['@keyframes cssd-u-ani', '@keyframes cssd-U-ani'],
+    ]);
+});
+
 test('@seed decides the random() stream, and the stream goes back once the doodle is done', () => {
     let code = '@seed: 5; --a: $(random());';
     assert.equal(cells(code, '1', 1), cells(code, '1', 2));

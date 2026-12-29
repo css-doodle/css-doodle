@@ -1231,6 +1231,8 @@ class Rules {
         let top = join(raw);
         let gf = [...this.fonts];
         let property = raw.filter(rule => /^@property\b/i.test(rule));
+        // Safari resets the time when the page gets a new stylesheet, unless the document has these too.
+        if (this.uniforms.time) property.push(timeKeyframes);
 
         return {
             props: this.props,

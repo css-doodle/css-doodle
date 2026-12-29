@@ -148,7 +148,7 @@ test('use reads variables from options', async () => {
 
 test('the time uniform is registered in the document', async () => {
     let { html } = await prerender('rotate: @t(*1deg);', { seed: 1 });
-    assert.match(html, /^<style>@property --cssd-utime\{[^}]+\}@property --cssd-UTime\{[^}]+\}<\/style><css-doodle /);
+    assert.match(html, /^<style>@property --cssd-utime\{[^}]+\}@property --cssd-UTime\{[^}]+\}@keyframes cssd-u-ani \{.+?\}\}@keyframes cssd-U-ani \{.+?\}\}<\/style><css-doodle /);
     let plain = await prerender('color: red;', { seed: 1 });
     assert.ok(plain.html.startsWith('<css-doodle '));
 });
