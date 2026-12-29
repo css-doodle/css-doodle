@@ -1,4 +1,4 @@
-<a href="https://css-doodle.com"><img src="docs/images/hero-v3.webp" alt="hollyhocks against a sunlit wall, drawn with css-doodle"></a>
+<a href="https://css-doodle.com"><img src="docs/images/hero-v5.webp" alt="a row of flowers and their leaves drawn in one unbroken line over watercolour washes, the big red one being the css-doodle logo, drawn with css-doodle"></a>
 
 <h1>css-doodle</h1>
 
@@ -20,9 +20,21 @@ and draw generative patterns, backgrounds, icons and decorations.
   <a href="https://css-doodle.com/discover/">Discover</a>
 </p>
 
-## Example 
+## Example
 
-<a href="https://css-doodle.com/new/?code=%40grid%3A%204%20%2F%20480px%20%2F%20blue%20%2B.75%3B%0Aborder-radius%3A%20%40pn(100%25%200%2C%200%20100%25%2C%2050%25)%3B%0Abackground%3A%20%23fff%3B"><img src="docs/images/example.png" alt="The code &lt;css-doodle&gt; @grid: 4 / 480px / blue +.75; border-radius: @pn(100% 0, 0 100%, 50%); background: #fff; &lt;/css-doodle&gt; next to its result, a 4 by 4 grid of white leaf shapes and circles on blue"></a>
+Thirty circles twisting into a spiral:
+
+```html
+<css-doodle>
+  @grid: 30x1 / 600px;
+  @place: @plot(r: .07; turn: 1.5);
+  @size: @i(*3%);
+  border: 2px solid;
+  border-radius: 50%;
+</css-doodle>
+```
+
+[Open it in the playground](https://css-doodle.com/new/?code=%40grid%3A%2030x1%20%2F%20600px%3B%0A%40place%3A%20%40plot%28r%3A%20.07%3B%20turn%3A%201.5%29%3B%0A%40size%3A%20%40i%28*3%25%29%3B%0Aborder%3A%202px%20solid%3B%0Aborder-radius%3A%2050%25%3B)
 
 ## Tools
 
@@ -50,22 +62,9 @@ and draw generative patterns, backgrounds, icons and decorations.
 
 * [Tabbied](https://tabbied.com): generated patterns for prints and wallpapers
 
-## Development
-
-```bash
-npm install
-npm test         # unit tests
-npm run build    # css-doodle.min.js
-```
-
-`make` runs both.
-
 ## Support
 
-css-doodle is free and [MPL-2.0](LICENSE) licensed (the license covers the
-library itself, not the artwork or output you create with it). Versions 0.75.0
-and earlier were released under MIT. If it has been useful to you, consider
-[backing it on Open Collective](https://opencollective.com/css-doodle). Thank you! 🙏
+If css-doodle is useful to you, consider supporting it on
+[Open Collective](https://opencollective.com/css-doodle). Thank you to everyone who does! 🙏
 
-<a href="https://opencollective.com/css-doodle#backers" target="_blank"><img src="https://opencollective.com/css-doodle/backers.svg?width=890"></a>
-<a href="https://opencollective.com/css-doodle#sponsors" target="_blank"><img src="https://opencollective.com/css-doodle/sponsors.svg?width=890"></a>
+<a href="https://opencollective.com/css-doodle"><img alt="Sponsors of css-doodle" src="https://opencollective.com/css-doodle/sponsors.svg?avatarHeight=48&button=false&width=60"><img alt="Backers of css-doodle" src="https://opencollective.com/css-doodle/backers.svg?avatarHeight=48&button=false&width=760"></a>
