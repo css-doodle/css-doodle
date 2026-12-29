@@ -40,11 +40,20 @@ const HOLD = glsl`
     }
 `;
 
-const SCENE_HELPERS = glsl`
+const VIEW = glsl`
+    uniform vec3 u_drag;
     vec3 g_rotate(vec3 p, vec3 k, float a) {
         k = normalize(k);
         return mix(k * dot(k, p), p, cos(a)) - cross(k, p) * sin(a);
     }
+    mat3 g_view(float turn, float tilt) {
+        vec3 x = g_rotate(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), turn);
+        vec3 y = g_rotate(g_rotate(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), tilt), vec3(0.0, 1.0, 0.0), turn);
+        return mat3(x, y, cross(x, y));
+    }
+`;
+
+const SCENE_HELPERS = glsl`
     float g_ellipsoid(vec3 p, vec3 r) {
         float k0 = length(p / r);
         return max(k0 * (k0 - 1.0) / length(p / (r * r)), length(p) - max(r.x, max(r.y, r.z)));
@@ -66,11 +75,6 @@ const SCENE_HELPERS = glsl`
         if (k * k > 1e-3 * l) h += length(pa - ba * h) * k / sqrt(l * max(l - k * k, 1e-9));
         h = clamp(h, 0.0, 1.0);
         return length(pa - ba * h) - mix(r.x, r.y, h);
-    }
-    mat3 g_view(float turn, float tilt) {
-        vec3 x = g_rotate(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), turn);
-        vec3 y = g_rotate(g_rotate(vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0), tilt), vec3(0.0, 1.0, 0.0), turn);
-        return mat3(x, y, cross(x, y));
     }
     vec3 g_tap(int k) {
         return 2.0 * vec3(((k + 3) >> 1) & 1, (k >> 1) & 1, k & 1) - 1.0;
@@ -248,7 +252,7 @@ function checkAll(node, warn, unread, code, shades, copy) {
 
 export default function drawScene(code, extra, report = () => {}) {
     let said = new Set(), warn = message => said.has(message) || (said.add(message), report(message)), live = [];
-    let tree = readShapes(code, warn, { parens: true }), states = tree.children.filter(n => n.name === 'state'), stored = states.length && remember(states, code, extra, { eye: 'vec3', ray: 'vec3' }, warn), past;
+    let tree = readShapes(code, warn, { parens: true }), states = tree.children.filter(n => n.code != null), stored = states.length && remember(states, code, extra, { eye: 'vec3', ray: 'vec3' }, warn), past;
     let root = { name: 'union', rows: [], children: tree.children.filter(n => n.code == null) }, camera = {};
     for (let r of tree.rows) {
         if (/^(view|perspective|zoom|light|shadow|ambient|orbit|eye|look|sky|finish)$/.test(r.name)) camera[r.name] = r.value;
@@ -869,8 +873,8 @@ export default function drawScene(code, extra, report = () => {}) {
         return { out, result, base: +angles[1] || 0 };
     };
     let full = build(false, warn);
-    let timed = code => stored || /(?<![\w.])t\b/.test(code.join('\n'));
-    if (eye && !drags && turn + tilt == '0.00.0' && depth != '0.0' && lights[0] && !lights[3] && timed([full.out, eye, look, ...lights.flat()])) {
+    let timed = code => /(?<![\w.])t\b|\bu_(state|age)\b/.test(code.join('\n'));
+    if (eye && !drags && turn + tilt == '0.00.0' && depth != '0.0' && lights[0] && !lights[3] && (stored || timed([full.out, eye, look, ...lights.flat()]))) {
         build(true, () => {});
         split = true;
         let parted = build(false, () => {});
@@ -895,6 +899,14 @@ export default function drawScene(code, extra, report = () => {}) {
     if (/\bg_stroke\(/.test(emitted)) warn('unknown stroke');
     let cols = Math.ceil(Math.sqrt(fields.size)), rows = Math.ceil(fields.size / cols);
     let packed = table.length > MAX_SLOTS;
+    let view = VIEW + (table.length ? glsl`
+        layout(std140) uniform u_seeded {
+            vec4 g_table[${packed ? Math.ceil(table.length / 4) : table.length}];
+        };
+        float g_seeded(int i) {
+            return ${packed ? 'g_table[i >> 2][i & 3]' : 'g_table[i].x'};
+        }
+    ` : '');
     let common = glsl`
     const float PI = 3.1415927;
     float t;
@@ -907,7 +919,7 @@ export default function drawScene(code, extra, report = () => {}) {
     vec3 sky = vec3(0.0);
     vec3 color = vec3(0.0);
     ${live.length ? `uniform float u_var[${live.length}];` : ''}${stored.sheets ? `uniform highp sampler2D u_state[${stored.sheets}];` : ''}${HOLD}${HELPERS}${words(emitted)}
-    ${SCENE_HELPERS}
+    ${view}${SCENE_HELPERS}
     ${fields.size ? glsl`
         bool g_fine = false;
         float g_sdf(vec2 q, vec3 b, int i) {
@@ -923,14 +935,6 @@ export default function drawScene(code, extra, report = () => {}) {
                     + g1.y * (g0.x * textureLod(u_sdf, (t + vec2(h0.x, h1.y)) / k, 0.0).r + g1.x * textureLod(u_sdf, (t + h1) / k, 0.0).r);
             }
             return sign(d) * length(vec3(o, d));
-        }
-    ` : ''}
-    ${table.length ? glsl`
-        layout(std140) uniform u_seeded {
-            vec4 g_table[${packed ? Math.ceil(table.length / 4) : table.length}];
-        };
-        float g_seeded(int i) {
-            return ${packed ? 'g_table[i >> 2][i & 3]' : 'g_table[i].x'};
         }
     ` : ''}
     `;
@@ -950,7 +954,24 @@ export default function drawScene(code, extra, report = () => {}) {
             return c;
         }
     `;
-    if (stored) past = drawPattern(stored.code, extra, warn, false, { ...stored, vars: live, types: eye && { eye: 'vec3', ray: 'vec3' }, gaze: eye && gaze + (depth == '0.0' ? glsl`vec3 eye = ${eye} + g_ev * vec3(mouse / ${zoom} * length(g_ez), 0.0), ray = -g_ev[2];` : glsl`vec3 eye = ${eye}, ray = g_ev * vec3(mouse / ${zoom}, -${depth});`) });
+    let turned = glsl`mat3 g_v = g_view(${drag.includes('turn') ? turn + ' + u_drag.x' : turn}, ${drag.includes('tilt') ? tilt + ' + u_drag.y' : tilt});${drags ? glsl` mat3 g_st = g_view(${turn}, ${tilt});` : ''}`;
+    let aim = eye && gaze + glsl`
+        vec3 g_c = ${look}, g_o = ${eye} + g_ev * vec3(g_d > 0.0 ? vec2(0.0) : g_q * length(g_ez), 0.0);
+        vec3 g_r = g_ev * normalize(vec3(g_d > 0.0 ? g_q : vec2(0.0), -(g_d > 0.0 ? g_d : 1.0)));
+    `;
+    let spin = glsl`vec3 g_ro = ${drags ? 'g_st * g_c + g_v * (g_o - g_c)' : 'g_v * g_o'}, g_rd = g_v * g_r;`;
+    if (stored) past = drawPattern(stored.code, extra, warn, false, { ...stored, vars: live, ...eye && /\b(eye|ray)\b/.test(stored.code) && {
+        types: { eye: 'vec3', ray: 'vec3' },
+        view,
+        gaze: glsl`
+            vec2 g_q = mouse / ${zoom};
+            float g_d = ${depth};
+            ${turned}
+            ${aim}
+            ${spin}
+            vec3 eye = g_ro, ray = g_rd;
+        `,
+    } });
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let fin = c => finish ? `(color = ${c}, g_finish())` : c;
     let miss = sky ? `vec4(${fin('sky')}, 1.0)` : 'vec4(0.0)', lit = self || shiny ? '' : SHADE;
@@ -965,7 +986,7 @@ export default function drawScene(code, extra, report = () => {}) {
     ${fields.size ? 'uniform highp sampler2D u_sdf;' : ''}
     ${common}
     `;
-    let moves = timed([fit.out, walk.out, turn, tilt]), reaches = split ? { width: 256, height: Math.ceil(parts / 256), timed: 1 } : { width: views + parts, parts, height: moves ? 33 : 1, timed: moves };
+    let moves = timed([fit.out, walk.out, ...split ? [bare.out, ...lens, ...lights.flat()] : [turn, tilt]]), reaches = split ? { width: 256, height: Math.ceil(parts / 256), timed: moves } : { width: views + parts, parts, height: moves ? 33 : 1, timed: moves };
     let probe = glsl`
     ${head}
     ${consts(fit.out + (fit.loose ? walk.out : '') + turn + tilt)}
@@ -1093,7 +1114,6 @@ export default function drawScene(code, extra, report = () => {}) {
     `;
     let fragment = pass => glsl`
     precision highp int;
-    uniform vec3 u_drag;
     ${split ? glsl`
         const vec3 g_vhi = vec3(1e9), g_vlo = -g_vhi, g_whi = g_vhi, g_wlo = g_vlo;
         uniform highp sampler2D u_hit, u_dark;
@@ -1152,7 +1172,7 @@ export default function drawScene(code, extra, report = () => {}) {
         vec2 g_q = (gl_FragCoord.xy - 0.5 * u_resolution.xy) / g_px;
         pos = (gl_FragCoord.xy - 0.5 * u_resolution.xy) / g_m;
         ${lights.length ? `sun = normalize(${lights[0][0]});` : ''}
-        mat3 g_v = g_view(${drag.includes('turn') ? turn + ' + u_drag.x' : turn}, ${drag.includes('tilt') ? tilt + ' + u_drag.y' : tilt});
+        ${turned}
         float g_d = ${depth}, g_f = g_d > 0.0 ? 1.0 / g_d : 0.0;
         vec2 g_w = 0.5 * u_resolution.xy / g_m;
         vec3 g_hi = g_vhi, g_lo = g_vlo;
@@ -1162,23 +1182,19 @@ export default function drawScene(code, extra, report = () => {}) {
         if (!g_b) { g_k = 1.0; g_hi = g_lo = vec3(0.0); }
         g_w *= g_k - g_hi.z * g_f;
         float g_z0 = g_d > 0.0 ? g_d * g_k : max(g_hi.z, 0.0) + g_k;
-        vec3 g_o = vec3(clamp(vec2(0.0), g_hi.xy - g_w, g_lo.xy + g_w) + (g_d > 0.0 ? vec2(0.0) : g_q * g_k), g_z0);
-        vec3 g_r = normalize(vec3(g_d > 0.0 ? g_q : vec2(0.0), -(g_d > 0.0 ? g_d : 1.0)));
         ${eye ? glsl`
-            ${gaze}
+            ${aim}
             g_z0 = length(g_ez);
             g_k = g_d > 0.0 ? g_z0 * g_f : g_z0;
-            g_o = ${eye} + g_ev * vec3(g_d > 0.0 ? vec2(0.0) : g_q * g_k, 0.0);
-            g_r = g_ev * g_r;
-        ` : ''}
+        ` : glsl`
+            vec3 g_c = 0.5 * (g_hi + g_lo), g_o = vec3(clamp(vec2(0.0), g_hi.xy - g_w, g_lo.xy + g_w) + (g_d > 0.0 ? vec2(0.0) : g_q * g_k), g_z0);
+            vec3 g_r = normalize(vec3(g_d > 0.0 ? g_q : vec2(0.0), -(g_d > 0.0 ? g_d : 1.0)));
+            ${drags ? 'if (g_d <= 0.0) g_o.z = g_c.z + length(g_hi - g_lo) + g_k;' : ''}
+        `}
         ray = g_r;
         ${sky ? 'sky = g_sky();' : ''}
-        vec3 g_ro = g_v * g_o, g_rd = g_v * g_r;
+        ${spin}
         ${drags ? glsl`
-            mat3 g_st = g_view(${turn}, ${tilt});
-            vec3 g_c = 0.5 * (g_hi + g_lo);
-            ${eye ? '' : 'if (g_d <= 0.0) g_o.z = g_c.z + length(g_hi - g_lo) + g_k;'}
-            g_ro = g_st * g_c + g_v * (g_o - g_c);
             g_o = g_ro * g_st;
             g_r = g_rd * g_st;
         ` : ''}

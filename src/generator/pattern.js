@@ -582,7 +582,7 @@ function generateShader(grid, body, marks, textures, vars, state, sheets = 0) {
     const float PI = 3.1415927;
     vec2 g_hold(vec2 p) { return p; }
     vec3 g_hold(vec3 p) { return p; }
-    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform float u_var[${vars.length}];` : ''}${sheets ? `uniform highp sampler2D u_state[${sheets}];` : ''}
+    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform float u_var[${vars.length}];` : ''}${sheets ? `uniform highp sampler2D u_state[${sheets}];` : ''}${state?.view || ''}
     `;
     let dims = `float X = ${float(grid.x)}, Y = ${float(grid.y)}, I = X * Y, g_res = min(u_resolution.x, u_resolution.y);`;
     let run = glsl`

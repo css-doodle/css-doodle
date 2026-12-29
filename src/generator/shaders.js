@@ -275,7 +275,7 @@ export default function drawShader(shaders, seed, onLost) {
     const raster = size => Math.min(size * dpr, MAX_TEXTURE_SIZE) | 0;
     const atlas = transfer && !state && raster(shaders.width) * raster(shaders.height) <= 3e6;
 
-    let surface, gl, entries, program, textureList, uniforms, size, records, quads, passes, balls, seeded, depth, past = [], age, since, hand;
+    let surface, gl, entries, program, textureList, uniforms, size, records, quads, passes, balls, seeded, depth, past = [], age, since, hand, still, shown;
 
     const drawing = { onLost, draw, paint, dispose, idle, atlas };
 
@@ -365,6 +365,7 @@ export default function drawShader(shaders, seed, onLost) {
         uniforms = entries[0].uniforms;
         drawing.animated = state && transfer || entries.some(entry => entry.uniforms.time);
         drawing.mouse = entries.some(entry => entry.uniforms.mouse);
+        still = !entries.slice(0, -1).some(entry => entry.uniforms.time);
     }
 
     function teardown(kept) {
@@ -424,6 +425,7 @@ export default function drawShader(shaders, seed, onLost) {
             if (n !== uploaded[i]) {
                 uploadTexture(gl, n.value);
                 uploaded[i] = n;
+                shown = 0;
             }
         });
         const live = shaders.vars?.length ? shaders.live() : [], px = 1 / Math.min(w, h), mouse = pointer ? [pointer[0] / w, 1 - pointer[1] / h] : [.5, .5];
@@ -439,6 +441,7 @@ export default function drawShader(shaders, seed, onLost) {
             gl.uniform2f(at.resolution, width, height);
             gl.uniform2f(at.mouse, mouse[0] * width, mouse[1] * height);
             gl.uniform1f(at.px, px);
+            gl.uniform3fv(at.drag, drag);
             gl.uniform2fv(at.seed, seeds);
             gl.uniform1f(at.time, t * 0.001);
             gl.uniform1f(at.age, age - 1);
@@ -447,6 +450,7 @@ export default function drawShader(shaders, seed, onLost) {
         };
         gl.disable(gl.SCISSOR_TEST);
         if (state || split) gl.disable(gl.BLEND);
+        blocks();
         if (state) {
             if (!transfer) age = -1;
             let due = (t - since) * .06 | 0;
@@ -454,6 +458,9 @@ export default function drawShader(shaders, seed, onLost) {
                 due = age < 0 ? 1 : 3;
                 since = t - due / .06 - 8;
             }
+            const seen = [live, uniforms.mouse && mouse, drag, width, height].join();
+            if (still && !due && seen === shown) return false;
+            shown = seen;
             const { program, uniforms: at } = entries.at(-1);
             gl.useProgram(program);
             feed(at);
@@ -475,11 +482,10 @@ export default function drawShader(shaders, seed, onLost) {
             hand = pointer && hand;
             past[age & 1].forEach(hold);
         }
-        blocks();
         if (split) gl.enable(gl.DEPTH_TEST);
         for (const pass of passes) {
-            const { spec, i, entry: { program, uniforms } } = pass, at = i || spec.timed ? t : 0, read = [live, width].join();
-            if (state || pass.t !== at || pass.read !== read) {
+            const { spec, i, entry: { program, uniforms } } = pass, { timed } = i ? reaches : spec, at = timed ? t : 0, read = [live, width].join();
+            if (state && timed || pass.t !== at || pass.read !== read) {
                 aim(pass.buffer, spec.width || width, spec === reaches && !split && pass.read === read ? 1 : spec.height || height);
                 pass.t = at;
                 pass.read = read;
@@ -527,7 +533,6 @@ export default function drawShader(shaders, seed, onLost) {
         gl.uniform2f(uniforms.slot, x, y);
         gl.clear(gl.COLOR_BUFFER_BIT);
         feed(uniforms);
-        gl.uniform3fv(uniforms.drag, drag);
         if (!marks) {
             gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
             return true;

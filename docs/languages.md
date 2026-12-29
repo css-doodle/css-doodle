@@ -888,23 +888,64 @@ turns.
 
 ### Camera
 
-These rows stand at the top of the scene.
+These rows stand at the top of the scene. The camera goes around the
+model with `view`, or stands at a point with `eye`.
+
+**Around the model:**
+
+| Row               | Value                                             |
+| ----------------- | ------------------------------------------------- |
+| `view: turn tilt` | the side to look from, in degrees, `0 0` by default; a positive `turn` goes to the left, a positive `tilt` up |
+| `perspective: d`  | how far back the camera stands, 2 by default, a smaller one giving a stronger perspective, or `none` for a parallel view |
+
+```css
+@scene(
+  view: 30 20;
+  perspective: none;
+  box { round: .1; fill: #e8452c }
+)
+```
+
+The camera backs off until the whole model shows, a moving one over its
+first 2π seconds. It does not come closer to a small model, and an
+endless one, as with `repeat`, is not fitted. The light moves with the
+camera.
+
+**At a point:**
+
+| Row           | Value                                         |
+| ------------- | --------------------------------------------- |
+| `eye: x y z`  | where the camera stands, with nothing fitted  |
+| `look: x y z` | the point `eye` faces, `0 0 0` by default     |
+
+```css
+@scene(
+  eye: 0 2 8;
+  look: 0 0 -8;
+  plane { fill: #f2c29a }
+  box { size: 1; rotate: y 30; move: 0 .5 0; fill: #e8452c }
+)
+```
+
+The light stays where it is when `eye` moves. An endless model is drawn
+up to three times as far as `look` is from `eye`, so move `look` out
+along the same line to see farther.
+
+**Either way:**
 
 | Row                     | Value                                       |
 | ----------------------- | ------------------------------------------- |
-| `view: turn tilt`       | moves the camera around the model, in degrees, `0 0` by default; a positive `turn` goes to the left, a positive `tilt` up |
-| `perspective: d`        | the camera's distance, 2 by default, a smaller one giving a stronger perspective, or `none` for a parallel view |
-| `zoom: k`               | scales the view after fitting, 1 by default |
+| `zoom: k`               | scales the picture, 1 by default            |
 | `orbit: turn tilt zoom` | what the pointer may change, any of the three, none by default: a drag turns and tilts, and a trackpad pinch, or the wheel with ctrl or ⌘, zooms from half to eight times |
-| `eye: x y z`            | puts the camera at a point instead, without fitting; `perspective` is then the lens, long at 2 and wide at .5 |
-| `look: x y z`           | the point `eye` faces, `0 0 0` by default   |
 
-**Fitting.** The camera backs off until the whole model shows, a moving
-one over its first 2π seconds. It does not come closer to a small model,
-and an endless one, as with `repeat`, is not fitted.
+**Mixing them.** With `eye`, these rows mean something else:
 
-**With `eye`,** `view` still turns the camera, around the origin. An
-endless model is drawn farther the farther `look` is from `eye`.
+- `perspective` is a second zoom, `perspective: 1` the same as
+  `zoom: .5`, and an endless model is drawn up to `1 + 4 / perspective`
+  times as far as `look`. With `none` the view is parallel, and the
+  model gets smaller the farther `look` is from `eye`.
+- `view` turns the model around the origin, and `orbit` turns it around
+  `look`, while the light and the sky stay.
 
 ### Light
 
@@ -978,7 +1019,8 @@ and `p(n)` in a copy is that copy's own cell: `sphere*20` over
 ```
 
 In a scene with [`eye`](#camera), the state also reads `eye`, where the
-camera stands, and `ray`, the way the pointer looks from there.
+camera stands, and `ray`, the way the pointer looks from there, both in
+the axes of the shapes, whatever `view` and `orbit` turn.
 `eye - ray * eye.z / ray.z` is the point under the pointer where `z` is
 0, and `eye - ray * eye.y / ray.y` the one on the ground.
 With `perspective: none`, `eye` moves with the pointer and `ray` stays.

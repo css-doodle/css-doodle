@@ -657,6 +657,31 @@ describe('component', { concurrency: 4 }, () => {
         assertColor((await shot(page, el)).image, 60, 60, '#f00');
     }));
 
+    test('a state draws again at its next step, or sooner when the picture reads t or a moving pointer, or a variable changes', () => chrome.withPage(async page => {
+        for (let [next, fill, times] of [['h', '0', 10], ['h', '0 * t', 20], ['h + 0 * mouse.x', '0', 10], ['h', '0 * mouse.x', 20]]) {
+            let el = await mount(page, `@grid: 1 / 60px; @content: @paint(state { from { h: 1; } h: ${next}; } fill: h(1), 0, ${fill} + var(--k: 0));`);
+            await shot(page, el);
+            assert.equal(await el.evaluate(el => {
+                let P = OffscreenCanvas.prototype, { transferToImageBitmap } = P, [animation] = el.animations, n = 0;
+                el.pause();
+                animation.seek(1e4);
+                P.transferToImageBitmap = function () {
+                    n++;
+                    return transferToImageBitmap.call(this);
+                };
+                for (let i = 1; i <= 20; i++) {
+                    el.frame.dispatchEvent(new PointerEvent('pointermove', { clientX: i, clientY: i }));
+                    animation.seek(1e4 + i * 1000 / 120);
+                }
+                P.transferToImageBitmap = transferToImageBitmap;
+                return n;
+            }), times);
+            await el.evaluate(el => el.style.setProperty('--k', 1));
+            await page.waitForTimeout(300);
+            assertColor((await shot(page, el)).image, 30, 30, '#f0f');
+        }
+    }));
+
     test('a background with a state is a still unless something reads t, and each scene keeps its own picture', () => chrome.withPage(async page => {
         let scene = (size, fill = 1) => `@scene(state { from { k: 0; } k: ${fill}; } eye: 0 0 9; look: 0 0 0; light: 1 1 1; box { size: ${size} * k(1); fill: #f00 })`;
         let el = await mount(page, `@grid: 2x1 / 120px 60px; @nth(1) { background: ${scene(2)}; } @nth(2) { background: ${scene(.2)}; }`);
@@ -686,10 +711,14 @@ describe('component', { concurrency: 4 }, () => {
         assertColor((await shot(page, el)).image, 60, 60, '#40bf00');
     }));
 
-    test('eye and ray of a state meet under the pointer, in a parallel view too', () => chrome.withPage(async page => {
-        for (let lens of ['none', 2]) {
-            let el = await mount(page, `@grid: 1 / 120px; background: @scene(state { from { at: vec3(0); } at: eye - ray * eye.z / ray.z; } eye: 0 0 4; look: 0 0 0; light: none; sky: #000; perspective: ${lens}; box { size: .4; move: at(1).x at(1).y 0; fill: #f00 });`);
+    test('eye and ray of a state meet under the pointer, in a parallel view and a turned one too', () => chrome.withPage(async page => {
+        for (let rows of ['perspective: none;', 'perspective: -1;', 'perspective: 2;', 'view: 40 20;', 'view: random() * 40 20;', 'view: 20 0; look: .5 0 0; orbit: turn tilt zoom;']) {
+            let el = await mount(page, `@grid: 1 / 120px; background: @scene(state { from { at: vec3(0); } at: eye - ray * eye.z / ray.z; } eye: 0 0 4; light: none; sky: #000; ${rows} box { size: .4; move: at(1).x at(1).y 0; fill: #f00 });`);
             assertColor((await shot(page, el)).image, 60, 60, '#f00');
+            await page.mouse.move(60, 60);
+            await page.mouse.down();
+            await page.mouse.move(80, 70);
+            await page.mouse.up();
             await page.mouse.move(90, 30);
             let { image } = await shot(page, el);
             assertColor(image, 90, 30, '#f00');
