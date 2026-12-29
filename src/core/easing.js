@@ -1,6 +1,10 @@
 import calc from './calc.js';
 import { memo } from '../lib/cache.js';
 
+const EPSILON = 1e-6;
+const MAX_NEWTON = 8;
+const MAX_BISECT = 20;
+
 const PRESETS = {
     ease: [.25, .1, .25, 1],
     easein: [.42, 0, 1, 1],
@@ -13,12 +17,23 @@ function cubicBezier(p1x, p1y, p2x, p2y) {
     const cy = 3 * p1y, by = 3 * (p2y - p1y) - cy, ay = 1 - cy - by;
 
     const bezier = (a, b, c, t) => ((a * t + b) * t + c) * t;
+    const deriv = (a, b, c, t) => (3 * a * t + 2 * b) * t + c;
 
     function solve(x) {
-        let lo = 0, hi = 1, t;
-        for (let i = 0; i < 48; i++) {
+        let t = x;
+        for (let i = 0; i < MAX_NEWTON; i++) {
+            const err = bezier(ax, bx, cx, t) - x;
+            if (Math.abs(err) < EPSILON) return t;
+            const d = deriv(ax, bx, cx, t);
+            if (Math.abs(d) < EPSILON) break;
+            t = Math.max(0, Math.min(1, t - err / d));
+        }
+        let lo = 0, hi = 1;
+        for (let i = 0; i < MAX_BISECT; i++) {
             t = (lo + hi) / 2;
-            bezier(ax, bx, cx, t) < x ? lo = t : hi = t;
+            const val = bezier(ax, bx, cx, t);
+            if (Math.abs(val - x) < EPSILON) break;
+            val < x ? lo = t : hi = t;
         }
         return t;
     }
