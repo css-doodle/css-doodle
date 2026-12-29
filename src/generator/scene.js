@@ -1,10 +1,11 @@
 import { readShapes, degrees, partsOf } from '../parser/parse-shape-commands.js';
 import { scan, textOf, itemsOf } from '../parser/tokenizer.js';
+import { RE_IDENT } from '../parser/css-tokens.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
 import { outline } from './shapes.js';
 import { away, segments } from './tiling.js';
 import { bounds, lists, hull } from './polygon.js';
-import drawPattern, { HELPERS, DERIVATIVES, NAME, cssColor, colorReader, compileValue, words } from './pattern.js';
+import drawPattern, { HELPERS, DERIVATIVES, cssColor, colorReader, compileValue, words } from './pattern.js';
 import { reads, used, still } from '../parser/parse-body.js';
 import { glsl } from '../lib/tagged-template.js';
 import { memo } from '../lib/cache.js';
@@ -211,7 +212,7 @@ function isVar(node, name, shades) {
 }
 
 function checkAll(node, warn, unread, code, shades, copy) {
-    if (!NAME.test(node.name)) warn(`unexpected ${node.name}${node.count ? '*' + node.count.join('x') : ''}`);
+    if (!RE_IDENT.test(node.name)) warn(`unexpected ${node.name}${node.count ? '*' + node.count.join('x') : ''}`);
     if (SHAPES[node.name] || GROUPS[node.name]) {
         let after = node.rows.findLastIndex(repeating) + 1;
         for (let [i, r] of node.rows.entries()) {
@@ -222,7 +223,7 @@ function checkAll(node, warn, unread, code, shades, copy) {
                 continue;
             }
             if (r.name == 'p') warn('read-only p');
-            else if (!NAME.test(r.name)) warn(`invalid "${r.name}"`);
+            else if (!RE_IDENT.test(r.name)) warn(`invalid "${r.name}"`);
             else if (reads(code, r.name) || /^match_\d+_$/.test(r.name)) continue;
             else if (!used(code, r.name)) warn(`unused ${r.name}`);
             unread.add(r);
@@ -839,16 +840,13 @@ export default function drawScene(code, extra, report = () => {}) {
         eye = camera.eye && vec3(numbers(camera.eye, 'p'));
         look = vec3(numbers(camera.look || [], 'p'));
         let paint = g => {
-            let level = 0, at = 0;
-            g.forEach((t, i) => (level += t.isSymbol('(') - t.isSymbol(')')) || !t.isSpace() || (at = i));
-            let tail = textOf(g.slice(at)).trim(), rgba = cssColor(extra, tail);
-            return [numbers(rgba ? g.slice(0, at) : g, 'p', false, true), rgba && `vec3(${rgba.slice(0, 3).map(float)})`];
+            let parts = partsOf(textOf(g)), rgba = cssColor(extra, parts.at(-1) || '');
+            return [numbers(rgba ? scan(parts.slice(0, -1).join(' ')) : g, 'p', false, true), rgba && `vec3(${rgba.slice(0, 3).map(float)})`];
         };
-        lights = off(camera.light) ? [] : itemsOf(camera.light || []).map(g => {
+        lights = off(camera.light) ? [] : (camera.light ? itemsOf(camera.light) : [[]]).map(g => {
             let [v, c] = paint(g);
             return [v.length ? vec3(v) : LIGHT, c || `vec3(${v[3] || '1.0'})`];
         });
-        if (!camera.light) lights.push([LIGHT, glsl`vec3(1.0)`]);
         ambient = glsl`0.3 * (0.6 + 0.4 * n.y)`;
         if (camera.ambient) {
             let [v, c] = off(camera.ambient) ? [['0.0']] : paint(camera.ambient), sky;
@@ -899,7 +897,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let cols = Math.ceil(Math.sqrt(fields.size)), rows = Math.ceil(fields.size / cols);
     let packed = table.length > MAX_SLOTS;
     let common = glsl`
-    const float PI = 3.1415926535897932;
+    const float PI = 3.1415927;
     float t;
     vec3 normal = vec3(0.0, 0.0, 1.0);
     float light = 1.0;

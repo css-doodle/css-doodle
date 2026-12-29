@@ -1,5 +1,3 @@
-import { isNil } from './type.js';
-
 export function join(arr) {
     return arr.join('\n');
 }
@@ -17,5 +15,5 @@ export function shuffle(arr, random) {
 }
 
 export function removeEmptyValues(arr) {
-    return arr.filter(v => !isNil(v) && (typeof v === 'number' || String(v).trim().length > 0));
+    return arr.filter(v => String(v ?? '').trim());
 }

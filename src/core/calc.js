@@ -1,6 +1,7 @@
-import { isInvalidNumber, removeParens } from '../lib/type.js';
+import { isNil, removeParens } from '../lib/type.js';
 import { tidyNumber, hash } from '../lib/math.js';
 import { scan, NAME_CHAR } from '../parser/tokenizer.js';
+import { closing } from '../parser/expand-functions.js';
 import parseCompoundValue from '../parser/parse-compound-value.js';
 
 const MATH = Object.create(null);
@@ -197,7 +198,7 @@ function isUnary(prev) {
     return !prev || prev.type === COMMA || (prev.type === OPERATOR && prev.value !== ')');
 }
 
-const ANGLES = { deg: String(Math.PI / 180), turn: String(2 * Math.PI), rad: '1' };
+const ANGLE_UNITS = { rad: 1, deg: Math.PI / 180, grad: Math.PI / 200, turn: 2 * Math.PI };
 export const ANGLE_TAKERS = new Set(['sin', 'cos', 'tan', 'degrees']);
 
 function pushValue(tokens, value, spaced) {
@@ -228,11 +229,11 @@ function transformTokens(input, spans, lists) {
         const name = spans?.get(token.index);
         if (name) {
             end = token.index + name.length;
-            raw.push({ type: 'Word', value: name, index: token.index, spaced });
-        } else {
-            token.spaced = spaced;
-            raw.push(token);
+            token.type = 'Word';
+            token.value = name;
         }
+        token.spaced = spaced;
+        raw.push(token);
         spaced = false;
     }
 
@@ -256,22 +257,17 @@ function transformTokens(input, spans, lists) {
 
         if (type === 'Word' || value === '_') {
             let glued = raw[i - 1]?.type === 'Number' && !spaced;
-            if (ANGLES[value] && glued && calls.some(Boolean)) {
+            if (ANGLE_UNITS[value] && glued && calls.some(Boolean)) {
                 if (!calls.some(name => ANGLE_TAKERS.has(name))) tokens.angle = true;
-                pushValue(tokens, ANGLES[value], false);
+                pushValue(tokens, ANGLE_UNITS[value], false);
                 continue;
             }
             if ((value === 'var' || value === 'calc') && next?.value === '(') {
-                let depth = 0;
-                let j = i + 1;
-                for (; j < raw.length; j++) {
-                    if (raw[j].value === '(') depth++;
-                    else if (raw[j].value === ')' && !--depth) break;
-                }
-                let css = input.slice(value === 'var' ? index : next.index, raw[j] && raw[j].index + 1);
+                i = closing(raw, i + 1);
+                if (i < 0) i = raw.length;
+                let css = input.slice(value === 'var' ? index : next.index, raw[i] && raw[i].index + 1);
                 pushValue(tokens, css, spaced);
                 tokens.at(-1).live = true;
-                i = j;
                 continue;
             }
             let name;
@@ -306,11 +302,7 @@ function transformTokens(input, spans, lists) {
         }
 
         if ((value === '+' || value === '-') && isUnary(tokens.at(-1))) {
-            let negative = value === '-';
-            while (raw[i + 1] && (raw[i + 1].value === '+' || raw[i + 1].value === '-')) {
-                if (raw[++i].value === '-') negative = !negative;
-            }
-            if (negative) tokens.push(tk(OPERATOR, '-u'));
+            if (value === '-') tokens.at(-1)?.value === '-u' ? tokens.pop() : tokens.push(tk(OPERATOR, '-u'));
             continue;
         }
 
@@ -345,9 +337,7 @@ function toPostfix(tokens) {
         const prev = tokens[i - 1], next = tokens[i + 1];
         if (value === ',' || prev && (prev.type === VALUE || prev.value === ')')
                 && (type === VALUE || value === '(' || PREFIX.has(value))) {
-            while (opStack.length && opStack.at(-1) !== '(') {
-                pop();
-            }
+            while (PREC[opStack.at(-1)]) pop();
             opStack.push(' ');
         }
 
@@ -365,9 +355,7 @@ function toPostfix(tokens) {
             }
         } else if (type === OPERATOR) {
             if (value === ')') {
-                while (opStack.length && opStack.at(-1) !== '(') {
-                    pop();
-                }
+                while (PREC[opStack.at(-1)]) pop();
                 opStack.pop();
                 if (expr.length) expr.at(-1).group = true;
             } else if (value === '(' || PREFIX.has(value)) {
@@ -376,14 +364,7 @@ function toPostfix(tokens) {
                 if (!prev || prev.type === OPERATOR && prev.value !== ')') expr.push(tk(NUMBER, 0));
                 const prec = PREC[value];
                 const rightAssoc = ['^', '&&', '||'].includes(value);
-                while (opStack.length) {
-                    const topPrec = PREC[opStack.at(-1)];
-                    if (rightAssoc ? topPrec > prec : topPrec >= prec) {
-                        pop();
-                    } else {
-                        break;
-                    }
-                }
+                while (rightAssoc ? PREC[opStack.at(-1)] > prec : PREC[opStack.at(-1)] >= prec) pop();
                 opStack.push(value);
                 if (!next || next.value === ')') expr.push(tk(NUMBER, 0));
             }
@@ -441,7 +422,7 @@ function miss(history) {
 
 function readDimension(value, ctx) {
     const { value: num, unit } = parseCompoundValue(String(value));
-    if (!isInvalidNumber(num) && unit !== undefined && ctx[unit] === undefined) {
+    if (unit !== undefined && ctx[unit] === undefined) {
         return num;
     }
 }
@@ -470,7 +451,7 @@ function compileVariable(name) {
         if (typeof result === 'number' && !Number.isNaN(result)) {
             return result;
         }
-        if (isInvalidNumber(result)) {
+        if (isNil(result) || Number.isNaN(result)) {
             return miss(history);
         }
         if (typeof result === 'function') {
@@ -645,17 +626,17 @@ function compile(expr) {
     };
 }
 
-const RE_DASHED = /(^|[^\p{L}_])([\p{L}_][\p{L}\p{N}_]*(?:-[\p{L}\p{N}_]+)+)/gu;
+const RE_DASHED = /(?<![\p{L}_])[\p{L}_][\p{L}\p{N}_]*(?:-[\p{L}\p{N}_]+)+/gu;
 
 function dashedCandidates(input) {
     let candidates = null;
     for (let m of input.matchAll(RE_DASHED)) {
-        let name = m[2];
+        let [name] = m;
         let names = [name];
         for (let k = name.lastIndexOf('-'); k > name.indexOf('-'); k = name.lastIndexOf('-', k - 1)) {
             names.push(name.slice(0, k));
         }
-        (candidates ??= []).push({ index: m['index'] + m[1].length, names });
+        (candidates ??= []).push({ index: m['index'], names });
     }
     return candidates;
 }
@@ -663,7 +644,7 @@ function dashedCandidates(input) {
 function compileWith(input, spans, lists) {
     const tokens = transformTokens(input, spans, lists);
     const compiled = compile(toPostfix(tokens));
-    compiled.angle = tokens.angle === true;
+    compiled.angle = tokens.angle;
     return compiled;
 }
 
@@ -736,14 +717,11 @@ export function deref(input, context) {
     return history.misses ? value : result;
 }
 
-const RE_SAFE_AFTER = /^[),+\-*/%^!<>=&|≤≥≠]/;
+const RE_SAFE_AFTER = /^[-),+*/%^!<>=&|≤≥≠]/;
 const RE_OPERATOR_TAIL = /[(,*/%^!<>=&|≤≥≠]$/;
-const RE_VALUE_TAIL = /[0-9]$/;
 
 export function toPlainNumber(v) {
-    if (typeof v === 'number') {
-        return Number.isFinite(v) ? v : null;
-    }
+    if (Number.isFinite(v)) return v;
     return typeof v === 'string' && RE_NUMBER.test(v.trim()) ? Number(v) : null;
 }
 
@@ -771,22 +749,9 @@ export function compileTemplate(segments) {
         let before = despaced[i];
         let after = despaced[i + 1];
         if (after === '' ? i < n - 1 : !RE_SAFE_AFTER.test(after)) return null;
-        if (/%$/.test(segments[i]) || segments[i + 1][0] === '%') return null;
-        let sensitive = false;
-        if (before !== '') {
-            let run = before.match(/[+-]*$/)[0].length;
-            if (run === 1) {
-                if (/[0-9.][eE][+-]$/.test(before)) return null;
-                sensitive = true;
-            } else if (before.endsWith(')')) {
-                sensitive = true;
-            } else if (RE_VALUE_TAIL.test(before)) {
-                if (!/\s$/.test(segments[i])) return null;
-                sensitive = true;
-            } else if (!RE_OPERATOR_TAIL.test(before)) {
-                return null;
-            }
-        }
+        if (/[%\d]$/.test(segments[i]) || segments[i + 1][0] === '%' || /[\d.]e[-+]$/i.test(before)) return null;
+        let sensitive = /(^|[^-+])[-+]$|[)\d]$/.test(before);
+        if (before && !sensitive && !RE_OPERATOR_TAIL.test(before)) return null;
         signSensitive.push(sensitive);
         let name = '·' + i;
         names.push(name);
@@ -807,8 +772,6 @@ export function evaluate(value, context) {
 
 const RE_LIVE_HEAD = /^(calc|var)\(/;
 
-const ANGLE_UNITS = { rad: 1, deg: Math.PI / 180, grad: Math.PI / 200, turn: 2 * Math.PI };
-
 export function withUnit(value, unit) {
     if (!unit || !RE_LIVE_HEAD.test(value)) return value + unit;
     let angle = ANGLE_UNITS[unit] && /^calc\((.+) \/ 1rad\)$/.exec(value);
@@ -817,9 +780,7 @@ export function withUnit(value, unit) {
 }
 
 export default function(input, context, css) {
-    if (typeof input === 'number' && Number.isFinite(input)) {
-        return input;
-    }
+    if (Number.isFinite(input)) return input;
     context = scope(context);
     const history = [];
     history.css = css;

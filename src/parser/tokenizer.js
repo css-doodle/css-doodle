@@ -71,8 +71,8 @@ function itemsOf(tokens, keepEmpty) {
     let item = [];
     let depth = 0, quote = false;
     for (let token of tokens) {
-        if (token.status) quote = token.status === 'open';
-        else if (!quote && token.isSymbol('(')) depth++;
+        quote = token.opens ?? quote;
+        if (!quote && token.isSymbol('(')) depth++;
         else if (!quote && token.isSymbol(')') && depth) depth--;
         if (!depth && !quote && token.isSymbol(',')) {
             if (item.length || keepEmpty) items.push(item);
@@ -192,7 +192,7 @@ function scan(source) {
             let word = input.slice(start, end).replace(/^[\r\n\f]+/, '');
             if (word.length === end - start) {
                 tokens.push(new Token('Word', input.slice(i, end), pos, index));
-            } else if (word.length) {
+            } else if (word) {
                 let at = end - word.length;
                 tokens.push(new Token('Word', word, [at - lineStart, row], at));
             }
@@ -204,10 +204,10 @@ function scan(source) {
             if (curr === 34 || curr === 39 || curr === 96) {
                 if (quote === ch) {
                     quote = '';
-                    token.status = 'close';
+                    token.opens = false;
                 } else if (!quote) {
                     quote = ch;
-                    token.status = 'open';
+                    token.opens = true;
                 }
             }
             tokens.push(token);

@@ -75,8 +75,8 @@ const SEQ_READERS = new Map(Object.entries(SEQ_INDEX).map(([name, index]) => [Fu
 const UNIFORM_KEYS = {
     __proto__: null,
     t: 'time', T: 'time', ts: 'time', TS: 'time',
-    ux: 'mousex', uy: 'mousey', uw: 'width', uh: 'height',
-    udx: ['mousex', 'width'], udy: ['mousey', 'height'],
+    ux: 'mouse', uy: 'mouse', uw: 'size', uh: 'size',
+    udx: ['mouse', 'size'], udy: ['mouse', 'size'],
 };
 
 const RE_UNIT_HEAD = /^([a-z]+|%)/i;
@@ -365,20 +365,18 @@ function startPaths(value) {
 }
 
 function isStaticRule({ property, value }) {
-    return value?.hasFunc === false && property !== 'background-size' && !/^(@(?!shape$)|--|animation)/.test(property);
+    return value.hasFunc === false && property !== 'background-size' && !/^(@(?!shape$)|--|animation)/.test(property);
 }
 
 function isLiveCall(value) {
-    let text = String(value).trim(), open = text.indexOf('(');
-    if (!text.includes('var(') || !/^[\w-]+$/.test(text.slice(0, open))) return false;
-    let group = text.slice(open);
-    return removeParens(group) !== group;
+    let text = String(value).trim(), group = text.replace(/^[\w-]+(?=\()/, '');
+    return text.includes('var(') && group !== text && removeParens(group) !== group;
 }
 
 function ruleFlags(prop) {
     return {
-        animation: /^animation(-[a-z]+)*$/.test(prop),
-        transition: /^transition(-[a-z]+)*$/.test(prop),
+        animation: /^animation/.test(prop),
+        transition: /^transition/.test(prop),
         size: prop === 'width' || prop === 'height',
         bgImage: /^background(-image)?$/.test(prop),
         var: prop.startsWith('--'),
@@ -410,10 +408,7 @@ function usesImage(nodes) {
 function tileFirst(tokens) {
     let holds = (t, read) => t.type === 'rule' ? t.value.some(v => usesTile(v, read)) : !!t.styles?.some(s => holds(s, read));
     let g = tokens.findIndex(t => holds(t)), wait = tokens.filter((t, i) => i < g && holds(t, true));
-    if (!wait.length) return tokens;
-    let list = tokens.filter(t => !wait.includes(t));
-    list.splice(list.indexOf(tokens[g]) + 1, 0, ...wait);
-    return list;
+    return tokens.filter(t => !wait.includes(t)).toSpliced(g + 1 - wait.length, 0, ...wait);
 }
 
 function defaultRule(property, text) {
@@ -464,18 +459,16 @@ class Rules {
         this.declared = new Map();
         this.scanTokens(this.tokens);
         if (this.hasTile) {
-            let size = tokens.find(token => token.type === 'rule' && token.property === '@size');
-            let place = tokens.find(token => token.type === 'rule' && RE_PLACE.test(token.property));
+            let size = tokens.find(token => token.property === '@size');
+            let place = tokens.find(token => RE_PLACE.test(token.property));
             let extra = [];
             if (!place) extra.push(defaultRule('@place', 'center'));
             if (!size) extra.push(defaultRule('@size', '100%'));
             this.cover = !size || size.rawValue() === '100%';
             this.onPiece = this.cover && place?.value.some(v => usesTile(v) || usesTile(v, true));
-            if (extra.length) {
-                this.hasPlace = true;
-                this.tokens = extra.concat(this.tokens);
-                this.ruleOrder = extra.concat(this.ruleOrder);
-            }
+            this.hasPlace = true;
+            this.tokens = extra.concat(tokens);
+            this.ruleOrder = extra.concat(this.ruleOrder);
         }
     }
 
@@ -517,7 +510,7 @@ class Rules {
     }
 
     expand(value, group, depth = 8) {
-        return depth && typeof value == 'string' && value.includes('var(--')
+        return depth && value?.includes('var(--')
             ? value.replace(/var\((--[\w-]+)\)/g, (m, name) => this.isRef(name, group[name]) ? this.expand(group[name], group, depth - 1) : m)
             : value;
     }
@@ -556,9 +549,7 @@ class Rules {
                 let context = this.frameContext(frame);
                 if (input.length === 1) {
                     let value = deref(input[0], context);
-                    if (value !== undefined) {
-                        return typeof value === 'number' ? tidyNumber(value) : value;
-                    }
+                    if (value !== undefined) return tidyNumber(value);
                 }
                 return String(_fn(input, context));
             }
@@ -590,7 +581,7 @@ class Rules {
         let value = node.arguments.map(a => this.composeArgument(a, cell, env, extra)).join(',');
         env.scene = outer;
         if (!value) return;
-        if (fname === 'doodle' || fname.startsWith('doodle.')) {
+        if (fname.startsWith('doodle')) {
             let size = node.size, tile = Func.doodle[fname.slice(7)];
             if (tile) {
                 let out = tile(value, { size: size ?? '', seed: this.seed, warn: message => this.warn(message, node) });
@@ -623,7 +614,7 @@ class Rules {
                 }
                 let value = bareText(this.liveText(name, cell.uid) || this.readVar(key, cell.uid)), before = source.slice(0, at), after = rest + source.slice(at + m.length);
                 let id = placeholderId(value);
-                if (id && this.doodles[id]) return `@doodle(${this.doodles[id].doodle})` + rest;
+                if (this.doodles[id]) return `@doodle(${this.doodles[id].doodle})` + rest;
                 return guardParens(value, before, after) + rest;
             });
             if (missing !== null) {
@@ -789,7 +780,7 @@ class Rules {
             origin = '';
         }
 
-        let rule = value === `var(${prop})` ? '' : `${prop}:${value};`;
+        let rule = `${prop}:${value};`;
 
         if (origin) {
             rule += `transform-origin:${origin};`;
@@ -832,15 +823,13 @@ class Rules {
                 }
                 case 'gap': {
                     rule = '';
-                    if (!this.isGapSet) {
-                        if (transformed.gap) {
-                            this.addRule(':container', `gap:${transformed.gap};`);
-                        }
-                        if (transformed.rowRule) {
-                            this.addRule(':container', `row-rule:${transformed.rowRule};column-rule:${transformed.columnRule};`);
-                        }
-                        this.isGapSet = true;
+                    if (transformed.gap) {
+                        this.addRule(':container', `gap:${transformed.gap};`);
                     }
+                    if (transformed.rowRule) {
+                        this.addRule(':container', `row-rule:${transformed.rowRule};column-rule:${transformed.columnRule};`);
+                    }
+                    this.isGapSet = true;
                     break;
                 }
                 case 'content': {
@@ -888,7 +877,7 @@ class Rules {
         if (this.hasImage) {
             let text = live && bareText(live);
             if (key === 'host' && !this.nested && cssType(bareText(value)) === 'number') live = `var(${prop}: ${bareText(value)})`;
-            else if (text && !(/[,;{}]/.test(text) && /[,;{}]/.test(dropParens(text)))) live = `(${text})`;
+            else if (text && !/[,;{}]/.test(dropParens(text))) live = `(${text})`;
             group[Symbol.for(prop)] = live;
         }
         if (shared?.cell.uid === key && !this.isRef(prop, value)) {
@@ -936,8 +925,8 @@ class Rules {
 
     scanTokens(tokens, own = true) {
         let declare = (rule, own) => {
-            this.hasImage ||= !!rule.value?.some(usesImage);
-            if (rule.property?.startsWith('--')) {
+            this.hasImage ||= rule.value.some(usesImage);
+            if (rule.property.startsWith('--')) {
                 this.declared.set(rule.property, (this.declared.get(rule.property) || 0) + (own ? 1 : 2));
             }
         };
@@ -948,7 +937,7 @@ class Rules {
                 this.keyframes.set(token.name, {
                     static: token.steps.every(step =>
                         step.name.hasFunc === false && step.styles.every(s =>
-                            isStaticRule(s) || (s.property.startsWith('--') && s.value?.hasFunc === false))),
+                            isStaticRule(s) || (s.property.startsWith('--') && s.value.hasFunc === false))),
                     compose: (cell, env) => join(token.steps.map(step => {
                         let name = this.getComposedValue(step.name, cell, env).value;
                         if (!step.styles) return name;
@@ -992,7 +981,6 @@ class Rules {
                     };
                 }),
                 raw: !fn && !isGroupAtRule(token.name),
-                text: null,
             };
             if (info.raw && Selector[name.split('.')[0]]) {
                 this.warn(`unknown ${token.name}`);
@@ -1004,7 +992,7 @@ class Rules {
 
     condSelector(token, cell, env) {
         let info = this.condInfo(token);
-        if (info.text !== null) return info.text;
+        if (info.text) return info.text;
         let text = token.name;
         let keyword = '';
         let dynamic = false;
@@ -1163,10 +1151,8 @@ class Rules {
 
                 case 'pseudo': {
                     let selectors = token.selectors;
-                    if (selectors.some(isSpecialSelector)) {
-                        if (this.skips.has(token)) selectors = selectors.filter(s => !isSpecialSelector(s));
-                        else this.skips.add(token);
-                    }
+                    if (this.skips.has(token)) selectors = selectors.filter(s => !isSpecialSelector(s));
+                    else this.skips.add(token);
                     if (!selectors.length) break;
                     if (selectors.every(s => /^(&|:host|:container)$/.test(s))) this.compose(cell, env, token.styles, selectors);
                     else this.composeWithin(token, cell, env, selectors);
@@ -1183,22 +1169,15 @@ class Rules {
                         this.composeGroup(token, cell, env, selectors);
                         break;
                     }
-                    for (let [i, { chain, styles }] of alts.entries()) {
-                        let j = 0;
-                        for (; j < chain.length; ++j) {
-                            let { fn, args, not } = chain[j], input = [];
-                            if (!fn) break;
-                            for (let arg of args) {
-                                pushInput(input, this.composeArgument(arg, cell, env), compileArgument(arg).whole);
-                            }
-                            let hit = this.callFunc(fn, { cell, env }, token.position + '.' + i + (j ? '.' + j : ''), removeEmptyValues(input));
-                            if (not ? hit : !hit) break;
+                    let hit = alts.find(({ chain }, i) => chain.every(({ fn, args, not }, j) => {
+                        if (!fn) return false;
+                        let input = [];
+                        for (let arg of args) {
+                            pushInput(input, this.composeArgument(arg, cell, env), compileArgument(arg).whole);
                         }
-                        if (j === chain.length) {
-                            this.compose(cell, env, styles, selectors);
-                            break;
-                        }
-                    }
+                        return not === !this.callFunc(fn, { cell, env }, token.position + '.' + i + (j ? '.' + j : ''), removeEmptyValues(input));
+                    }));
+                    if (hit) this.compose(cell, env, hit.styles, selectors);
                     break;
                 }
 
@@ -1287,14 +1266,11 @@ function useMathStream(random, seed) {
 
 export default function generateCss(tokens, gridSize, seedValue, maxGrid, seedRandom, instance = '', host, outer = []) {
     let R = createRandom(seedRandom || String(seedValue));
-    let { rand, pick, shuffle, updateRandom } = R;
     let restore = useMathStream(R.random, seedValue);
     try {
 
         let envAt = (rules, seed) => ({
-            rules, context: {}, extra: [], outer, level: 0, host,
-            rand, pick, shuffle, random: R.random, updateRandom,
-            seed, maxGrid,
+            ...R, rules, context: {}, extra: [], outer, level: 0, host, seed, maxGrid,
         });
         let { cells, at } = gridSize;
         let cellAt = (x, y, z, count, uid, grid) => ({ x, y, z, count, uid, grid, id: cellId(x, y, z) });
@@ -1316,7 +1292,7 @@ export default function generateCss(tokens, gridSize, seedValue, maxGrid, seedRa
         let seed = String((pre.seed || seedValue) ?? Date.now());
 
         if (pre.seed || !seedRandom) {
-            updateRandom(seed);
+            R.updateRandom(seed);
         }
         useMathStream(R.random, seed);
         let tree = isTreeGrid(gridSize);

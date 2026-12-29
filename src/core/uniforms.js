@@ -7,7 +7,8 @@ export const uheight = '--cssd-uheight';
 
 const ticks = 1000 * 60 * 60 * 24;
 const steps = `steps(${ticks / (1000 / 120)})`;
-const delay = new Date().setHours(0, 0, 0, 0) - Date.now();
+export const sinceMidnight = () => Date.now() - new Date().setHours(0, 0, 0, 0);
+const delay = -sinceMidnight();
 export const u = 'cssd-u-ani';
 export const U = 'cssd-U-ani';
 

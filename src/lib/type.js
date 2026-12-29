@@ -2,10 +2,6 @@ export function isNil(s) {
     return s === undefined || s === null;
 }
 
-export function isInvalidNumber(v) {
-    return isNil(v) || Number.isNaN(v);
-}
-
 export function isEmpty(value) {
     return isNil(value) || value === '';
 }
@@ -52,5 +48,5 @@ export function guardParens(value, before, after) {
 }
 
 export function getValue(input) {
-    return (typeof input === 'object' && input?.value !== undefined ? input.value : input) ?? '';
+    return (input?.value === undefined ? input : input.value) ?? '';
 }

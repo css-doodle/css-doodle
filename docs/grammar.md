@@ -425,7 +425,8 @@ left operand, and comparisons chain: `0 < x < 1`.
   `gcd`, `match` and the GLSL functions `mod`, `fract`, `clamp`, `mix`,
   `step`, `smoothstep`, `radians`, `degrees` and `atan`, then in
   JavaScript's `Math`. `a-b` is one name if the context defines it, else
-  `a - b`. Inside a call, `deg`, `turn` and `rad` are radians.
+  `a - b`. Inside a call, `deg`, `grad`, `turn` and `rad` are
+  radians.
 - **Calls chain** right to left: `tan.cos.sin(x)`.
 - **Branches.** `match(t1: v1, t2: v2, …, else: v)` gives the value
   after the first test that holds, else the last value or `0`, and

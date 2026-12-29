@@ -4,6 +4,6 @@ export function isSafari() {
 
 export function cacheImage(src) {
     let img = new Image();
-    img.crossOrigin = 'anonymous';
+    img.crossOrigin = '';
     img.src = src;
 }

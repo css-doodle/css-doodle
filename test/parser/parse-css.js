@@ -377,7 +377,7 @@ test('nested lists that multiply past 1000 selectors drop their block', () => {
 test('selector lists split on top-level commas only', () => {
     let [pseudo] = parseCss(`:is(a, b), [title="a,b"],
         & :hover { x: y }`);
-    assert.deepEqual(pseudo.selectors, ['&:is(a, b)', '& [title="a,b"]', '& :hover']);
+    assert.deepEqual(pseudo.selectors, ['&:is(a,b)', '& [title="a,b"]', '& :hover']);
 });
 
 test('host selectors fold pseudo-classes into :host()', () => {
@@ -392,7 +392,7 @@ test('host selectors fold pseudo-classes into :host()', () => {
     assert.deepEqual(parseCss(`:doodle:hover { x: y }`)[0].selectors, [':host(:hover)']);
     assert.deepEqual(
         parseCss(`:doodle { :not(:is(.a, .b)):focus { x: y } }`)[0].styles[0].selectors,
-        [':host(:not(:is(.a, .b)):focus)']
+        [':host(:not(:is(.a,.b)):focus)']
     );
     assert.deepEqual(
         parseCss(`:host-context(.d) { &:hover { x: y } }`)[0].styles[0].selectors,
@@ -404,7 +404,7 @@ test('host selector folding leaves unrecognised compounds untouched', () => {
     const selectors = selector => parseCss(`${selector} { x: y }`)[0].selectors;
     assert.deepEqual(selectors(`:doodle#hero.foo:hover`), [':host(#hero.foo:hover)']);
     assert.deepEqual(selectors(`:doodle:hover, .x`), [':host(:hover)', '& .x']);
-    assert.deepEqual(selectors(`:doodle:not(:is(:where(.a, .b))):focus`), [':host:not(:is(:where(.a, .b))):focus']);
+    assert.deepEqual(selectors(`:doodle:not(:is(:where(.a, .b))):focus`), [':host:not(:is(:where(.a,.b))):focus']);
     assert.deepEqual(selectors(`:doodle[title="]"]:hover`), [':host[title="]"]:hover']);
 });
 

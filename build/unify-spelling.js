@@ -44,6 +44,9 @@ export function unifySpelling(code) {
         if (node.type === 'Literal' && typeof node.value === 'string' && !skip.has(node)) {
             edits.push({ start: node.start, end: node.end, text: spell(node) });
         }
+        if (node.type === 'Literal' && node.value > 1e5 && Number.isInteger(Math.log2(node.value))) {
+            edits.push({ start: node.start, end: node.end, text: '2**' + Math.log2(node.value) });
+        }
     });
 
     edits.sort((a, b) => b.start - a.start);

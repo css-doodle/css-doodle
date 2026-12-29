@@ -46,8 +46,8 @@ export declare namespace tokenizer {
         value: string;
         pos: [column: number, line: number];
         index: number;
-        /** On a quote that opens or closes a string. */
-        status?: 'open' | 'close';
+        /** On a quote: whether it opens a string or closes it. */
+        opens?: boolean;
         /** Any symbol, or one of up to three values. */
         isSymbol(a?: string, b?: string, c?: string): boolean;
         isSpace(): boolean;

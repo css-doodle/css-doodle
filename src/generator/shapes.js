@@ -4,6 +4,7 @@ import parseCompoundValue from '../parser/parse-compound-value.js';
 import parseShapeCommands, { readShapes, commandsOf, spaced, partsOf, degrees, GROUPS } from '../parser/parse-shape-commands.js';
 import { used } from '../parser/parse-body.js';
 import { scan, textOf } from '../parser/tokenizer.js';
+import { RE_DASHED_IDENT } from '../parser/css-tokens.js';
 
 import seedrandom from '../lib/seedrandom.js';
 import { clamp, tidyNumber, cos, sin, tan, atan2, sqrt, hypot, ceil, abs, min, max, round, PI } from '../lib/math.js';
@@ -90,18 +91,7 @@ function presetOf(text) {
     return typeof preset == 'function' ? preset(...args) : preset;
 }
 
-class Point {
-    constructor(value, angle, origin, kind, r) {
-        this.value = value;
-        this.extra = angle;
-        this.origin = origin;
-        this.kind = kind;
-        this.r = r;
-    }
-    toString() {
-        return this.value;
-    }
-}
+const pointOf = (value, extra, origin, kind, r) => ({ value, extra, origin, kind, r, toString: () => value });
 
 function faces3(pieces) {
     return pieces.flatMap(([p, c]) => [6, 2, 10].map((i, face) => {
@@ -112,10 +102,7 @@ function faces3(pieces) {
 
 function parsePair(input, fallback, context) {
     let [a, b = a] = partsOf(input);
-    return [a, b].map(v => {
-        let x = v === undefined ? NaN : evaluate(v, context);
-        return isNaN(x) ? fallback : x;
-    });
+    return [a, b].map(v => v === undefined ? fallback : evaluate(v, context));
 }
 
 function createPointFunction(props, split) {
@@ -128,9 +115,7 @@ function createPointFunction(props, split) {
         seq(...list) {
             return list.length ? list[index % list.length] : '';
         },
-        range(a, b = 0) {
-            a = Number(a) || 0;
-            b = Number(b) || 0;
+        range(a = 0, b = 0) {
             if (a > b) [a, b] = [b, a];
             let step = split > 1 ? (b - a) / (split - 1) : 0;
             return a + step * index;
@@ -189,7 +174,7 @@ function combine(props, lo, hi) {
 }
 
 function pairsOf(points) {
-    let pairs = isEmpty(points) ? [] : parseValueGroup(points, { noSpace: true }).map(spaced);
+    let pairs = parseValueGroup(points, { noSpace: true }).map(spaced);
     return pairs.length > 1 && pairs.every(p => p.length == 2) && pairs;
 }
 
@@ -207,16 +192,13 @@ function createShapePoints(props, lo, hi, raw) {
         }
     }
     for (let c = 0; c < count; ++c) {
-        let p = props;
-        if (count > 1) {
-            p = { ...props };
-            for (let k in lists) p[k] = lists[k][c % lists[k].length];
-        }
+        let p = { ...props };
+        for (let k in lists) p[k] = lists[k][c % lists[k].length];
         let f = createPointFunction(p, 3), n = !isEmpty(p.points || p.split) ? Math.trunc(calc(p.points ? 'points' : 'split', p))
             : [p.r, p.x, p.y].some(v => !isEmpty(v) && (f.reads(v) || (v = f.formula(v), v(1) != v(2)))) ? 180 : NaN;
         counts.push(c && n === 0 ? 0 : clamp(n, lo, hi));
         if (!counts[c]) continue;
-        let { unit, value } = parseCompoundValue(isEmpty(p.r) ? '' : p.r);
+        let { unit, value } = parseCompoundValue(p.r);
         if (unit && !p[unit] && !/^[tθi]$/.test(unit) && !(unit in defaultContext)) {
             if (isEmpty(props.unit)) props.unit = unit;
             p.r = value;
@@ -227,7 +209,7 @@ function createShapePoints(props, lo, hi, raw) {
     }
     let fns = contours.map(p => createPointFunction(p, p.split));
 
-    let num = (k, d = 0) => isEmpty(props[k]) ? d : evaluate(props[k], props) || d;
+    let num = (k, d = 0) => evaluate(props[k], props) || d;
     let turn = num('turn', 1);
     let fill = props['fill-rule'];
     let evenodd = fill == 'evenodd';
@@ -255,7 +237,6 @@ function createShapePoints(props, lo, hi, raw) {
     };
     let rings = props.blocks ? combine(props, lo, hi) : props.text ? glyphs(removeQuotes(props.text), props.font || '') : props.path ? pathRings(removeQuotes(props.path)) : vertices ? [vertices] : contours.map(trace);
     if (props.blocks && !isEmpty(props.points)) rings = resample(rings, counts);
-    if (!rings.length) rings = [[[0, 0]]];
     let run = (rings, rounding = radius) => {
         let paths = rings.map(ring => rounding ? corners(ring, null, rounding) : sampled && hermite(ring, .001));
         let os = rings.map(() => [0, 0]), units = rings.map((_, c) => props.blocks ? 0 : c);
@@ -340,7 +321,7 @@ function createShapePoints(props, lo, hi, raw) {
             angle = tidyNumber(angle + direction.angle);
         }
         [x, y] = toScreen([x, y]);
-        points.push(new Point(fmt(x, y), angle));
+        points.push(pointOf(fmt(x, y), angle));
         px.push(x);
         py.push(y);
     };
@@ -367,7 +348,7 @@ function createShapePoints(props, lo, hi, raw) {
     if (many >= 1) return tilePoints();
 
     let rule = (fill == 'nonzero' || fill == 'evenodd') && fill;
-    if (rule) points.push(new Point(rule, ''));
+    if (rule) points.push(pointOf(rule, ''));
 
     rings = drawn.map((ring, c) => {
         let at = points.length;
@@ -393,7 +374,7 @@ function createShapePoints(props, lo, hi, raw) {
             if (radius) {
                 let r = radius * wide / 2;
                 let paths = rings.map(ring => corners(ring, null, r));
-                if (!out && paths.some(curved)) return new Point(toPath(paths, undefined, rule), extra, at, kind, inner);
+                if (!out && paths.some(curved)) return pointOf(toPath(paths, undefined, rule), extra, at, kind, inner);
                 rings = paths.map(path => flatten(path, tol));
             }
             if (out) rings = rings.map(ring => {
@@ -407,7 +388,7 @@ function createShapePoints(props, lo, hi, raw) {
                 if (v !== vs.at(-1)) vs.push(v);
             }
             if (vs.length > 1 && vs[0] === vs.at(-1)) vs.pop();
-            return new Point(`polygon(${rule && rule + ', '}${vs.join(', ') || '0 0'})`, extra, at, kind, inner);
+            return pointOf(`polygon(${rule && rule + ', '}${vs.join(', ') || '0 0'})`, extra, at, kind, inner);
         };
 
         let outline = bridge(drawn), screen = outline.map(toScreen), shown = drawn.map(ring => ring.map(toScreen)), inside = insideTest([screen], evenodd);
@@ -462,7 +443,7 @@ function createShapePoints(props, lo, hi, raw) {
             size = onScreen(size) || (count < 2 ? () => 1 : () => min(1.5, sqrt(count) / 2) + min(count / 100, sqrt(count) / 5) * context.random() ** 24);
             return pack(shown, box, inside, count, seed, size).map(([x, y, r]) => {
                 let at = fmt(x, y), [rx, ry, rr] = [sx, sy, 1].map(s => number(max(0, r - gap / 2) / s) + suffix);
-                return new Point(`ellipse(${rx} ${ry} at ${at})`, undefined, at, 1, rr);
+                return pointOf(`ellipse(${rx} ${ry} at ${at})`, undefined, at, 1, rr);
             });
         }
         context.random = randomOf(seedrandom('random:density:' + seed));
@@ -502,6 +483,7 @@ function createShapePoints(props, lo, hi, raw) {
 }
 
 function unwrap(input) {
+    if (!input.includes('(')) return input;
     let pieces = [''], depth = 0;
     for (let t of scan(input)) {
         depth += t.isSymbol('(', '{') - t.isSymbol(')', '}');
@@ -526,7 +508,7 @@ export function outline(polygon, warn, at) {
 
 export const shapeWarnings = memo((input, paint) => {
     let list = [], warn = message => list.push(message), names = new Set();
-    let root = readShapes(input.includes('(') ? unwrap(input) : input, warn);
+    let root = readShapes(unwrap(input), warn);
     check(root, warn, node => {
         let preset = presetOf(node.name);
         if (preset) input += ';' + preset;
@@ -537,13 +519,13 @@ export const shapeWarnings = memo((input, paint) => {
         });
     });
     for (let name of names) {
-        if (/^[a-zA-Z_][\w-]*$/.test(name) && !KNOWN.has(name) && !(paint && (PAINT.test(name) || name == 'padding')) && !used(input, name)) warn(`unused ${name}`);
+        if (RE_DASHED_IDENT.test(name) && !KNOWN.has(name) && !(paint && (PAINT.test(name) || name == 'padding')) && !used(input, name)) warn(`unused ${name}`);
     }
     return list;
 });
 
 export default function generateShape(input, range = {}, modifier) {
-    if (input.includes('(')) input = unwrap(input);
+    input = unwrap(input);
     let [head, more = ''] = input.split(/;([^]*)/);
     let preset = input.includes('{') && parseShapeCommands(input).blocks ? undefined : presetOf(head);
     let rules = parseShapeCommands(preset === undefined ? input : preset + ';' + more);

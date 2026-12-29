@@ -1,5 +1,6 @@
 import parsePattern from '../parser/parse-pattern.js';
-import { used, still, armsOf } from '../parser/parse-body.js';
+import { RE_IDENT } from '../parser/css-tokens.js';
+import { isStatement, used, still, armsOf } from '../parser/parse-body.js';
 import parseGrid from '../parser/parse-grid.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
@@ -11,8 +12,6 @@ const MAX_REPEAT_WORK = 65536;
 
 const CELL = 'x y i X Y I dx dy du dv uv pos'.split(' ');
 const BUILTINS = [...CELL, 'mouse', 't', 'size', 'px'];
-
-export const NAME = /^[a-zA-Z_]\w*$/;
 
 const MASKS = {
     __proto__: null,
@@ -168,9 +167,6 @@ export const HELPERS = glsl`
     int g_pick(float k, int n) {
         return int(mod(floor(k + 0.5) - 1.0, float(n)) + 0.5);
     }
-    vec3 g_hue(float h) {
-        return clamp(abs(mod(h * (3.0 / PI) + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-    }
     float g_shape(float d, float size) {
         float r = 0.5 * size;
         return 1.0 - smoothstep(r - max(fwidth(d), 1e-5), r, d);
@@ -253,7 +249,7 @@ export const HELPERS = glsl`
     }
 
     vec3 hsl(float h, float s, float l) {
-        return l + s * (g_hue(h) - 0.5) * (1.0 - abs(2.0 * l - 1.0));
+        return l + s * (clamp(abs(mod(h * (3.0 / PI) + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0) - 0.5) * (1.0 - abs(2.0 * l - 1.0));
     }
 
     vec2 rotate(vec2 p, float a) {
@@ -314,7 +310,7 @@ export function compileValue(value, named, expr, extra, warn, expect, state) {
         rgba = channels(rgba);
         return vector(rgba.length, rgba.map(float));
     }
-    let items = parseValueGroup(value, { symbol: ',', noSpace: true }).map(v => v.trim());
+    let items = parseValueGroup(value, { symbol: ',', noSpace: true });
     if (!items.length) return null;
     if (items.some(v => !v)) {
         warn('empty item');
@@ -492,7 +488,7 @@ function generateRepeat(token, scope, ctx, opts) {
         : !(times >= 0) ? 'invalid count'
         : times > MAX_REPEAT ? 'loop limit'
         : work > MAX_REPEAT_WORK ? 'step limit'
-        : m[3] && !NAME.test(m[3]) ? `invalid "${m[3]}"`
+        : m[3] && !RE_IDENT.test(m[3]) ? `invalid "${m[3]}"`
         : '';
     if (error) {
         ctx.warn(error);
@@ -500,7 +496,6 @@ function generateRepeat(token, scope, ctx, opts) {
     }
     let inner = newScope(scope);
     let counter = `g_${++ctx.id}`;
-    ctx.types[counter] = 'float';
     ctx.readonly.add(counter);
     if (m[3]) inner.ids[m[3]] = counter;
     inner.key = scope.key ? `(${scope.key} * ${float(times)} + ${counter})` : counter;
@@ -541,7 +536,7 @@ function checkDerivatives(code, ctx, opts) {
 function generateBody(tokens, scope, ctx, opts = {}) {
     let out = '';
     let { loop, top } = opts;
-    let has = name => !ctx.state && tokens.some(t => t.type === 'statement' && t.name === name);
+    let has = name => !ctx.state && tokens.some(isStatement(name));
     let hasShape = has('shape');
     if (!loop && !hasShape && !opts.shaped && !ctx.marks && has('size')) out += generateShape('square', scope, ctx);
     opts = { ...opts, top: false, shaped: opts.shaped || hasShape };
@@ -583,7 +578,7 @@ function generateShader(grid, body, marks, textures, vars, state) {
     let line = /\bg_line\b/.test(body);
     let head = glsl`
     precision highp int;
-    const float PI = 3.1415926535897932;
+    const float PI = 3.1415927;
     vec2 g_hold(vec2 p) { return p; }
     vec3 g_hold(vec3 p) { return p; }
     ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform float u_var[${vars.length}];` : ''}
@@ -729,7 +724,7 @@ export default function drawPattern(code, extra, warn = () => {}, filter, state)
         extra, warn, state, id: 0, sites: 0, vars: state?.vars || [], types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2', u_state: 'sampler2D', ...state?.types }, counts: new Map(), readonly: new Set(['u_state', 'u_age']), declared: new Set(),
         unknown: colorReader(extra, name => warn(name == 'grid' ? 'use X,Y' : `${name === 'shape' ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
     };
-    let find = name => tokens.findLast(t => t.type === 'statement' && t.name === name);
+    let find = name => tokens.findLast(isStatement(name));
     let grid = find('grid'), marks = find('marks');
     if (grid && marks) warn('grid ignored');
     let parts = [];
@@ -757,8 +752,7 @@ export default function drawPattern(code, extra, warn = () => {}, filter, state)
         ctx.types.g_place = 'vec2';
     }
     past &&= drawPattern(past, extra, warn, false, ctx);
-    try { body = generateBody(tokens, root, ctx, { top: true }); }
-    catch (e) { warn(e.message); }
+    body = generateBody(tokens, root, ctx, { top: true });
     for (let name of ctx.declared) {
         if (!used(code, name)) warn(`unused ${name}`);
     }

@@ -147,6 +147,7 @@ test('unifySpelling keeps what the code does', () => {
     assert.equal(unifySpelling('if(a)b();else++c;do--d;while(d)'), 'if(a)b();else c++;do d--;while(d)');
     assert.equal(unifySpelling('b();++a["\\""];c()'), 'b();a[`"`]++;c()');
     assert.equal(unifySpelling('0>function f(x){return x}(a)&&b()'), '0>function f(x){return x}(a)&&b()');
+    assert.equal(unifySpelling('a/9007199254740992-65536'), 'a/2**53-65536');
 });
 
 test('every spelling of a statement does the same', () => {

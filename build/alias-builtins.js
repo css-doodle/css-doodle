@@ -2,7 +2,7 @@ import * as acorn from 'acorn';
 import { analyze } from 'eslint-scope';
 import { walk } from './tagged-template.js';
 
-const STATICS = ['Math', 'Object', 'Number', 'Array', 'String', 'JSON'];
+const STATICS = ['Math', 'Object', 'Number', 'Array', 'String', 'JSON', 'Map'];
 const GLOBALS = [
     'String', 'Number', 'Boolean', 'Array', 'RegExp', 'Promise', 'Set', 'Map', 'WeakMap',
     'parseFloat', 'isNaN', 'isFinite',
@@ -15,11 +15,15 @@ export function aliasBuiltins(code) {
     const free = new Set(globalScope.through.map(r => r.identifier));
 
     const uses = [];
+    const edits = [];
     const unpacked = [];
     const shorthand = new Map();
     walk(ast, node => {
         if (node.type === 'MemberExpression' && !node.computed && free.has(node.object) && STATICS.includes(node.object.name)) {
             uses.push({ from: node.object.name, name: node.property.name, node });
+        }
+        if (node.type === 'MemberExpression' && code.slice(node.start, node.end) === 'document.createElement') {
+            edits.push({ start: node.start, end: node.end, text: '$createElement' });
         }
         if (node.type === 'VariableDeclaration') {
             const { declarations: all } = node;
@@ -29,13 +33,12 @@ export function aliasBuiltins(code) {
         if (node.shorthand) shorthand.set(node.value, node.key.name);
     });
     const taken = new Set();
-    const edits = [];
     for (const { id, init, start, end } of unpacked) {
         edits.push({ start, end, text: '' });
         for (const { key, value } of id.properties) {
             const { references } = scopes.flatMap(scope => scope.variables).find(v => v.identifiers.includes(value));
             for (const { identifier } of references) {
-                if (identifier !== value) uses.push({ from: init.name, name: key.name, node: identifier, unpacked: true });
+                if (identifier !== value) uses.push({ from: init.name, name: key.name, node: identifier });
             }
         }
     }
@@ -43,7 +46,6 @@ export function aliasBuiltins(code) {
     for (const [from, list] of Map.groupBy(uses, use => use.from)) {
         const names = [];
         for (const [name, same] of Map.groupBy(list, use => use.name)) {
-            if (same.length < LEAST_USES && !same[0].unpacked) continue;
             names.push(`${name}:$${from}_${name}`);
             for (const { node } of same) {
                 taken.add(node.object);
@@ -60,7 +62,7 @@ export function aliasBuiltins(code) {
     }
 
     const { start } = ast.body[0].expression.callee.body.body[0];
-    edits.push({ start, end: start, text: `var ${declarations};` });
+    edits.push({ start, end: start, text: `var ${declarations};function $createElement(name){return document.createElement(name)}` });
     edits.sort((a, b) => b.start - a.start);
     for (const { start, end, text } of edits) {
         code = code.slice(0, start) + text + code.slice(end);

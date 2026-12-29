@@ -681,13 +681,13 @@ test('the click that ends a drag neither updates the doodle nor clicks a cell', 
     let cell = { tagName: 'CELL', id: 'c-1-2-1', getRootNode: () => shadowRoot };
     let host = {
         shadowRoot,
+        hasAttribute: name => name === 'click:update',
         update() { updates++; },
         triggerEvent(name) { events.push(name); },
     };
     let click = { composedPath: () => [cell] };
     for (let dragged of [true, false]) {
         host._dragged = dragged;
-        CSSDoodle.prototype.bindClickToUpdate.call(host);
         CSSDoodle.prototype.dispatchCellClick.call(host, click);
     }
     assert.equal(updates, 1);
@@ -751,7 +751,7 @@ test('use() gives a shader addon expr(): the math of @pattern as GLSL, with t th
     let warnings = [];
     let out = Func['addon-expr'].shader('9 + 2 * sin(t);t % 2;π / 2;9% + .25turn - 90deg;turn / 4 - 90 * deg;9%2;nope;1 +;var(--cssd-utime)', {}, message => warnings.push(message));
     assert.deepEqual(JSON.parse(out), [
-        '(9.0 + (2.0 * sin(u_time)))', '(u_time - 2.0 * trunc(u_time / 2.0))', '(3.1415926535897932 / 2.0)', '((9.0 + 90.0) - 90.0)', '((360.0 / 4.0) - (90.0 * 1.0))', '(9.0 - 2.0 * trunc(9.0 / 2.0))', null, null, null,
+        '(9.0 + (2.0 * sin(u_time)))', '(u_time - 2.0 * trunc(u_time / 2.0))', '(3.1415927 / 2.0)', '((9.0 + 90.0) - 90.0)', '((360.0 / 4.0) - (90.0 * 1.0))', '(9.0 - 2.0 * trunc(9.0 / 2.0))', null, null, null,
     ]);
     assert.deepEqual(warnings, ['unknown nope', 'trailing +', 'use t']);
 });

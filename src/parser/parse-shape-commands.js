@@ -74,13 +74,13 @@ function groupsOf(head) {
         if (!depth && t.isSpace()) continue;
         if (!depth && !t.isSymbol('(')) {
             groups.count = groups.length && still(textOf(head.slice(i))).match(/^\*\s*\d+(\s*x\s*\d+)?\s*$/)?.[0];
-            return groups.count ? groups : null;
+            return groups.count && groups;
         }
-        if (t.status) quote = t.status == 'open';
-        else if (!quote && t.isSymbol('(') && !depth++) from = i + 1;
+        quote = t.opens ?? quote;
+        if (!quote && t.isSymbol('(') && !depth++) from = i + 1;
         else if (!quote && t.isSymbol(')') && !--depth) groups.push(head.slice(from, i));
     }
-    return !depth && groups.length ? groups : null;
+    return !depth && groups.length && groups;
 }
 
 function readShapes(input, warn = () => {}, options) {
@@ -130,8 +130,8 @@ function readShapes(input, warn = () => {}, options) {
         readStatement(iter, head) {
             let value = readValue(iter), depth = 0, quote = false;
             for (let t of value) {
-                if (t.status) quote = t.status == 'open';
-                else if (!quote) depth += t.isSymbol('(') - t.isSymbol(')');
+                quote = t.opens ?? quote;
+                if (!quote) depth += t.isSymbol('(') - t.isSymbol(')');
                 if (!quote && !depth && t.isSymbol(':', '{')) {
                     warn('missing ;');
                     break;

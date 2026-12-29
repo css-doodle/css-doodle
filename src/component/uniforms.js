@@ -1,12 +1,12 @@
-import { u, U, umousex, umousey, uwidth, uheight } from '../core/uniforms.js';
+import { u, U, sinceMidnight, umousex, umousey, uwidth, uheight } from '../core/uniforms.js';
 
-export function bindUniforms(host, { mousex, mousey, width, height }) {
+export function bindUniforms(host, { mouse, size }) {
     if (host._uframe !== host.frame) {
         unbindUniforms(host);
         host._uframe = host.frame;
     }
-    toggle(host, '_umouse', mousex || mousey, trackMouse);
-    toggle(host, '_usize', width || height, trackSize);
+    toggle(host, '_umouse', mouse, trackMouse);
+    toggle(host, '_usize', size, trackSize);
 }
 
 export function syncUTime(host) {
@@ -15,7 +15,7 @@ export function syncUTime(host) {
     for (let animation of frames.flatMap(el => el.getAnimations?.() ?? [])) {
         if (animation.animationName === U) {
             animation.effect.updateTiming({ delay: 0 });
-            animation.currentTime = Date.now() - new Date().setHours(0, 0, 0, 0);
+            animation.currentTime = sinceMidnight();
         } else if (animation.animationName === u) {
             animation.currentTime = host.clockNow();
         }

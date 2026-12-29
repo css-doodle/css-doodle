@@ -65,7 +65,7 @@ function overlay(members, op, joints = new Set()) {
     };
     members.forEach((rings, k) => rings.forEach(ring => ring.forEach((p, i) => {
         let q = ring[(i + 1) % ring.length];
-        if (p[0] != q[0] || p[1] != q[1]) sides.push({ a: p, b: q, x0: min(p[0], q[0]), cuts: [], k });
+        sides.push({ a: p, b: q, x0: min(p[0], q[0]), cuts: [], k });
     })));
     sides.sort((e, g) => e.x0 - g.x0);
     sides.forEach((e, i) => {
@@ -79,7 +79,7 @@ function overlay(members, op, joints = new Set()) {
                 if (t < -T || t > 1 + T || u < -T || u > 1 + T) continue;
                 let X = t < T ? e.a : t > 1 - T ? e.b : u < T ? g.a : u > 1 - T ? g.b : mix(e.a, e.b, t);
                 if (e.k != g.k) joints.add(X);
-                if (t > T && t < 1 - T) e.cuts.push([t, X]);
+                e.cuts.push([t, X]);
                 if (u > T && u < 1 - T) g.cuts.push([u, X]);
             } else if (abs(wx * ry - wy * rx) < 1e-12 * lr * lr) {
                 for (let [h, P] of [[e, g.a], [e, g.b], [g, e.a], [g, e.b]]) {
@@ -160,7 +160,7 @@ function corners(ring, joints, r) {
     let index = d => {
         let i = 1;
         d = (d + L) % L;
-        while (i < s.length - 1 && s[i] < d) ++i;
+        while (s[i] < d) ++i;
         return [i, d];
     };
     let at = d => {
@@ -174,7 +174,7 @@ function corners(ring, joints, r) {
         let den = ux * vy - uy * vx, t = ((qx - px) * vy - (qy - py) * vx) / den;
         let c = [px + t * ux, py + t * uy], h = ([x, y]) => (qx - px) * (y - py) - (qy - py) * (x - px);
         let hc = h(c), hv = h(ring[j]);
-        return t > 0 && dist(c, ring[j]) > 1e-9 * L && dist(c, ring[j]) < d && hc * hv > 0 && abs(hc) <= 2 * abs(hv) ? c : ring[j];
+        return t > 0 && dist(c, ring[j]) < d && hc * hv > 0 && abs(hc) <= 2 * abs(hv) ? c : ring[j];
     };
     let cuts = js.map((j, m) => {
         let [bx, by] = ring[j], limit = min(gaps[m], gaps.at(m - 1), L / 4), lo = 0, hi = limit;
@@ -191,7 +191,7 @@ function corners(ring, joints, r) {
     js.forEach((j, m) => {
         out.push(at(s[j] - cuts[m]), [...at(s[j] + cuts[m]), ...control(j, cuts[m])]);
         let end = m + 1 < js.length ? s[js[m + 1]] - cuts[m + 1] : L - cuts[0];
-        for (let i = j + 1; i < ring.length - 1 && s[i] < end; ++i) if (s[i] > s[j] + cuts[m]) out.push(ring[i]);
+        for (let i = j + 1; s[i] < end; ++i) if (s[i] > s[j] + cuts[m]) out.push(ring[i]);
     });
     return out;
 }

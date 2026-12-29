@@ -4,13 +4,14 @@ import { NS, NSXLink, startPath } from '../lib/svg.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { fillStops, ceil, abs, min, max, hypot, PI } from '../lib/math.js';
 import { getEasingPoints } from '../core/easing.js';
+import { isStatement } from '../parser/parse-body.js';
 import { GROUPS } from '../parser/parse-shape-commands.js';
 import { traceRings } from './trace.js';
 import { overlay, corners, bounds, offset, flatten, thin, bridge, angle } from './polygon.js';
 
 const nextInlineId = nextId();
 
-const RE_LINES = /^\s*M[\d\s.,eE+-]*(?:[MLZ][\d\s.,eE+-]*)*$/;
+const RE_LINES = /^\s*M[-\d\s.,eE+MLZ]*$/;
 const linesToPoints = value => (bridge(String(value).split('M').slice(1).map(ring =>
     ring.split(/[LZ]/).map(p => p.trim()).filter(Boolean)
 ).filter(ring => ring.length)) || []).join(',');
@@ -61,17 +62,17 @@ class Tag {
         for (let tag of this.body) {
             content += typeof tag === 'string' ? escapeText(tag) : tag.toString();
         }
-        if (content.length || /svg/i.test(this.name)) {
+        if (content || /svg/i.test(this.name)) {
             return open + '>' + content + '</' + this.name + '>';
         }
         return open + '/>';
     }
 }
 
-const UNSAFE_TAG = /^(script|meta|base|link|iframe|frame|frameset|object|embed|applet|portal|form|noscript)$/i;
+const UNSAFE_TAG = /^(script|meta|base|link|iframe|frame|frameset|object|embed|form|noscript)$/i;
 
-const RE_AMP = /&(?!(#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos);)/g;
-const RE_LT_TEXT = /<(?![a-zA-Z\/!?])/g;
+const RE_AMP = /&(?!(#\d+|#x[\da-fA-F]+|amp|lt|gt|quot|apos);)/g;
+const RE_LT_TEXT = /<(?![a-zA-Z/!?])/g;
 
 function escapeText(text) {
     text = String(text);
@@ -82,7 +83,7 @@ function escapeText(text) {
 
 function plain(text) {
     return text
-        .replace(/&#(x[0-9a-f]+|\d+);?/gi, (_, n) => String.fromCodePoint(Math.min('0' + n, 0x10ffff)))
+        .replace(/&#(x[\da-f]+|\d+);?/gi, (_, n) => String.fromCodePoint(Math.min('0' + n, 0x10ffff)))
         .replace(/&(tab|newline);?/gi, '')
         .replace(/&colon;?/gi, ':')
         .replace(/[\0-\x20\x7f-\x9f]/g, '');
@@ -103,7 +104,7 @@ function ringsOf(tag, warn) {
     let radii = (rx, ry) => [rx >= 0 ? rx : ry, ry >= 0 ? ry : rx];
     if (name === 'g') {
         let members = tag.body.map(child => ringsOf(child, warn)).filter(Boolean);
-        rings = overlay(members, 'union');
+        rings = overlay(members);
     } else if (name === 'path') {
         d = attrs.d && unquote(attrs.d);
     } else if (name === 'polygon' || name === 'polyline') {
@@ -211,7 +212,7 @@ function timing(animate, value, warn) {
     let times = [], repeatCount, fill, calcMode, spline;
     for (let word of parseValueGroup(value)) {
         if (word === 'infinite' || word === 'indefinite') {
-            repeatCount = 'indefinite';
+            repeatCount = word;
         } else if (/^(-?\d*\.?\d+(m?s|min|h)|\d*\.?\d+)$/.test(word)) {
             times.push(word);
         } else if (word === 'forwards' || word === 'freeze') {
@@ -232,11 +233,11 @@ function timing(animate, value, warn) {
         repeatCount = times.splice(count, 1)[0];
     }
     let [dur, begin] = times;
-    if (dur) animate.attr('dur', dur);
-    else warn('missing duration');
-    if (begin) animate.attr('begin', begin);
-    if (repeatCount) animate.attr('repeatCount', repeatCount);
-    if (fill) animate.attr('fill', fill);
+    if (!dur) warn('missing duration');
+    animate.attr('dur', dur);
+    animate.attr('begin', begin);
+    animate.attr('repeatCount', repeatCount);
+    animate.attr('fill', fill);
     if (spline) {
         let values = animate.attr('values');
         let segments = values ? values.split(';').length - 1 : 1;
@@ -245,7 +246,7 @@ function timing(animate, value, warn) {
             animate.attr('keyTimes', '0;1');
         }
         animate.attr('keySplines', Array(segments).fill(spline).join(';'));
-    } else if (calcMode) {
+    } else {
         animate.attr('calcMode', calcMode);
     }
 }
@@ -286,7 +287,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
             let isSingleDefChild = isParentInlineDefs && parent.value.length == 1;
 
             if (isInlineAndNotDefs || isParentInlineDefs) {
-                let found = value.find(n => n.type === 'statement' && n.name === 'id');
+                let found = value.find(isStatement('id'));
                 if (found) {
                     inlineId = unquote(found.value);
                 } else if (isSingleDefChild || isInlineAndNotDefs) {
@@ -381,7 +382,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
                 let text = String(value);
                 let slash = text.lastIndexOf('/');
                 let values = parseValueGroup(slash < 0 ? text : text.slice(0, slash), { symbol: ';', noSpace: true })
-                    .filter(v => v.length);
+                    .filter(Boolean);
                 if (prop === 'd') {
                     values = values.map(startPath);
                 }

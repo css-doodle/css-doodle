@@ -1,4 +1,5 @@
 import parseValueGroup from '../parser/parse-value-group.js';
+import { isStatement } from '../parser/parse-body.js';
 import parseFilterRegion from '../parser/parse-filter-region.js';
 import { removeQuotes } from '../lib/type.js';
 
@@ -10,10 +11,6 @@ const DEFAULT_REGION = parseFilterRegion('20%');
 
 function statement(name, value) {
     return { type: 'statement', name, value };
-}
-
-function findStatement(list, name) {
-    return list.find(token => token.type === 'statement' && token.name === name);
 }
 
 function isPrimitive(token) {
@@ -42,7 +39,7 @@ function expandGroup(g, output, seed, warn, nextResult, chainInput) {
     if (g.scale && chainInput) {
         let last = output.findLast(isPrimitive);
         if (last) {
-            let result = findStatement(last.value, 'result');
+            let result = last.value.find(isStatement('result'));
             if (!result) {
                 last.value.push(result = statement('result', nextResult('input')));
             }
@@ -59,7 +56,7 @@ function expandGroup(g, output, seed, warn, nextResult, chainInput) {
 
 export function expandFilterShorthands(root, seed, warn, chainInput = true) {
     let used = new Set(root.value.filter(isPrimitive).flatMap(token => {
-        let result = findStatement(token.value, 'result');
+        let result = token.value.find(isStatement('result'));
         return result ? [removeQuotes(result.value)] : [];
     }));
     let id = 0;
@@ -102,7 +99,7 @@ export function expandFilterShorthands(root, seed, warn, chainInput = true) {
 
     if (found) {
         output.unshift(...Object.entries(region || DEFAULT_REGION)
-            .filter(([name]) => !findStatement(output, name))
+            .filter(([name]) => !output.some(isStatement(name)))
             .map(([name, value]) => statement(name, value)));
     }
     root.value = output;

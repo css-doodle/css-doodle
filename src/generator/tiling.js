@@ -1,6 +1,6 @@
 import seedrandom from '../lib/seedrandom.js';
 import { clamp, map2d, cos, sin, tan, asin, atan2, sqrt, hypot, log, ceil, floor, round, abs, min, max, PI } from '../lib/math.js';
-import Perlin from '../lib/noise.js';
+import createPerlin from '../lib/noise.js';
 import { memo } from '../lib/cache.js';
 import calc, { defaultContext, randomOf } from '../core/calc.js';
 import { mix, dist, lists, sum, perimeter, turn, insideTest, bridge, resample, keepers, scale, bounds, toPairs, signed, area } from './polygon.js';
@@ -9,7 +9,7 @@ const SCATTER_SAMPLES = 16;
 const SCATTER_ROUNDS = 10;
 const PHI = (1 + sqrt(5)) / 2;
 
-const perlinOf = memo(seed => new Perlin(seedrandom('noise:' + seed)));
+const perlinOf = memo(seed => createPerlin(seedrandom('noise:' + seed)));
 
 const r2 = (k, x0, y0, w, h) => {
     let u = .5 + k * .7548776662, v = .5 + k * .5698402909;
@@ -20,7 +20,7 @@ function noiseOf(props) {
     let perlin;
     return (t, x, y, octave = 1, scale = 1, from = 0, to = 1, r = 1) => {
         perlin ??= perlinOf(props.seed ?? '');
-        return map2d(perlin.fbm(x + r * cos(t), y + r * sin(t), octave, scale), from, to, scale);
+        return map2d(perlin(x + r * cos(t), y + r * sin(t), octave, scale), from, to, scale);
     };
 }
 
@@ -64,7 +64,6 @@ function scatter(outline, count, evenodd, seed, density, rounds = SCATTER_ROUNDS
         }
         for (let c = 0, len = 0; c < cells; ++c) {
             let cx = c % cols, cy = c / cols | 0;
-            from[c] = len;
             for (let j = max(0, cy - 1); j <= min(rows - 1, cy + 1); ++j) {
                 for (let i = max(0, cx - 1); i <= min(cols - 1, cx + 1); ++i) {
                     for (let k = head[i + cols * j]; k >= 0; k = next[k]) ids[len] = k, lx[len] = px[k], ly[len++] = py[k];
@@ -511,7 +510,6 @@ function bend(p, [cx, cy], edge, classes, tol, toShape, marks) {
         let table = edge(e, ...toShape(ax + dx / 2, ay + dy / 2));
         let { f, g, n } = table, idx = table.idx ||= simplify(table, tol);
         let nx = dy, ny = -dx;
-        if (!marks && nx * (ax - cx) + ny * (ay - cy) < 0) nx = -nx, ny = -ny;
         for (let m = 0; m < idx.length - 1; ++m) {
             let j = first ? idx[m] : n - idx[idx.length - 1 - m], o = first ? f[j] : -f[n - j], u = j / n + (first ? g[j] : -g[n - j]);
             out.push(ax + dx * u + nx * o, ay + dy * u + ny * o);
@@ -696,7 +694,7 @@ function edges(props, odd, seed, n = 256) {
         noise: (t, a, b, octave, scale, from, to, r = 1) =>
             noise(t, a + context.x * r / 2, b + context.y * r / 2, octave, scale, from, to, r)
     }, props), cache = {};
-    let seen = new Set(['edge', 'slide', 'e', 't']);
+    let seen = new Set();
     let reads = text => /\b[xy]\b|random|noise/.test(text) || (String(text).match(/[\w$-]+/g) || []).some(name =>
         !seen.has(name) && Object.hasOwn(props, name) && seen.add(name) && reads(props[name]));
     let local = reads(props.edge) || reads(props.slide || '');

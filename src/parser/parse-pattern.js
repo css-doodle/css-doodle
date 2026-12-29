@@ -1,4 +1,5 @@
 import { scan, iterator, textOf, itemsOf } from './tokenizer.js';
+import { RE_TEXTURE_HEAD } from './css-tokens.js';
 import { parseBody, readRaw, readValue, still, namesOf, rowsOf, callOf, readMatch } from './parse-body.js';
 
 export function loopHeads(head) {
@@ -29,7 +30,7 @@ function doodleOf(tokens) {
 
 function readMatchBlocks(iter, head) {
     let name = textOf(head).trim();
-    if (/^texture\w*$/.test(name)) {
+    if (RE_TEXTURE_HEAD.test(name)) {
         let body = readRaw(iter), start = 0, depth = 0;
         while (body.at(-1)?.isSymbol(';') || body.at(-1)?.isSpace()) body.pop();
         body.forEach((t, i) => (depth += t.isSymbol('(', '{') - t.isSymbol(')', '}')) || !t.isSymbol(';', '}') || (start = i + 1));

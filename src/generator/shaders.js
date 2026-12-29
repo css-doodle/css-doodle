@@ -22,12 +22,9 @@ let painting = Promise.resolve();
 function checkProgram(gl, entry, textures) {
     const { program } = entry;
     if (entry.shaders) {
-        const [vs, fs] = entry.shaders;
-        const linked = gl.getProgramParameter(program, gl.LINK_STATUS);
-        const log = linked ? '' : [gl.getShaderInfoLog(fs), gl.getShaderInfoLog(vs)].find(log => /ERROR/.test(log)) || gl.getProgramInfoLog(program) || '';
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) entry.error = shaderError(entry.shaders.map(shader => gl.getShaderInfoLog(shader)).join(''));
         entry.shaders.forEach(shader => gl.deleteShader(shader));
         entry.shaders = null;
-        if (!linked) entry.error = shaderError(log);
     }
     if (entry.error) throw entry.error;
     gl.useProgram(program);
@@ -79,7 +76,7 @@ async function settle(surface, entry, warm, textures) {
 }
 
 export function shaderError(log) {
-    let token = log.match(/ERROR:\s*\d+:\d+:\s*'(.+?)'/)?.[1];
+    let token = log.match(/ERROR:.*?'(.+?)'/)?.[1];
     return new Error(token ? `invalid ${token}` : 'shader failed');
 }
 
@@ -164,7 +161,6 @@ function createSurface(key, width, height, kind) {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    if (kind) gl.enable(gl.BLEND);
 
     canvas.addEventListener('webglcontextlost', () => {
         if (surface.disposed) return;

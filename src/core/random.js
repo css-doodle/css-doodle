@@ -2,6 +2,13 @@ import seedrandom from '../lib/seedrandom.js';
 import { lerp } from '../lib/math.js';
 import { shuffle as shuffleBy } from '../lib/list.js';
 
+export function between(t, start, end) {
+    if (end === undefined) {
+        [start, end] = [0, start ?? 1];
+    }
+    return lerp(t, start, end);
+}
+
 export default function createRandom(seed) {
     let random = (typeof seed === 'function') ? seed : seedrandom(String(seed));
 
@@ -10,10 +17,7 @@ export default function createRandom(seed) {
     }
 
     function rand(start, end) {
-        if (end === undefined) {
-            [start, end] = [0, start ?? 1];
-        }
-        return lerp(random(), start, end);
+        return between(random(), start, end);
     }
 
     function pick(items) {

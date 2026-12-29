@@ -15,7 +15,7 @@ const PREFIX = {
 const ALIAS = { ...spelling, __proto__: null, '^': '**', '**': '**', not: 'not' };
 const GLSL_NAMES = new Set(['PI', 'true', 'false']);
 const CONSTANTS = { __proto__: null, deg: glsl`(PI / 180.0)`, turn: glsl`(2.0 * PI)` };
-const COLOR_CALL = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)$/i;
+const COLOR_CALL = /^(rgba?|hsla?|hwb|(ok)?l(ab|ch)|color)$/i;
 const INT_OPS = new Set(['&', '|', '<<', '>>']);
 const VEC_COMPARE = {
     __proto__: null,
@@ -49,7 +49,6 @@ const ZERO = { type: 'Lit', val: '0' };
 const valueOf = stop => stop.type === 'Stop' ? stop.left : stop;
 const isVector = type => /^(vec|mat)/.test(type);
 const isFactor = t => t && !t.spaced && !PREC[t.value] && (t.isWord() || t.value === '(' || t.value === 'π');
-const isValue = t => t && !PREC[t.value] && !PREFIX[t.value] && (t.isWord() || t.isNumber() || t.value === '(' || t.value === 'π');
 const swizzle = s => (s = s.slice(s.lastIndexOf('.'))).length > 2 ? `vec${s.length - 1}` : 'float';
 
 function cast(out, res, exp) {
@@ -62,7 +61,7 @@ function cast(out, res, exp) {
 export const float = v => /^0x/i.test(v) ? Number(v) + '.0' : /[.e]/i.test(v) ? v : v + '.0';
 
 function hexColors(code) {
-    return code.replace(/(?<!\bfrom\s+)#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi, (_, hex) => {
+    return code.replace(/(?<!\bfrom\s+)#([\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b/gi, (_, hex) => {
         if (hex.length < 6) hex = hex.replace(/./g, '$&$&');
         const channels = hex.match(/../g).map(h => parseInt(h, 16) / 255);
         return `vec${channels.length}(${channels.join(', ')})`;
@@ -234,7 +233,6 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             if (name === 'pick' && args.length === 1 && peek()?.value === ':') comma = at = true;
             if (name === 'match' && args.length % 2 && peek()?.value === ':') comma = true;
             if (comma) consume();
-            else if (!isValue(peek())) stray(')');
         }
         consume();
         if (other >= 0) {
@@ -294,7 +292,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
                 return cast(`g_stroke(${gen(a[0], 'float')}, ${a[1] ? gen(a[1], 'float') : '0.0'}, ${s && s !== '0' ? s : '0.0'})`, res, exp);
             }
             const wide = /^vec/.test(res) && !CALL_TYPES[n.val] && n.val !== res;
-            let args = a.map((v, i) => gen(v, res[0] === 'b' ? null : wide && (!isVector(infer(v)) || infer(v) + res === 'vec3vec4') && !SCALAR_ARGS[n.val]?.includes(i) ? res : 'float'));
+            let args = a.map((v, i) => gen(v, res[0] === 'b' ? null : wide && !SCALAR_ARGS[n.val]?.includes(i) ? res : 'float'));
             if (POINTS.has(n.val) && a.length > 1 && !isVector(infer(a[0]))) {
                 args = args.flatMap((v, i) => i % 2 ? [] : i + 1 < args.length ? `vec2(${v}, ${args[i + 1]})` : v);
             }
@@ -305,19 +303,18 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
 
         const op = n.val;
 
-        if (RELATIONAL.has(op) && n.left.type === 'Bin' && !n.left.group && RELATIONAL.has(n.left.val)) {
+        if (RELATIONAL.has(op) && !n.left.group && RELATIONAL.has(n.left.val)) {
             const second = { type: 'Bin', val: op, left: n.left.right, right: n.right };
             return cast(`(${gen(n.left, 'bool')} && ${gen(second, 'bool')})`, 'bool', exp);
         }
 
         const res = infer(n);
         if (op === '**') {
-            const arg = isVector(res) ? res : 'float';
-            const l = gen(n.left, arg);
+            const l = gen(n.left, res);
             const k = n.right.type === 'Lit' ? Number(n.right.val) : NaN;
             const whole = Number.isInteger(k);
             const signed = n.left.type !== 'Lit' || n.left.val[0] === '-';
-            const power = `pow(${!signed ? l : whole ? `abs(${l})` : `max(${l}, 0.0)`}, ${gen(n.right, arg)})`;
+            const power = `pow(${!signed ? l : whole ? `abs(${l})` : `max(${l}, 0.0)`}, ${gen(n.right, res)})`;
             return cast(whole && k > 1 && k < 5 && l.length * k < 200 ? `(${Array(k).fill(l).join(' * ')})`
                 : signed && whole && k % 2 ? `(sign(${l}) * ${power})` : power, res, exp);
         }
@@ -351,7 +348,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
     }
 
     function scaleOf(n) {
-        if (!n || n.type === 'Lit') return n && '0';
+        if (!n) return n;
         if (n.type === 'Var') return n.val in scales ? scales[n.val] : '0';
         const all = (n.args || [n.left, n.right].filter(Boolean)).map(scaleOf), moving = all.filter(v => v !== '0');
         if (all.includes(null)) return null;
@@ -372,7 +369,6 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         return n ? n.t || (n.t = inferType(n)) : 'float';
     }
     function inferType(n) {
-        if (n.type === 'Lit') return 'float';
         if (n.type === 'Var') {
             if (n.val === 'true' || n.val === 'false') return 'bool';
             return types[n.val] || 'float';
@@ -391,7 +387,6 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             if (RANK.includes(n.val)) return n.val;
             if (n.val === 'match') return widest(n.args.filter((_, i) => i % 2 || i === n.args.length - 1).map(infer));
             if (n.at) return widest(n.args.slice(1).map(infer));
-            if (n.val === 'gradient') return widest(n.args.slice(1).map(a => infer(valueOf(a))), true);
             return widest(n.args.map(infer), true);
         }
         if (VEC_COMPARE[n.val] || n.val === '&&' || n.val === '||') return 'bool';

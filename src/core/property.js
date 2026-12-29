@@ -30,8 +30,7 @@ const SPACE = { symbol: ' ' };
 
 const borderStyles = /^(solid|dotted|dashed|double|groove|ridge|inset|outset)$/;
 const lengthValue = /^([.\d]|calc\(|var\()/;
-const ruleWidths = /^(thin|medium|thick)$/;
-const ruleWidthPx = { thin: '1px', medium: '3px', thick: '5px' };
+const ruleWidths = { __proto__: null, thin: '1px', medium: '3px', thick: '5px' };
 
 function completeRule(values) {
     let i = values.findIndex(v => Number(v));
@@ -43,7 +42,7 @@ function completeRule(values) {
 function formatBorder(value) {
     let values = parseValueGroup(value, SPACE).slice();
     let [head] = values;
-    if (values.length === 1 && !/^\.?\d/.test(head) && !ruleWidths.test(head)) {
+    if (values.length === 1 && !/^\.?\d/.test(head) && !ruleWidths[head]) {
         values.push('1px');
     }
     return completeRule(values).join(' ');
@@ -59,7 +58,7 @@ function formatGap(value) {
     let rowRule = '', columnRule = '';
     if (values.length) {
         completeRule(values);
-        let width = values.find(v => lengthValue.test(v) || ruleWidths.test(v));
+        let width = values.find(v => lengthValue.test(v) || ruleWidths[v]);
         if (width === undefined) {
             let [row = '1px', column = row] = gap.map(v => /%/.test(v) ? '1px' : v);
             rowRule = values.concat(row).join(' ');
@@ -69,7 +68,7 @@ function formatGap(value) {
             rowRule = columnRule = values.join(' ');
         }
         if (!gap.length) {
-            gap.push(ruleWidthPx[width] || width);
+            gap.push(ruleWidths[width] || width);
         }
     }
     return { gap: gap.join(' '), rowRule, columnRule };
@@ -140,15 +139,7 @@ Property.grid = (value, options) => {
         switch (group) {
             case '+': result.scale = value; break;
             case '~': result.translate = value; break;
-            case '_': {
-                let { gap, rowRule, columnRule } = formatGap(value);
-                if (gap) result.gap = gap;
-                if (rowRule) {
-                    result.rowRule = rowRule;
-                    result.columnRule = columnRule;
-                }
-                break;
-            }
+            case '_': Object.assign(result, formatGap(value)); break;
             case '|': result.backdropFilter = value; break;
             case '^': result.enlarge = parseValueGroup(value, SPACE); break;
             case '∆': result.persp = parseValueGroup(value, SPACE); break;

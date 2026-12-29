@@ -9,5 +9,5 @@ export function hasPlaceholder(text) {
 }
 
 export function placeholderId(text) {
-    return (text.startsWith('${') && text.endsWith('}')) ? text.slice(2, -1) : undefined;
+    return /^\$\{([^]*)\}$/.exec(text)?.[1];
 }

@@ -1,14 +1,14 @@
 import { textOf, itemsOf } from './tokenizer.js';
-import { RE_NAME_TOKEN, tokenEnd, adjacent, nameLength, isNamePart, isNameStart, tokensOf } from './css-tokens.js';
+import { RE_IDENT, RE_DASHED_IDENT, RE_TEXTURE_HEAD, RE_NAME_TOKEN, tokenEnd, adjacent, nameLength, isNamePart, isNameStart, tokensOf } from './css-tokens.js';
 import { loopHeads } from './parse-pattern.js';
 import { defaultContext } from '../core/calc.js';
 
 export function warn(ctx, msg, pos) {
-    ctx.warnings.push(pos ? { message: msg, pos } : { message: msg });
+    ctx.warnings.push({ message: msg, pos });
 }
 
 function quoteEnd(tokens, i) {
-    while (++i < tokens.length && !tokens[i].status);
+    while (++i < tokens.length && tokens[i].opens !== false);
     return i;
 }
 
@@ -16,7 +16,7 @@ export function closing(tokens, i) {
     let open = tokens[i].value;
     let close = open === '(' ? ')' : '}';
     for (let depth = 0; i < tokens.length; i++) {
-        if (tokens[i].status === 'open') i = quoteEnd(tokens, i);
+        if (tokens[i].opens) i = quoteEnd(tokens, i);
         else if (tokens[i].isSymbol(open)) depth++;
         else if (tokens[i].isSymbol(close) && !--depth) return i;
     }
@@ -26,7 +26,7 @@ export function closing(tokens, i) {
 function statementEnd(tokens, i) {
     for (let depth = 0; i < tokens.length; i++) {
         let t = tokens[i];
-        if (t.status === 'open') i = quoteEnd(tokens, i);
+        if (t.opens) i = quoteEnd(tokens, i);
         else if (t.isSymbol('(', '{')) depth++;
         else if (t.isSymbol(')')) depth--;
         else if (t.isSymbol('}') && --depth <= 0) return depth ? i - 1 : i;
@@ -35,11 +35,8 @@ function statementEnd(tokens, i) {
     return tokens.length - 1;
 }
 
-const RE_PARAM = /^[a-zA-Z_]\w*$/;
-const RE_FUNC_NAME = /^[a-zA-Z_][\w-]*$/;
-
 function nameEnd(tokens, i, dash) {
-    for (let t; (t = tokens[i + 1]) && adjacent(tokens[i], t); i++) {
+    for (let t; adjacent(tokens[i], t = tokens[i + 1]); i++) {
         let glued = t.isSymbol('-') ? dash && tokens[i + 2]?.isWord() && adjacent(t, tokens[i + 2]) : isNamePart(t);
         if (!glued) return t.isWord() && nameLength(t.value) ? i + 1 : i;
     }
@@ -47,7 +44,7 @@ function nameEnd(tokens, i, dash) {
 }
 
 function runEnd(tokens, i) {
-    while (tokens[i + 1] && adjacent(tokens[i], tokens[i + 1]) && (RE_NAME_TOKEN.test(tokens[i + 1].value) || tokens[i + 1].isSymbol('$', '@'))) i++;
+    while (adjacent(tokens[i], tokens[i + 1]) && (RE_NAME_TOKEN.test(tokens[i + 1].value) || tokens[i + 1].isSymbol('$', '@'))) i++;
     return i;
 }
 
@@ -98,7 +95,7 @@ export default function expandFunctions(source, ctx, chain = []) {
     let rest = '', from = 0;
     for (let i = 0, depth = 0; i < tokens.length; i++) {
         let t = tokens[i], prev = tokens[i - 1];
-        if (t.status === 'open') i = quoteEnd(tokens, i);
+        if (t.opens) i = quoteEnd(tokens, i);
         else if (t.isSymbol('(')) depth++;
         else if (t.isSymbol(')')) depth--;
         else if (!depth && t.isSymbol('-') && (!prev || prev.isSymbol(';', '{', '}') || afterTag(tokens, i))) {
@@ -108,7 +105,7 @@ export default function expandFunctions(source, ctx, chain = []) {
             }
             let paren = nameEnd(tokens, i + 2, true) + 1;
             let name = textOf(tokens.slice(i + 2, paren));
-            if (!RE_FUNC_NAME.test(name) || !tokens[paren]?.isSymbol('(') || !adjacent(tokens[paren - 1], tokens[paren])) {
+            if (!RE_DASHED_IDENT.test(name) || !tokens[paren]?.isSymbol('(') || !adjacent(tokens[paren - 1], tokens[paren])) {
                 continue;
             }
             let close = closing(tokens, paren);
@@ -127,7 +124,7 @@ export default function expandFunctions(source, ctx, chain = []) {
                     params.push(textOf(item.slice(0, at)).trim());
                     defaults.push(textOf(item.slice(at + 1)).trim());
                 }
-                if (!params.every(p => RE_PARAM.test(p))) {
+                if (!params.every(p => RE_IDENT.test(p))) {
                     warn(ctx, `invalid --${name}()`, t.pos);
                 }
                 let body = braced ? source.slice(tokens[open].index + 1, last.index)
@@ -162,7 +159,6 @@ const INCLUDE = 1, VALUE = 2, EXPRESSION = 3;
 const MATH = true, PAINT = null, ARGS = 0, PLAIN = false;
 const RE_PAINT_HEAD = /^(paint|pattern|scene)[\dxX.]*$/;
 const RE_SCOPE_HEAD = /^(paint|pattern|scene|shape|svg-polygon|plot|tile)[\w.]*$/i;
-const RE_TEXTURE_HEAD = /^texture\w*$/;
 const RE_REPEAT_HEAD = /^repeat\s*\(/;
 const RE_NESTED_DOODLE = /@(doodle|paint|pattern|scene)/;
 const RE_VARYING = /@(r|ri|R|rn|rand|random|p|pick|P|pn|pnr|pl|pr|pd|lp|lr)(?![\w-])/;
@@ -177,7 +173,7 @@ function paintBodyAt(tokens, i, text, defs) {
         let inner = text.slice(tokenEnd(t), tokens[close]?.index);
         return close > 0 && (isStatements(inner) || callsBody(inner, defs)) ? i : -1;
     }
-    if (!t.isSymbol('@') || !tokens[i + 1] || !adjacent(t, tokens[i + 1]) || (j = callEnd(tokens, i + 1)) < 0) return -1;
+    if (!t.isSymbol('@') || !adjacent(t, tokens[i + 1]) || (j = callEnd(tokens, i + 1)) < 0) return -1;
     let head = textOf(tokens.slice(i + 1, j + 1));
     return RE_PAINT_HEAD.test(head) || /^svg$/i.test(head) ? j + 1 : -1;
 }
@@ -193,7 +189,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
     };
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i];
-        if (t.status) quote = t.status === 'open';
+        quote = t.opens ?? quote;
         if (quote) continue;
         if (mode === CSS) {
             let open = paintBodyAt(tokens, i, text, defs);
@@ -263,19 +259,19 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
         if (!tail) end = closing(tokens, end + 1);
         if (end < 0) break;
         let args = tail ? [rest] : rest ? [rest.replace(/^\w/, '$$$&') + text.slice(paren.index, tokenEnd(tokens[end]))]
-            : itemsOf(tokens.slice(first, end), true).map(item => item.length ? text.slice(item[0].index, tokenEnd(item.at(-1))).trim() : '');
-        args = args.map(arg => arg && expandCalls(arg, defs, ctx, chain, paint ? EXPR : CSS, pending, inMath));
+            : itemsOf(tokens.slice(first, end), true).map(item => item.length ? text.slice(item[0].index, tokenEnd(item.at(-1))) : '');
+        args = args.map(arg => expandCalls(arg, defs, ctx, chain, paint ? EXPR : CSS, pending, inMath).trim());
         if (n) args.unshift(n);
-        let given = args.length, { params, defaults } = def;
-        while (given && !args[given - 1]) given--;
+        let given = args.findLastIndex(Boolean) + 1, { params, defaults } = def;
         let missing = params.filter((p, k) => k >= given && !defaults[k]);
         if (given > params.length) {
             warn(ctx, 'extra args');
-        } else if (missing.length) {
+        }
+        if (missing.length) {
             warn(ctx, `missing ${missing.join(',')}`);
         }
         let body = '';
-        let kind = paint ? kindOf(def, defs) : INCLUDE;
+        let kind = paint ? kindOf(def) : INCLUDE;
         let lead = paint ? textOf(tokens.slice(head, i)).trim() : '';
         let hoists = pending && !(blocks.at(-1) && !depth) && !RE_REPEAT_HEAD.test(lead);
         let next = solidAt(tokens, end + 1);
@@ -301,15 +297,15 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 }
             }
         } else {
-            let source = paint ? def.body : def.result ??= resultOf(def.body) ?? def.body;
+            let source = paint ? def.body : def.result ??= resultOf(def.body);
             let n = ctx.calls + 1, word = name.replace(/\W/g, '_'), loops = RE_LOOP.test(source);
             let bound = [], lets = [];
             params.forEach((p, k) => {
-                let arg = args[k] || defaults[k] && bindParams(defaults[k], params.slice(0, k), bound, defs, paint, !paint && ARGS);
+                let arg = args[k] || bindParams(defaults[k], params.slice(0, k), bound, defs, paint, !paint && ARGS).trim();
                 let id = (RE_VARYING.test(arg) || loops && RE_COUNTER.test(arg))
                     && (paint ? hoists : !isStatements(arg) && !RE_NESTED_DOODLE.test(def.body))
                     && (paint ? `${word}_${n}_${p}` : `${n}${word}_${p}`);
-                if (id) lets.push([id, arg.trim()]);
+                if (id) lets.push([id, arg]);
                 bound.push(!id ? arg : paint ? id : `@--(${id})`);
             });
             let tokens = paint ? def.tokens ??= tokensOf(source) : def.resultTokens ??= tokensOf(source);
@@ -346,7 +342,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
 }
 
 function hexEnd(tokens, i) {
-    while (tokens[i + 1] && adjacent(tokens[i], tokens[i + 1]) && /^[\da-f]+$/i.test(tokens[i + 1].value)) i++;
+    while (adjacent(tokens[i], tokens[i + 1]) && /^[\da-f]+$/i.test(tokens[i + 1].value)) i++;
     return i;
 }
 
@@ -354,7 +350,7 @@ function isStatements(text) {
     let tokens = tokensOf(text);
     for (let i = 0, depth = 0; i < tokens.length; i++) {
         let t = tokens[i];
-        if (t.status === 'open') i = quoteEnd(tokens, i);
+        if (t.opens) i = quoteEnd(tokens, i);
         else if (t.isSymbol('(')) depth++;
         else if (t.isSymbol(')')) depth--;
         else if (!depth && t.isSymbol(';', '{', ':')) return true;
@@ -365,7 +361,7 @@ function isStatements(text) {
 function callsBody(text, defs, depth = 8) {
     return depth && tokensOf(text).some((t, i, tokens) => {
         let def = t.isSymbol('$') && isNameStart(tokens[i + 1]) && defs[callAt(tokens, i + 1, defs)?.name];
-        let kind = def && kindOf(def, defs);
+        let kind = def && kindOf(def);
         return kind === INCLUDE || kind === EXPRESSION && callsBody(def.body, defs, depth - 1);
     });
 }
@@ -381,14 +377,13 @@ function colonAt(tokens, j) {
     return op || tokens[j]?.isSymbol(':') && ':';
 }
 
-function kindOf(def, defs) {
+function kindOf(def) {
     if (def.kind) return def.kind;
-    def.kind = INCLUDE;
     let tokens = def.tokens ??= tokensOf(def.body);
     let statements = 0, depth = 0, parens = 0, quote = false, start = true, declares = false;
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i];
-        if (t.status) quote = t.status === 'open';
+        quote = t.opens ?? quote;
         if (quote || t.isSpace()) continue;
         if (start && !parens && t.value === 'result' && solidAt(tokens, i + 1)?.isSymbol(':')) {
             return def.kind = VALUE;
@@ -405,26 +400,15 @@ function kindOf(def, defs) {
         else if (t.isSymbol(';') && !depth) statements++;
         else if (t.isSymbol(':') && !depth) declares = true;
     }
-    let line = tokens.filter(t => !t.isSpace());
-    if (line.at(-1)?.isSymbol(';')) line.pop();
-    else if (line.length) statements++;
-    if (statements !== 1 || declares) return def.kind;
-    if (line[0]?.isSymbol('$') && isNameStart(line[1])) {
-        let end = nameEnd(line, 1, true);
-        let callee = defs[textOf(line.slice(1, end + 1))];
-        if (callee && line[end + 1]?.isSymbol('(') && closing(line, end + 1) === line.length - 1
-                && kindOf(callee, defs) === INCLUDE) {
-            return def.kind;
-        }
-    }
-    return def.kind = EXPRESSION;
+    if (tokens.length && !tokens.at(-1).isSymbol(';')) statements++;
+    return def.kind = statements === 1 && !declares ? EXPRESSION : INCLUDE;
 }
 
 function resultOf(body) {
-    let tokens = tokensOf(body), value = null;
+    let tokens = tokensOf(body), value = body;
     for (let i = 0; i < tokens.length; i++) {
         let colon = solidAt(tokens, i + 1);
-        if (tokens[i].value !== 'result' || !colon?.isSymbol(':')) return null;
+        if (tokens[i].value !== 'result' || !colon?.isSymbol(':')) return body;
         let last = tokens[i = statementEnd(tokens, i)];
         value = body.slice(tokenEnd(colon), last.isSymbol(';') ? last.index : tokenEnd(last)).trim();
     }
@@ -434,12 +418,11 @@ function resultOf(body) {
 function valueCall(name, def, args, defs, ctx, chain) {
     let { params, defaults } = def;
     let ret = `${name.replace(/\W/g, '_')}_${++ctx.calls}`;
-    let source = def.body.trim();
-    source = expandCalls((/[;}]$/.test(source) ? source : source + ';') + '\n', defs, ctx, [...chain, name], BODY);
+    let source = expandCalls((/[;}]$/.test(def.body) ? def.body : def.body + ';') + '\n', defs, ctx, [...chain, name], BODY);
     let { text, targets, nested, count } = renameLocals(source, ret);
     let bound = [], prelude = '';
     params.forEach((param, k) => {
-        let arg = (args[k] || defaults[k] && bindParams(defaults[k], params.slice(0, k), bound, defs, true) || '').trim();
+        let arg = args[k] || bindParams(defaults[k], params.slice(0, k), bound, defs, true).trim();
         if (targets.has(param)) warn(ctx, `read-only $${param}`);
         if (!arg || !targets.has(param) && !nested.has(param) && RE_SIMPLE_ARG.test(arg)) {
             bound.push(arg);
@@ -455,15 +438,12 @@ function valueCall(name, def, args, defs, ctx, chain) {
 function renameLocals(text, prefix) {
     let tokens = tokensOf(text);
     let declared = new Set(), waiting = [], targets = new Set(), nested = new Set(), arms = [];
-    let out = '', from = 0, depth = 0, atStart = true, quote = false, item = 0, count = 1, head = 0, list = -1, row = 0, loops = [];
+    let out = '', from = 0, depth = 0, atStart = true, quote = false, item = 0, count = 1, head = 0, list, row = 0, loops = [];
     let named = t => t.isWord() && t.value[0] !== '.' || t.isSymbol('_');
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i];
-        if (t.status) {
-            quote = t.status === 'open';
-            atStart = false;
-            continue;
-        }
+        quote = t.opens ?? quote;
+        if (quote) atStart = false;
         if (quote || t.isSpace()) continue;
         if (t.isSymbol('(') && tokens[i - 1]?.value === 'var') {
             i = closing(tokens, i);
@@ -486,7 +466,8 @@ function renameLocals(text, prefix) {
         }
         if (atStart && !depth) {
             head = i;
-            list = listColon(tokens, i);
+            list = i;
+            while (tokens[list]?.isSpace() || tokens[list]?.isWord() || tokens[list]?.isNumber() || tokens[list]?.isSymbol('_', ',')) list++;
             row = out.length + t.index - from;
             loops = arms.at(-1) === null ? [] : loopNames(tokens, i).filter(n => !declared.has(n));
             loops.forEach(n => declared.add(n));
@@ -497,23 +478,22 @@ function renameLocals(text, prefix) {
             if (item > count) count = item;
             continue;
         }
-        if (t.isSymbol('$', '@') && tokens[i + 1] && adjacent(t, tokens[i + 1])) {
+        if (t.isSymbol('$', '@') && adjacent(t, tokens[i + 1])) {
             let end = nameEnd(tokens, i + 1);
             if (t.isSymbol('$') && atStart && !depth && colonAt(tokens, end + 1)) {
                 targets.add(textOf(tokens.slice(i + 1, end + 1)));
             }
             i = end;
-        } else if (t.isWord() && t.value[0] === '#') {
+        } else if (t.value[0] === '#') {
             i = hexEnd(tokens, i);
         } else if (named(t)) {
             let end = i;
-            while (!tokens[end].value.includes('.') && tokens[end + 1] && adjacent(tokens[end], tokens[end + 1])
+            while (!tokens[end].value.includes('.') && adjacent(tokens[end], tokens[end + 1])
                     && (tokens[end + 1].isNumber() || named(tokens[end + 1]))) {
                 end++;
             }
             let whole = textOf(tokens.slice(i, end + 1));
-            let dot = whole.indexOf('.');
-            let local = dot < 0 ? whole : whole.slice(0, dot);
+            let local = whole.split('.')[0];
             let after = tokens[end + 1];
             let target = i < list && whole !== 'stop' && colonAt(tokens, list);
             let call = after?.isSymbol('(') && adjacent(tokens[end], after);
@@ -521,7 +501,7 @@ function renameLocals(text, prefix) {
             if (target && arms.length && !declared.has(local)) nested.add(local);
             if (target && whole === 'result') item = 1;
             if (!call && (target || declared.has(local))) {
-                let copy = target && (dot > 0 || target !== ':') && !declared.has(local) ? `${prefix}_${local}: ${local}; ` : '';
+                let copy = (whole !== local || target !== ':') && !declared.has(local) ? `${prefix}_${local}: ${local}; ` : '';
                 out += text.slice(from, t.index);
                 out = out.slice(0, row) + copy + out.slice(row) + `${prefix}_${local}`;
                 from = t.index + local.length;
@@ -531,11 +511,6 @@ function renameLocals(text, prefix) {
         atStart = false;
     }
     return { text: out + text.slice(from), targets, nested, count };
-}
-
-function listColon(tokens, i) {
-    while (tokens[i]?.isSpace() || tokens[i]?.isWord() || tokens[i]?.isNumber() || tokens[i]?.isSymbol('_', ',')) i++;
-    return colonAt(tokens, i) ? i : -1;
 }
 
 function loopNames(tokens, i) {
@@ -551,21 +526,21 @@ function loopNames(tokens, i) {
 
 function inWord(tokens, i, end) {
     let a = tokens[i - 2], b = tokens[i - 1], c = tokens[end + 1], d = tokens[end + 2];
-    return !!(b?.isNumber() && adjacent(b, tokens[i])
-        || b?.isSymbol('-') && a && adjacent(a, b) && adjacent(b, tokens[i]) && (a.isWord() || a.isSymbol('-'))
-        || c?.isSymbol('-') && d?.isWord() && adjacent(tokens[end], c) && adjacent(c, d));
+    return b?.isNumber() && adjacent(b, tokens[i])
+        || b?.isSymbol('-') && adjacent(a, b) && adjacent(b, tokens[i]) && (a.isWord() || a.isSymbol('-'))
+        || c?.isSymbol('-') && d?.isWord() && adjacent(tokens[end], c) && adjacent(c, d);
 }
 
 function linkAt(tokens, i, defs, math) {
     if (!tokens[i - 1]?.value.endsWith('.')) return false;
-    let j = runStart(tokens, i - 1), glued = tokens[j] && adjacent(tokens[j], tokens[j + 1]);
+    let j = runStart(tokens, i - 1), glued = adjacent(tokens[j], tokens[j + 1]);
     if (glued && tokens[j].isSymbol('@')) return true;
-    return !!defs && (math || glued && tokens[j].isSymbol('$')) && !!callAt(tokens, j + 1, defs);
+    return !!defs && (math || glued && tokens[j].isSymbol('$')) && callAt(tokens, j + 1, defs);
 }
 
 function mathOpen(tokens, i, defs) {
     let j = runStart(tokens, i - 1);
-    if (!tokens[j] || !adjacent(tokens[j], tokens[j + 1])) return PLAIN;
+    if (!adjacent(tokens[j], tokens[j + 1])) return PLAIN;
     let name = textOf(tokens.slice(j + 1, i));
     if (tokens[j].isSymbol('$')) return name && callAt(tokens, j + 1, defs) ? ARGS : MATH;
     if (tokens[j].isSymbol('@') && RE_SCOPE_HEAD.test(name)) return PAINT;
@@ -576,10 +551,10 @@ function mathOpen(tokens, i, defs) {
 
 function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(body)) {
     let out = '', from = 0, quote = false;
-    let parens = math || math === ARGS ? [math] : [], blocks = [], head = 0, loops = paint && !parens.length ? loopNames(tokens, 0) : [];
+    let parens = math || math === ARGS ? [math] : [], blocks = [], head = 0, loops = paint && loopNames(tokens, 0);
     for (let i = 0; i < tokens.length; i++) {
         let t = tokens[i], prev = tokens[i - 1];
-        if (t.status) quote = t.status === 'open';
+        quote = t.opens ?? quote;
         if (paint && prev?.value === 'var' && t.isSymbol('(')) {
             i = closing(tokens, i);
             if (i < 0) break;
@@ -602,7 +577,7 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
             loops = blocks.at(-1) === null ? [] : loopNames(tokens, i + 1);
             continue;
         }
-        if (t.isWord() && t.value[0] === '#') {
+        if (t.value[0] === '#') {
             i = hexEnd(tokens, i);
             continue;
         }
@@ -610,21 +585,21 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
         let dollar = prev?.isSymbol('$') && adjacent(prev, t);
         let end = nameEnd(tokens, i, dollar);
         let name = textOf(tokens.slice(i, end + 1));
-        let dot = name.indexOf('.');
-        let k = params.indexOf(dot > 0 ? name.slice(0, dot) : name);
+        let base = name.split('.')[0];
+        let k = params.indexOf(base);
         let last = tokens[end], next = tokens[end + 1];
         let ahead = tokens[dollar ? i - 2 : i - 1], first = i;
         i = end;
         if (k < 0) continue;
         if (paint && !dollar && [loops, ...blocks].flat().includes(params[k])) continue;
-        let arg = args[k] || '';
+        let arg = args[k];
         let start = dollar ? prev.index : t.index;
         let call = next?.isSymbol('(') && adjacent(last, next);
         if (dollar && callAt(tokens, first, defs)) continue;
         let wrap = parens.at(-1) === MATH && !call;
         let link = dollar && !call && linkAt(tokens, first - 1, defs, wrap);
-        let one = paint && !!arg && (!RE_SIMPLE_ARG.test(arg.trim())
-            || /^[\d.]/.test(arg.trim()) && ahead?.isNumber() && adjacent(ahead, dollar ? prev : t));
+        let one = paint && arg && (!RE_SIMPLE_ARG.test(arg)
+            || /^[\d.]/.test(arg) && ahead?.isNumber() && adjacent(ahead, dollar ? prev : t));
         let lead = body.slice(head, start);
         let colon = solidAt(tokens, end + 1)?.isSymbol(':');
         let assigned = !parens.length && !lead.trim() && colon;
@@ -639,15 +614,15 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
             if (!parens.length && /^[xyz]$/.test(name) && /^\s*-?(rotate|mirror)\s*:/.test(lead)) continue;
             wrap = one;
         }
-        let list = !paint && parens.at(-1) !== ARGS && /^\s*\(.*,.*\)\s*$/s.test(arg) && tokensOf(arg.trim());
-        if (list && closing(list, 0) === list.length - 1 && itemsOf(list.slice(1, -1)).length > 1) arg = arg.trim().slice(1, -1);
+        let list = !paint && parens.at(-1) !== ARGS && /^\(.*,.*\)$/s.test(arg) && tokensOf(arg);
+        if (list && closing(list, 0) === list.length - 1 && itemsOf(list.slice(1, -1)).length > 1) arg = arg.slice(1, -1);
         else if (wrap) arg = '(' + arg + ')';
         if (link) {
             arg = '(' + arg + ')';
             start--;
         }
         out += body.slice(from, start) + arg;
-        from = dot > 0 ? t.index + dot : tokenEnd(last);
+        from = t.index + base.length;
     }
     return out + body.slice(from);
 }

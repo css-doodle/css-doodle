@@ -1,6 +1,7 @@
 import parseGrid from '../parser/parse-grid.js';
 import parseCss from '../parser/parse-css.js';
 import parseValueGroup from '../parser/parse-value-group.js';
+import { units } from '../parser/parse-direction.js';
 import { reads } from '../parser/parse-body.js';
 
 import Func, { MathFunc } from '../core/function.js';
@@ -9,7 +10,7 @@ import generateCss from '../generator/css.js';
 import generatePng from '../generator/svg-to-png.js';
 
 import { getRgbaColor, getVariable, getAllVariables } from './computed-style.js';
-import { NS, NSXHtml, FilterHolderStyle, cdata } from '../lib/svg.js';
+import { HiddenStyle } from '../lib/svg.js';
 import { isNil, hasEntries } from '../lib/type.js';
 import { clearMemos } from '../lib/cache.js';
 import { fonts } from '../generator/trace.js';
@@ -21,8 +22,8 @@ import { loadGoogleFontEmbed, loadGoogleFontLink } from './google-font.js';
 import { bindUniforms, unbindUniforms, syncUTime } from './uniforms.js';
 import { utime, UTime } from '../core/uniforms.js';
 import { compile } from '../generator/glsl-math-transformer.js';
-import { stampSvgImages, hasImageClock, TRANSITION_NONE } from './clock.js';
-import { createReplacer } from './doodle-image.js';
+import { stampSvgImages, hasImageClock, clockValue, TRANSITION_NONE } from './clock.js';
+import { createReplacer, hostSvg } from './doodle-image.js';
 import { draw, drawChildren } from './embedded.js';
 import { getBasicStyles, createGrid } from './markup.js';
 
@@ -69,7 +70,7 @@ function mountFilterDefs(parent, markup, slot) {
     }
     if (!holder) {
         holder = document.createElement('ft');
-        holder.setAttribute('style', FilterHolderStyle);
+        holder.setAttribute('style', HiddenStyle);
         if (slot) {
             holder.slot = slot;
         }
@@ -77,13 +78,6 @@ function mountFilterDefs(parent, markup, slot) {
     }
     holder.innerHTML = markup;
     return holder;
-}
-
-function parseInterval(value) {
-    let text = (value || '').trim();
-    let m = /^([\d.]+)(m|s)$/.exec(text);
-    let ms = m ? parseFloat(m[1]) * (m[2] === 'm' ? 60000 : 1000) : parseFloat(text);
-    return isNaN(ms) ? 2000 : Math.max(ms, 500);
 }
 
 const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -125,7 +119,6 @@ const split = text => [...parseValueGroup(text, { noSpace: true })];
 const words = text => [...parseValueGroup(text)];
 
 const UNIT = /(?<![\w.])((?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)(%|deg|turn|rad)(?![\w.(])/gi;
-const DEGREES = { '%': 1, deg: 1, turn: 360, rad: 180 / Math.PI };
 
 function expr(text, warn) {
     let failed = false;
@@ -133,9 +126,9 @@ function expr(text, warn) {
     text = String(text);
     if ([utime, UTime].some(name => text.includes(name))) return fail('use t'), null;
     let names = { __proto__: null, t: 'u_time', deg: '1.0', turn: '360.0' };
-    let math = text.replace(UNIT, (_, n, unit) => +n * DEGREES[unit.toLowerCase()]);
+    let math = text.replace(UNIT, (_, n, unit) => +n * (units[unit.toLowerCase()] ?? 1));
     let code = compile(math, { names, warn: fail, unknown: name => (fail(`unknown ${name}`), [0]) }).code('float');
-    return failed || !code ? null : code.replace(/\bPI\b/g, '3.1415926535897932');
+    return failed || !code ? null : code.replace(/\bPI\b/g, '3.1415927');
 }
 
 function guard(fn, warn) {
@@ -169,7 +162,7 @@ function splitText(el, unit) {
     while (walker.nextNode()) nodes.push(walker.currentNode);
     for (let node of nodes) {
         let copy = span('text', node.data), run = span('run'), word, wordLike;
-        copy.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;user-select:none';
+        copy.style.cssText = HiddenStyle;
         copy.source = node;
         run.setAttribute('aria-hidden', true);
         for (let { segment, isWordLike } of segments(node.data, 'word')) {
@@ -230,7 +223,6 @@ if (typeof HTMLElement !== 'undefined') {
     CSSDoodle = class extends HTMLElement {
         static observedAttributes = [
             'grid', 'seed', 'use', 'cells', 'experimental',
-            'click-to-update', 'click:update',
             'auto:update', 'ignore-reduced-motion',
         ];
 
@@ -409,15 +401,7 @@ if (typeof HTMLElement !== 'undefined') {
             if (oldValue === newValue) {
                 return;
             }
-            if (name === 'click-to-update' || name === 'click:update') {
-                if (newValue === null) {
-                    this.removeEventListener('click', this.bindClickToUpdate);
-                    this.removeAttribute('click-to-update');
-                    this.removeAttribute('click:update');
-                } else if (oldValue === null) {
-                    this.addEventListener('click', this.bindClickToUpdate);
-                }
-            } else if (name === 'auto:update') {
+            if (name === 'auto:update') {
                 if (newValue !== null) {
                     if (this.compiled && this.isConnected) this.autoUpdate();
                 } else {
@@ -508,15 +492,12 @@ if (typeof HTMLElement !== 'undefined') {
         dispatchCellClick(event) {
             if (this._dragged) return;
             let cell = event.composedPath().find(el => el.tagName === 'CELL' && el.getRootNode() === this.shadowRoot);
-            if (!cell) return;
-            let match = /^c-(\d+)-(\d+)-(\d+)$/.exec(cell.id || cell.className);
-            if (!match) return;
-            let [, x, y, z] = match.map(Number);
-            this.triggerEvent('click:cell', { x, y, z, element: cell, originalEvent: event });
-        }
-
-        bindClickToUpdate() {
-            if (!this._dragged) this.update();
+            let match = /^c-(\d+)-(\d+)-(\d+)$/.exec(cell?.id || cell?.className);
+            if (match) {
+                let [, x, y, z] = match.map(Number);
+                this.triggerEvent('click:cell', { x, y, z, element: cell, originalEvent: event });
+            }
+            if (this.hasAttribute('click-to-update') || this.hasAttribute('click:update')) this.update();
         }
 
         autoUpdate(interval) {
@@ -526,7 +507,7 @@ if (typeof HTMLElement !== 'undefined') {
             clearInterval(this._auto_update_timer);
             this._auto_update_timer = setInterval(
                 () => this.reducesMotion() || this.update({ auto: true }),
-                parseInterval(this.dataset.interval || this.getAttribute('auto:update'))
+                Math.max(clockValue(this.dataset.interval || this.getAttribute('auto:update'), 'ms') ?? 2000, 500)
             );
         }
 
@@ -978,16 +959,10 @@ if (typeof HTMLElement !== 'undefined') {
             let w = width * scale;
             let h = height * scale;
             let fonts = await loadGoogleFontEmbed(this.compiled?.styles.gf ?? []);
-            let svg = css`
-                <svg ${NS} preserveAspectRatio="none" viewBox="0 0 ${width} ${height}" ${isSafari() ? '' : `width="${w}px" height="${h}px"`}>
-                    <foreignObject width="100%" height="100%">
-                        <div class="host" ${NSXHtml} style="width:${width}px;height:${height}px">
-                            <style>${cdata(fonts + `.host{${variables}}` + TRANSITION_NONE)}</style>
-                            ${html}
-                        </div>
-                    </foreignObject>
-                </svg>
-            `;
+            let svg = hostSvg(
+                `viewBox="0 0 ${width} ${height}" ${isSafari() ? '' : `width="${w}px" height="${h}px"`}`,
+                fonts + `.host{${variables}}` + TRANSITION_NONE, html, `style="width:${width}px;height:${height}px"`
+            );
 
             let result = { width: w, height: h, svg };
             if (download || detail) {

@@ -131,9 +131,10 @@ async function patternToImage(host, pattern) {
 async function shaderToImage(host, { source: parsed, cell, id, arg, target, compiled, inside, generation }) {
     let fixed = arg && parseGrid(arg, Infinity);
     let width = fixed?.x, height = fixed?.y, textures = [], filter = target.type === 'filter', props;
+    const warn = message => host.report([{ message }]);
     const read = el => parsed.vars.map(name => {
         let n = Number(getVariable(el, name, target.pseudo && '::' + target.pseudo));
-        if (isNaN(n)) host.report([{ message: `invalid ${name}` }]);
+        if (isNaN(n)) warn(`invalid ${name}`);
         return n || 0;
     });
     const loadTextures = () => {
@@ -152,7 +153,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             img.width = width * dpr;
             img.height = height * dpr;
             img.src = src;
-            return { name, value: await img.decode().then(() => img, () => (file && host.report([{ message: 'url failed' }]), null)) };
+            return { name, value: await img.decode().then(() => img, () => (file && warn('url failed'), null)) };
         }));
     };
     if (inside) {
@@ -175,7 +176,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             await drawing.ready;
             return await drawing.paint(width, height, textures, () => canvasUrl(drawing.canvas, { scale: 1 }));
         } catch (err) {
-            host.report([{ message: err.message }]);
+            warn(err.message);
         } finally {
             drawing?.dispose();
         }
@@ -412,14 +413,12 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             textures = result;
         }
         try {
-            let drawing = generateShaders({ ...parsed, textures, width, height, transfer: content || filter, live: () => props }, host.seed, () => {
-                host.report([{ message: 'WebGL lost' }]);
-            });
+            let drawing = generateShaders({ ...parsed, textures, width, height, transfer: content || filter, live: () => props }, host.seed, () => warn('WebGL lost'));
             await drawing.ready;
             if (isStale(token) || (initial && renders.has(id))) return drawing.dispose();
             await tick(drawing);
         } catch (err) {
-            host.report([{ message: err.message }]);
+            warn(err.message);
             renders.set(id, { dispose() {} });
         }
     }

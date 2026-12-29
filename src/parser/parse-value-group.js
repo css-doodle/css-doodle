@@ -15,7 +15,7 @@ function parse(input, option = {}) {
         && (remaining.get(token.value) > 0 || (!option.noSpace && token.isSpace()));
     const addGroup = (name, value) => {
         if (!option.verbose) group.push(value);
-        else if (name.length || value.length) group.push({ group: name, value });
+        else if (name || value) group.push({ group: name, value });
     };
 
     let tokens = scan(input);
@@ -25,12 +25,12 @@ function parse(input, option = {}) {
     let quote = false;
     for (let i = 0; i < tokens.length; i++) {
         let curr = tokens[i];
-        if (curr.status) quote = curr.status === 'open';
+        quote = curr.opens ?? quote;
         if (!quote && curr.isSymbol('(')) paren++;
         if (!quote && curr.isSymbol(')')) paren = Math.max(0, paren - 1);
         let top = !paren && !quote;
         if (top && curr.isSpace()) {
-            if (!buf.length) continue;
+            if (!buf) continue;
             if (option.noSpace && (isSeparator(tokens[i + 1]) || isSeparator(tokens[i - 1]))) continue;
         }
         if (top && isSeparator(curr)) {
@@ -42,14 +42,14 @@ function parse(input, option = {}) {
             buf += curr.value;
         }
     }
-    if (buf.length) addGroup(name, buf);
+    if (buf) addGroup(name, buf);
     return group;
 }
 
 const parsers = { __proto__: null };
 
 const RE_PLAIN = /[,()'"`\s]/;
-const RE_SIMPLE = /^[\w.%#+\-\s,]*$/;
+const RE_SIMPLE = /^[-\w.%#+\s,]*$/;
 
 function parseSimple(input, noSpace) {
     let group = [];
@@ -75,10 +75,10 @@ function parseSimple(input, noSpace) {
 function parseCached(input, option) {
     let symbol = option?.symbol;
     let plain = (symbol === undefined || symbol === ',') && !option?.verbose;
-    if (plain && typeof input === 'string' && input.length && !RE_PLAIN.test(input)) {
+    if (plain && typeof input === 'string' && input && !RE_PLAIN.test(input)) {
         return [input];
     }
-    if (plain && (typeof input === 'number' || (typeof input === 'string' && input.length)) && RE_SIMPLE.test(input)) {
+    if (plain && (typeof input === 'number' || typeof input === 'string') && RE_SIMPLE.test(input)) {
         return parseSimple(String(input), option?.noSpace);
     }
     let key = option ? symbol + (option.noSpace ? 'n' : '') + (option.verbose ? 'v' : '') : '';

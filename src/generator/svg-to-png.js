@@ -1,7 +1,7 @@
 export default async function svgToPng(svg, width, height, scale) {
     let source = `data:image/svg+xml;utf8,${ encodeURIComponent(svg) }`;
     let img = new Image();
-    img.crossOrigin = 'anonymous';
+    img.crossOrigin = '';
     img.src = source;
     await img.decode();
 

@@ -111,7 +111,7 @@ export function traceRings(d, perRadian = 8) {
     };
     for (let { name, value } of commands) {
         let n = ARITY[name.toLowerCase()], i = 0;
-        if (n === undefined || (n ? !value.length : value.length)) break;
+        if (n ? !value.length : value.length) break;
         if (!n) name = 'M', value = [x0, y0], n = 2;
         let N = name.toUpperCase(), rel = name != N;
         for (; i + n <= value.length; i += n) {

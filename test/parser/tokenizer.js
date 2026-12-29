@@ -5,7 +5,7 @@ import { scan, itemsOf, textOf } from '../../src/parser/tokenizer.js';
 
 // [type, value] per token, with the open/close status of quotes
 const tokens = (input, options) => scan(input, options).map(t =>
-    t.status ? [t.type, t.value, t.status] : [t.type, t.value]
+    t.opens === undefined ? [t.type, t.value] : [t.type, t.value, t.opens ? 'open' : 'close']
 );
 
 test('words, symbols and spaces', () => {

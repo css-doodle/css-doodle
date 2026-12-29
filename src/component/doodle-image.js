@@ -2,7 +2,7 @@ import parseGrid from '../parser/parse-grid.js';
 import parseCss from '../parser/parse-css.js';
 import generateCss from '../generator/css.js';
 
-import { NS, NSXHtml, FilterHolderStyle, escapeSvg, cdata } from '../lib/svg.js';
+import { NS, NSXHtml, HiddenStyle, escapeSvg, cdata } from '../lib/svg.js';
 import { RE_PLACEHOLDER } from '../lib/placeholder.js';
 import { css } from '../lib/tagged-template.js';
 import { loadGoogleFontEmbed } from './google-font.js';
@@ -20,6 +20,20 @@ export function frameSvg(svg, width, height) {
     let inner = svgUrl(svg.replace(/^(<svg[^>]*?) viewBox="[^"]*"/, '$1'));
     return `<svg width="${width}" height="${height}" ${NS} preserveAspectRatio="none" viewBox="0 0 ${w} ${h}">`
         + `<image width="${w}" height="${h}" preserveAspectRatio="none" href="${inner}"/></svg>`;
+}
+
+export function hostSvg(attrs, sheet, markup, style = '') {
+    return css`
+        <svg ${attrs} ${NS} preserveAspectRatio="none">
+            ${smilTick(sheet)}
+            <foreignObject width="100%" height="100%">
+                <div class="host" ${NSXHtml} ${style}>
+                    <style>${cdata(sheet)}</style>
+                    ${markup}
+                </div>
+            </foreignObject>
+        </svg>
+    `;
 }
 
 export function createReplacer(host, compiled, inside) {
@@ -78,24 +92,14 @@ export async function doodleToImage(host, code, options) {
 
     let filterDefs = Object.values(compiled.filters).join('');
     if (filterDefs) {
-        filterDefs = `<div style="${FilterHolderStyle}">${filterDefs}</div>`;
+        filterDefs = `<div style="${HiddenStyle}">${filterDefs}</div>`;
     }
 
     try {
         let fonts = await loadGoogleFontEmbed(styles.gf);
         let sheet = stampSheet(host, fonts + styles.top + getBasicStyles(grid) + styles.all).replace(/\n\s+/g, ' ') + TRANSITION_NONE;
         let markup = stampSmil(host, createGrid(grid, compiled).replace(VOID_TAGS, '<$1$2/>') + filterDefs);
-        let svg = await createReplacer(host, compiled, { width: parseFloat(width), height: parseFloat(height), grid })(css`
-            <svg ${size} ${NS} preserveAspectRatio="none" ${viewBox}>
-                ${smilTick(sheet)}
-                <foreignObject width="100%" height="100%">
-                    <div class="host" ${NSXHtml}>
-                        <style>${cdata(sheet)}</style>
-                        ${markup}
-                    </div>
-                </foreignObject>
-            </svg>
-        `);
+        let svg = await createReplacer(host, compiled, { width: parseFloat(width), height: parseFloat(height), grid })(hostSvg(size + ' ' + viewBox, sheet, markup));
         let last = cache.urls.get(key);
         if (last?.svg !== svg) {
             cache.urls.set(key, last = { svg, url: (host.draw?.url ?? svgUrl)(svg, width, height) });

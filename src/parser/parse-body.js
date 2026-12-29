@@ -1,4 +1,5 @@
 import { scan, textOf, itemsOf } from './tokenizer.js';
+import { closing } from './expand-functions.js';
 import { guardParens } from '../lib/type.js';
 
 
@@ -14,9 +15,8 @@ function parseBody(iter, parent, { readBlocks, readStatement, readTail }) {
 
     for (let curr; (curr = iter.next());) {
         let next = iter.curr(1);
-        if (curr.status) {
-            quote = curr.status === 'open';
-        } else if (!quote && curr.isSymbol('(')) {
+        quote = curr.opens ?? quote;
+        if (!quote && curr.isSymbol('(')) {
             depth++;
         } else if (!quote && curr.isSymbol(')') && depth) {
             depth--;
@@ -65,9 +65,8 @@ function readRaw(iter) {
     let depth = 0;
     let quote = false;
     for (let curr; (curr = iter.next());) {
-        if (curr.status) {
-            quote = curr.status === 'open';
-        } else if (!quote) {
+        quote = curr.opens ?? quote;
+        if (!quote) {
             if (curr.isSymbol('{')) depth++;
             else if (curr.isSymbol('}')) {
                 if (!depth) break;
@@ -83,8 +82,8 @@ function readValue(iter) {
     let value = [], depth = 0, quote = false;
     while (iter.curr(1) && (quote || depth || !iter.curr(1).isSymbol('}')) && iter.next()) {
         let curr = iter.curr();
-        if (curr.status) quote = curr.status === 'open';
-        else if (!quote) {
+        quote = curr.opens ?? quote;
+        if (!quote) {
             if (curr.isSymbol('(')) depth++;
             else if (curr.isSymbol(')') && depth) depth--;
             else if (curr.isSymbol(';') && !depth) break;
@@ -100,6 +99,8 @@ const used = (code, name) => /^\w+_\d+_/.test(name) || reads(code, name);
 
 const still = text => text.replace(/var\(--[^():]+:\s*([^()]+)\)/g, (m, n, at) => guardParens(n, text.slice(0, at), text.slice(at + m.length)));
 
+const isStatement = name => token => token.type === 'statement' && token.name === name;
+
 const namesOf = head => itemsOf(head).map(t => textOf(t).trim());
 
 function rowsOf(names, value, split) {
@@ -111,13 +112,11 @@ function callOf(head) {
     let open = head.findIndex(t => t.isSymbol('('));
     let [word, ...rest] = (open < 0 ? head : head.slice(0, open)).filter(t => !t.isSpace());
     if (!word?.isWord() || rest.length) return null;
-    if (open < 0) return { name: word.value, inner: null };
-    let close = open + 1;
-    for (let depth = 1; close < head.length && depth; ++close) {
-        depth += head[close].isSymbol('(') - head[close].isSymbol(')');
-    }
+    if (open < 0) return { name: word.value };
+    let close = closing(head, open);
+    if (close < 0) close = head.length;
     if (head.slice(close).some(t => !t.isSpace() && !t.isSymbol(')'))) return null;
-    return { name: word.value, inner: head.slice(open + 1, head[close - 1].isSymbol(')') ? close - 1 : close) };
+    return { name: word.value, inner: head.slice(open + 1, close) };
 }
 
 function readMatch(iter, head, reader, arms = true) {
@@ -140,4 +139,4 @@ function armsOf(arms, warn) {
 
 const armIndex = arms => `match(${arms.map(({ test }, k) => test === 'else' ? '' : `(${test}), ${k + 1}, `).join('')}${arms.findIndex(a => a.test === 'else') + 1})`;
 
-export { parseBody, readRaw, readValue, reads, used, still, namesOf, rowsOf, callOf, readMatch, armsOf, armIndex };
+export { isStatement, parseBody, readRaw, readValue, reads, used, still, namesOf, rowsOf, callOf, readMatch, armsOf, armIndex };

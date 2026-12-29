@@ -8,7 +8,7 @@ export function cdata(text) {
     return '<![CDATA[' + text.replaceAll(']]>', ']]]]><![CDATA[>') + ']]>';
 }
 
-export const FilterHolderStyle = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+export const HiddenStyle = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;user-select:none';
 
 const RE_URL_ESCAPE = /[\t\n\r"#%:<>\\]/g;
 
@@ -19,8 +19,8 @@ export function escapeSvg(svg) {
     return svg.replace(RE_URL_ESCAPE, c => URL_ESCAPES[c]);
 }
 
-export function createSvgUrl(svg) {
-    return `url("data:image/svg+xml;utf8,${ escapeSvg(svg) }")`;
+export function createSvgUrl(svg, hash = '') {
+    return `url("data:image/svg+xml;utf8,${ escapeSvg(svg) }${hash}")`;
 }
 
 export function normalizeSvg(input) {

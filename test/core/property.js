@@ -101,7 +101,7 @@ test('grid: _ gap command', () => {
         ['1 _2', '2px'],
         ['1 _1em 2em', '1em 2em'],
     ]) {
-        assert.deepEqual(grid(input), { ...base, gap }, input);
+        assert.deepEqual(grid(input), { ...base, gap, rowRule: '', columnRule: '' }, input);
     }
 });
 

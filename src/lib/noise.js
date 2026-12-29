@@ -19,23 +19,11 @@ function grad(hash, x, y) {
     return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v);
 }
 
-export default class Perlin {
-    constructor(random) {
-        let shuffled = shuffle(map, random);
-        this.p = [].concat(shuffled, shuffled);
-    }
+export default function createPerlin(random) {
+    let shuffled = shuffle(map, random);
+    let p = [].concat(shuffled, shuffled);
 
-    fbm(x, y, octave, scale) {
-        let v = 0;
-        for (let i = 0; i < octave; ++i) {
-            let m = i ? 2 * i : 1;
-            v += this.noise(x * m, y * m) * scale / m;
-        }
-        return v;
-    }
-
-    noise(x, y) {
-        let { p } = this;
+    let noise = (x, y) => {
         let fx = Math.floor(x), fy = Math.floor(y);
         let X = fx & 255, Y = fy & 255;
         x -= fx; y -= fy;
@@ -46,5 +34,14 @@ export default class Perlin {
                     grad(p[p[B]],     x - 1, y)),
             lerp(u, grad(p[p[A + 1]], x,     y - 1),
                     grad(p[p[B + 1]], x - 1, y - 1)));
-    }
+    };
+
+    return (x, y, octave, scale) => {
+        let v = 0;
+        for (let i = 0; i < octave; ++i) {
+            let m = i ? 2 * i : 1;
+            v += noise(x * m, y * m) * scale / m;
+        }
+        return v;
+    };
 }

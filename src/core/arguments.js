@@ -37,7 +37,7 @@ export function sequence(count, fn, limit = MAX_SEQUENCE) {
 
 const buildRange = memo(input => {
     let expr = String(input);
-    if (expr[0] !== '[' || expr.at(-1) !== ']') {
+    if (!expr.endsWith(']')) {
         return [];
     }
     let list = [];
@@ -83,7 +83,7 @@ export const carry = memo((a, b, end) => {
     return Array.from({ length: count }, (_, i) => at(i + 1));
 });
 
-const TIMES = /^([\s\S]*\S)\s+x(\d+)\s*$/;
+const TIMES = /^([^]*\S)\s+x(\d+)\s*$/;
 const LITERAL = /^\[|^\.\.\.$|\sx\d+\s*$/;
 
 function fill(args, count) {

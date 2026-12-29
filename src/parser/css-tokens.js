@@ -1,6 +1,9 @@
 import { scan, Token, NAME_CHAR } from './tokenizer.js';
 
-export const RE_NAME_TOKEN = /^[0-9a-zA-Z_\-.%]+$/;
+export const RE_IDENT = /^[a-zA-Z_]\w*$/;
+export const RE_DASHED_IDENT = /^[a-zA-Z_][\w-]*$/;
+export const RE_TEXTURE_HEAD = /^texture\w*$/;
+export const RE_NAME_TOKEN = /^[-\w.%]+$/;
 const RE_NAME = new RegExp(`^${NAME_CHAR}*`);
 
 export function tokenEnd(token) {
@@ -8,7 +11,7 @@ export function tokenEnd(token) {
 }
 
 export function adjacent(a, b) {
-    return tokenEnd(a) === b.index;
+    return !!a && !!b && tokenEnd(a) === b.index;
 }
 
 export function nameLength(word) {

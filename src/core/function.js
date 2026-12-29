@@ -13,8 +13,9 @@ import { expandColorMatrices } from '../generator/color-matrix.js';
 import { perimeter } from '../generator/polygon.js';
 import { fonts } from '../generator/trace.js';
 
-import Noise from '../lib/noise.js';
+import createPerlin from '../lib/noise.js';
 import seedrandom from '../lib/seedrandom.js';
+import { between } from './random.js';
 import calc, { defaultContext, binary, withUnit, pickIndex } from './calc.js';
 import { memo } from '../lib/cache.js';
 
@@ -31,10 +32,10 @@ import { LAB_TO_LMS, LMS_TO_RGB } from '../lib/oklab.js';
 import { getEasingFunction } from './easing.js';
 import { css } from '../lib/tagged-template.js';
 
-const RE_OP_PREFIX = /^[\+\*\-\/%][\-\.\d\s]/;
-const RE_OP_SUFFIX = /[\+\*\-\/]$|\D%$/;
+const RE_OP_PREFIX = /^[-+*/%][-.\d\s]/;
+const RE_OP_SUFFIX = /[-+*/]$|\D%$/;
 const RE_LIVE = /\b(var|calc)\(/;
-const RE_EASING = /^[a-zA-Z]|^(?![+*\/%]|-[-.\d\s]).*(\b|\d)t\b/s;
+const RE_EASING = /^[a-zA-Z]|^(?![+*/%]|-[-.\d\s]).*(\b|\d)t\b/s;
 
 const MAX_SCATTER = 8192;
 const SCATTER_OUTLINE = 360;
@@ -118,7 +119,7 @@ function makeSequence(c) {
                 getValue(actions[0](n, x, y, max, X, Y, index, signature))
             : (n, x, y, max, X, Y, index) => actions.map(action =>
                     getValue(action(n, x, y, max, X, Y, index, signature))).join(',');
-        if (/\D/.test(count) && !/^\d+-\d+$|^\s*\d+\s*x\s*\d+\s*$/.test(count)) {
+        if (!/^\d+(-\d+)?$|^\s*\d+\s*x\s*\d+\s*$/.test(count)) {
             evaluated = calc(count);
             if (evaluated === 0) {
                 sequence(count, run);
@@ -424,7 +425,7 @@ function createRand(integer) {
         k = calc(k, vars());
         if (!Number.isFinite(k)) return '';
         let t = defaultContext.random(k);
-        return fn(cell, { ...env, rand: (a = 1, b) => b === undefined ? lerp(t, 0, a) : lerp(t, a, b) })(...range);
+        return fn(cell, { ...env, rand: (a, b) => between(t, a, b) })(...range);
     };
     fn[KEYED].vars = true;
     return fn;
@@ -436,7 +437,7 @@ Function.ri = createRand(true);
 
 function createNoise(outline) {
     return ({ x, y, grid }, { context, extra, random }, position) => {
-        let counter = (outline ? 'noise-t' : 'noise-2d') + position;
+        let counter = 'noise' + position;
         let e = extra.at(-1) || [];
         let [cx, cy, X, Y] = e.shared ? [1, 1, 1, 1] : (e[SEQ.index] && e[SEQ.n]) ? [e[SEQ.x], e[SEQ.y], e[SEQ.X], e[SEQ.Y]] : [x, y, grid.x, grid.y];
         let u = X <= 1 ? .5 : (cx - 1) / X;
@@ -454,17 +455,13 @@ function createNoise(outline) {
             from ??= 0;
 
             if (outline) {
-                let { offsetX, offsetY } = context[counter] ??= {
-                    offsetX: random() * 256, offsetY: random() * 256
-                };
-                let at = [(offsetX + u) * frequency, (offsetY + v) * frequency, octave, scale, parseFloat(from), parseFloat(to), frequency];
+                let [dx, dy] = context[counter] ??= [random() * 256, random() * 256];
+                let at = [(dx + u) * frequency, (dy + v) * frequency, octave, scale, parseFloat(from), parseFloat(to), frequency];
                 return `noise(t,${at.map(tidyNumber)})`;
             }
 
-            let { noise2d, offsetX, offsetY } = context[counter] ??= {
-                noise2d: new Noise(random), offsetX: random(), offsetY: random()
-            };
-            let t = noise2d.fbm((offsetX + u) * frequency, (offsetY + v) * frequency, octave, scale);
+            let [noise, dx, dy] = context[counter] ??= [createPerlin(random), random(), random()];
+            let t = noise((dx + u) * frequency, (dy + v) * frequency, octave, scale);
             let fn = (isLetter(from) && isLetter(to))
                 ? byCharcode((a, b) => {
                     let k = Math.abs(b - a);
@@ -749,7 +746,7 @@ Function.svg = lazy((cell, env, position, ...args) => {
 Function['svg-filter'] = lazy((_, env, position, ...args) => {
     let values = args.map(input => getValue(input()));
     let value = values.join(',');
-    let shorthand = values.every(n => !/[{}<>]/.test(n) && /^([\-\d.]|\w+=)/.test(n));
+    let shorthand = values.every(n => !/[{}<>]/.test(n) && /^([-\d.]|\w+=)/.test(n));
     if (shorthand) {
         let named = getNamedArguments(values, FILTER_COMMANDS);
         value = FILTER_COMMANDS.map(name => isNil(named[name]) ? '' : `${name}: ${named[name]};`).join('');
@@ -787,7 +784,7 @@ Function.once = lazy((cell, { context }, position, ...args) => {
 Function.raw = (cell, { rules }) => (...args) => {
     let raw = args.join(',');
     let id = placeholderId(raw);
-    if (id && rules.doodles[id]) {
+    if (rules.doodles[id]) {
         return `<css-doodle>${rules.doodles[id].doodle}</css-doodle>`
     }
     if (raw.startsWith('url("data:image/svg+xml;utf8')) {
@@ -831,8 +828,8 @@ for (let [k, i, size, mouse] of [['x', 0, uwidth, umousex], ['y', 1, uheight, um
 
 export const MathFunc = Object.create(null);
 
-for (let name of Object.getOwnPropertyNames(Math)) {
-    if (name === 'random') continue;
+for (let name in defaultContext) {
+    if (name === 'random' || !(name in Math)) continue;
     let member = defaultContext[name];
     MathFunc[name] = (typeof member === 'number')
         ? () => () => tidyNumber(member)

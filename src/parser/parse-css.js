@@ -6,12 +6,13 @@ import parseVar from './parse-var.js';
 import parseSvg from './parse-svg.js';
 import svgSourceOf from './svg-source.js';
 import { isSpecialSelector } from '../lib/selector.js';
+import Selector from '../core/selector.js';
 import { removeParens } from '../lib/type.js';
 
 const PI = String(Math.PI);
 const RE_KEYED = /^@(p|pick|r|ri|rand|random)$/;
-const RE_FUNC_START = /[0-9a-zA-Z_\-(%]/;
-const RE_HOST_COMPOUND = /^:host(?:\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\))?((?:[.#][\w-]+|\[[^\]]*\]|:(?!before\b|after\b|first-l)[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?)+)(?=$|[\s>+~,]|::|:(?:before|after|first-l))/;
+const RE_FUNC_START = /[-\w(%]/;
+const RE_HOST_COMPOUND = /^:host(?:\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\))?((?:[.#][\w-]+|\[[^\]]*\]|:(?!before\b|after\b|first-l)[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?)+)(?![^\s>+~,:])/;
 
 class Cursor {
     constructor(source, ctx, tokens = tokensOf(source)) {
@@ -48,14 +49,6 @@ function substitutePi(source, from, to = from + 1, quoted) {
     return source.slice(from, to).replace(/π/g, (c, i) => quoted?.has(from + i) || /\w/.test(source[from + i - 1]) || /\d/.test(source[from + i + 1]) ? c : PI);
 }
 
-function separateFuncName(name, whole) {
-    if (whole || (/\D$/.test(name) && !/\d[x-]\d/.test(name)) || Math[name.slice(1)]) {
-        return [name, ''];
-    }
-    let [, fname, extra] = /^(.*?)((?:[\d.]|(?<=\d)[x-](?=\d))*)$/.exec(name);
-    return [fname, extra];
-}
-
 const Node = {
     text(value) {
         return { type: 'text', value };
@@ -79,19 +72,18 @@ function probe(cur, a, b, c) {
     let paren = 0, quote = false;
     for (let i = cur.i; i < cur.tokens.length; ++i) {
         let t = cur.tokens[i];
-        if (t.status) quote = t.status === 'open';
-        if (!quote && t.isSymbol('(')) paren++;
-        else if (!quote && t.isSymbol(')')) paren = Math.max(0, paren - 1);
-        else if (!paren && !quote && t.isSymbol(a, b, c)) {
-            return i;
-        }
+        quote = t.opens ?? quote;
+        if (quote) continue;
+        if (t.isSymbol('(')) paren++;
+        else if (t.isSymbol(')')) paren = Math.max(0, paren - 1);
+        else if (!paren && t.isSymbol(a, b, c)) return i;
     }
     return -1;
 }
 
 function atRuleName(cur) {
     let name = '@';
-    for (let i = 1, t; (t = cur.peek(i)) && adjacent(cur.peek(i - 1), t) && /^[\w-]+$/.test(t.value); ++i) {
+    for (let i = 1, t; adjacent(cur.peek(i - 1), t = cur.peek(i)) && /^[\w-]+$/.test(t.value); ++i) {
         name += t.value;
     }
     return name;
@@ -109,7 +101,7 @@ function parseValue(cur, breakOn, custom) {
     let hasFunc = false;
 
     const flush = () => {
-        if (buf.length) {
+        if (buf) {
             group.push(Node.text(buf));
             buf = '';
         }
@@ -144,8 +136,8 @@ function parseValue(cur, breakOn, custom) {
                 hasFunc = true;
                 continue;
             }
-            if (tok.status) quote = tok.status === 'open';
-            else if (!quote) {
+            quote = tok.opens ?? quote;
+            if (!quote) {
                 if (v === '(') paren++;
                 else if (v === ')') paren = Math.max(0, paren - 1);
                 else if (v === '{' && paren && custom) brace++;
@@ -172,12 +164,12 @@ function parseValue(cur, breakOn, custom) {
 function isFuncStart(cur) {
     let tok = cur.peek();
     let next = cur.peek(1);
-    if (!next || !adjacent(tok, next)) return false;
+    if (!adjacent(tok, next)) return false;
     return tok.isSymbol('$') ? isNamePart(next) || callFollows(cur, 1) : RE_FUNC_START.test(next.value[0]);
 }
 
 function callFollows(cur, i) {
-    for (let t; (t = cur.peek(i)) && adjacent(cur.peek(i - 1), t); i++) {
+    for (let t; adjacent(cur.peek(i - 1), t = cur.peek(i)); i++) {
         if (!RE_NAME_TOKEN.test(t.value)) {
             return t.isSymbol('(') || t.isSymbol('@', '$') && cur.peek(i - 1).value.endsWith('.');
         }
@@ -187,7 +179,7 @@ function callFollows(cur, i) {
 
 function isTagStart(cur) {
     let next = cur.peek(1);
-    return !!(next && adjacent(cur.peek(), next) && /^[\/!a-zA-Z]/.test(next.value));
+    return adjacent(cur.peek(), next) && /^[/!a-zA-Z]/.test(next.value);
 }
 
 function parseFunc(cur) {
@@ -245,11 +237,10 @@ function finishFunc(cur, name, end, isCalc, index, shaped, body) {
         hasArguments = true;
     }
     else {
-        let paren = cur.peek();
-        if (paren?.index === end && paren.isSymbol('(')) {
+        if (next?.index === end && next.isSymbol('(')) {
             cur.next();
             if (body || composable(name)) {
-                func.arguments = parseDoodleBody(cur, paren.index + 1, name);
+                func.arguments = parseDoodleBody(cur, end + 1, name);
             } else {
                 let svg = /^@svg$/i.test(name), raw = name === '@raw';
                 let closed = parseArguments(cur, shaped || readsShape(name), svg || raw, name);
@@ -257,7 +248,7 @@ function finishFunc(cur, name, end, isCalc, index, shaped, body) {
                 if (raw) closed.args.forEach(arg => arg.cluster = true);
                 if (closed.at) func.at = true;
                 if (svg) {
-                    func.arguments = expandSvg(cur, cur.source.slice(paren.index + 1, closed.end), closed.args);
+                    func.arguments = expandSvg(cur, cur.source.slice(end + 1, closed.end), closed.args);
                 }
             }
             hasArguments = true;
@@ -269,13 +260,13 @@ function finishFunc(cur, name, end, isCalc, index, shaped, body) {
         func.name = suffix && hasArguments ? '$' + suffix : '@$';
         if (suffix && !hasArguments) func.arguments.push(Node.argument([Node.text(func.ref = suffix)]));
     } else {
-        let [fname, extraArgs] = separateFuncName(name, body);
+        let [, fname, extra] = body || Math[name.slice(1)] ? [, name] : /^(.*?)((?:\.?\d|(?<=\d)[x-](?=\d))*)$/.exec(name);
         func.name = fname;
-        if (extraArgs.length) {
+        if (extra) {
             if (composable(fname)) {
-                func.size = extraArgs;
+                func.size = extra;
             } else {
-                func.arguments.unshift(Node.argument([Node.text(extraArgs)]));
+                func.arguments.unshift(Node.argument([Node.text(extra)]));
             }
         }
     }
@@ -292,7 +283,7 @@ function readVarName(cur) {
     }
     let name = '--';
     let i = 2;
-    for (let t; (t = cur.peek(i)) && adjacent(cur.peek(i - 1), t) && (t.isWord() || t.isNumber() || t.isSymbol('-', '_')); i++) {
+    for (let t; adjacent(cur.peek(i - 1), t = cur.peek(i)) && (t.isWord() || t.isNumber() || t.isSymbol('-', '_')); i++) {
         name += t.value;
     }
     cur.i += i;
@@ -315,10 +306,10 @@ function parseArguments(cur, copying, whole, name) {
         let text = buf;
         buf = '';
         last = null;
-        if (!text.length) return;
+        if (!text) return;
         if (!values.length) {
             text = atFunc ? text.trimStart() : text.trim();
-            if (text.length) values.push(Node.text(text));
+            if (text) values.push(Node.text(text));
         } else if (atFunc || /\S/.test(text)) {
             values.push(Node.text(text));
         }
@@ -331,7 +322,7 @@ function parseArguments(cur, copying, whole, name) {
             let cloned = structuredClone(values);
             cloned[0].value = '-' + rest;
             args.push(normalizeArgument(cloned));
-            if (rest.length) head.value = rest;
+            if (rest) head.value = rest;
             else values.shift();
         }
         args.push(normalizeArgument(values));
@@ -399,7 +390,7 @@ function parseArguments(cur, copying, whole, name) {
                 continue;
             }
         }
-        if (tok.status) quote = tok.status === 'open';
+        quote = tok.opens ?? quote;
         cur.next();
         buf += (v === 'π' && !quote) ? substitutePi(cur.source, tok.index) : v;
         last = tok;
@@ -410,9 +401,7 @@ function parseArguments(cur, copying, whole, name) {
 
 function normalizeArgument(values) {
     for (let v of values) {
-        if (v.type === 'text' && v.value.includes('`')) {
-            v.value = v.value.replace(/`/g, '"');
-        }
+        if (v.type === 'text') v.value = v.value.replace(/`/g, '"');
     }
     let cluster = false;
     let ft = values[0];
@@ -428,7 +417,7 @@ function normalizeArgument(values) {
             if (name) {
                 let rest = ft.value.slice(name[0].length);
                 values[0] = Node.var(name[0]);
-                if (rest.length) values.splice(1, 0, Node.text(rest));
+                if (rest) values.splice(1, 0, Node.text(rest));
             }
         }
     }
@@ -436,7 +425,7 @@ function normalizeArgument(values) {
 }
 
 function wrapsWhole(values, open) {
-    let text = values.map(v => v.type === 'text' ? v.value : '').join('');
+    let text = values.map(v => v.value).join('');
     if (open === '(') return removeParens(text = text.replace(/"[^"]*"|'[^']*'/g, '')) !== text;
     return !text.slice(1, -1).replaceAll('\\' + open, '').includes(open);
 }
@@ -477,9 +466,8 @@ function parseDoodleBody(cur, start, name) {
             }
             if (tok.isSymbol('{', '}', ';')) mark = cur.i + 1;
         }
-        if (tok.status) {
-            quote = tok.status === 'open';
-        } else if (quote) {
+        quote = tok.opens ?? quote;
+        if (quote) {
             if (tok.isSymbol('π')) quoted.add(tok.index);
         } else if (tok.isSymbol('(')) {
             paren++;
@@ -525,10 +513,7 @@ function expandSvg(cur, raw, args) {
 }
 
 function parseRule(cur) {
-    let rule = { type: 'rule', property: '', value: [] };
     let source = cur.source;
-    let colon = -1;
-    let end;
     let pos = cur.peek().pos;
     let stop = probe(cur, ':', ';', '}');
     if (stop < 0) stop = cur.tokens.length;
@@ -538,11 +523,8 @@ function parseRule(cur) {
     cur.i = stop;
 
     if (tok?.isSymbol(':')) {
-        rule.property = head;
-        colon = tok.index;
         cur.next();
-        rule.value = parseRuleValue(cur, head);
-        end = cur.headIndex();
+        let value = parseRuleValue(cur, head), end = cur.headIndex();
         let names = head.includes(',') ? namesOf(tokens) : [];
         if (names.length > 1) {
             let { ctx } = cur, count = ctx.warnings.length;
@@ -554,15 +536,13 @@ function parseRule(cur) {
             ctx.warnings.length = count;
             return rules;
         }
-    } else if (tok?.isSymbol(';') && head.startsWith('@')) {
-        rule.type = 'at-rule';
-        rule.value = head + ';';
-    } else {
-        warn(cur.ctx, tok || !/[("'`]/.test(head) ? 'missing :' : 'unbalanced paren/quote', pos);
+        return [{ type: 'rule', property: head, value, rawValue: () => source.slice(tok.index + 1, end).trim() }];
     }
-
-    rule.rawValue = () => colon < 0 ? '' : source.slice(colon + 1, end).trim();
-    return [rule];
+    if (tok?.isSymbol(';') && head.startsWith('@')) {
+        return [{ type: 'at-rule', value: head + ';' }];
+    }
+    warn(cur.ctx, tok || !/[("'`]/.test(head) ? 'missing :' : 'unbalanced paren/quote', pos);
+    return [];
 }
 
 function parseRuleValue(cur, property) {
@@ -577,7 +557,7 @@ function parseUse(cur) {
     let read = name => extra?.getVariable?.(name);
     let statements = [];
     for (let [node] of parseValue(cur)) {
-        if (!node || node.type !== 'text') continue;
+        if (node?.type !== 'text') continue;
         if (/^[a-z][\w-]*$/i.test(node.value)) {
             ctx.addons.push(node.value);
             continue;
@@ -611,13 +591,9 @@ function parseBlockBody(cur, top) {
     let open = cur.peek(-1);
     while (!cur.end()) {
         let tok = cur.peek();
-        if (tok.isSpace() || tok.isSymbol(';')) {
+        if (tok.isSpace() || tok.isSymbol(';', '}')) {
             cur.next();
-            continue;
-        }
-        if (tok.isSymbol('}')) {
-            cur.next();
-            if (top) continue;
+            if (top || !tok.isSymbol('}')) continue;
             return styles;
         }
         if (top && tok.isSymbol('<') && isTagStart(cur)) {
@@ -626,8 +602,7 @@ function parseBlockBody(cur, top) {
         }
         let name = tok.isSymbol('@') ? atRuleName(cur) : '';
         let brace = probe(cur, '{', ';', '}');
-        let opensBlock = brace >= 0 && cur.tokens[brace].isSymbol('{');
-        if (!opensBlock) {
+        if (!cur.tokens[brace]?.isSymbol('{')) {
             for (let rule of parseRule(cur)) {
                 if (rule.property === '@use') {
                     styles.push(...rule.value);
@@ -654,7 +629,7 @@ function parseBlockBody(cur, top) {
 function parsePseudo(cur, brace) {
     let start = cur.headIndex();
     cur.i = brace;
-    let selector = cur.source.slice(start, cur.headIndex()).replace(/("[^"]*"|'[^']*')|\/\*[\s\S]*?\*\//g, (m, q) => q || ' ').trim();
+    let selector = cur.source.slice(start, cur.headIndex()).trim();
     let open = cur.next();
 
     let ctx = cur.ctx;
@@ -677,7 +652,7 @@ function parsePseudo(cur, brace) {
 
 function nestSelectors(selector, parents) {
     let result = [];
-    for (let s of splitSelectors(selector)) {
+    for (let s of itemsOf(scan(selector)).map(textOf)) {
         s = s.replace(/^:+doodle/, ':host')
             .replace(/^:container\(((?:[^()]|\([^()]*\))*)\)/, ':container$1')
             .replace(/^:container(?=.*&)/, 'grid');
@@ -690,10 +665,6 @@ function nestSelectors(selector, parents) {
         }
     }
     return result;
-}
-
-function splitSelectors(input) {
-    return itemsOf(scan(input)).map(item => input.slice(item[0].index, tokenEnd(item.at(-1))).replace(/\s+/g, ' '));
 }
 
 function parseCond(cur, brace) {
@@ -714,8 +685,6 @@ function parseCond(cur, brace) {
     return cond;
 }
 
-const RE_CELL_SELECTOR = /^@(nth|at|row|col|depth|even|odd|random|match|cell|x|y|z)$/;
-
 function parseCondSelector(cur, brace) {
     let name = '';
     let keyword = '';
@@ -724,7 +693,7 @@ function parseCondSelector(cur, brace) {
     let alts = [], from = -1, depth = 0;
 
     const flush = () => {
-        if (keyword.length) {
+        if (keyword) {
             if (name) {
                 segments.push({ keyword, spaced });
             } else {
@@ -745,7 +714,7 @@ function parseCondSelector(cur, brace) {
 
     while (cur.i < brace) {
         let tok = cur.next();
-        let cell = RE_CELL_SELECTOR.test(name || keyword);
+        let cell = Selector[(name || keyword).slice(1)];
         if (from >= 0 || cell && tok.isSymbol(':')) {
             if (from < 0) {
                 flush();

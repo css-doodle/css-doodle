@@ -43,7 +43,7 @@ console.time('Build time');
 
 const INTERNAL_PROPS = [
     // Token predicates
-    'isSymbol', 'isSpace', 'isWord', 'isNumber',
+    'isSymbol', 'isSpace', 'isWord', 'isNumber', 'opens',
     // Generator private methods & fields (src/generator/css.js)
     'addRule', 'addRaw', 'addFont', 'scopedVars', 'isRef', 'groupVar',
     'calcContext', 'condContext', 'frameContext', 'callFunc', 'composeSelector',
@@ -59,7 +59,7 @@ const INTERNAL_PROPS = [
     // CSSDoodle internal-only methods & fields (src/component/index.js)
     'waitForViewport', 'waitForSource', 'reducesMotion', 'syncMotion',
     'watchViewport', 'getMaxGrid', 'getGrid', 'cellRules', 'pauseCells',
-    'getUse', 'triggerEvent', 'dispatchCellClick', 'bindClickToUpdate',
+    'getUse', 'triggerEvent', 'dispatchCellClick',
     'shouldRebuild', 'buildGrid', 'applyStyles', 'clockNow', 'restamp',
     'mountFilters', 'setStyle', 'reflow', 'syncSvgAnimations', 'report',
     'shaderRenders', 'observers', 'gridSize',
@@ -94,7 +94,7 @@ const INTERNAL_PROPS = [
     'liveText', 'composeVarRule', 'gridLike', 'bgImage', 'hueRotate', 'enlarge', 'persp', 'p3d',
     'aim', 'dots', 'idle', 'ids', 'lazy', 'parts', 'ranges', 'spec', 'timed', 'varied',
     'value', 'name', 'type', 'position', 'key', 'body', 'url', 'out', 'where', 'cards', 'layers', 'lights', 'ball', 'entry',
-    'table', 'expand', 'put', 'row', 'flags', 'cache', 'ref', 'rest', 'tail', 'reads', 'sync', 'band', 'noise2d', 'index', 'source', 'children',
+    'table', 'expand', 'put', 'row', 'flags', 'cache', 'ref', 'rest', 'tail', 'reads', 'sync', 'band', 'index', 'source', 'children',
 ];
 const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
 

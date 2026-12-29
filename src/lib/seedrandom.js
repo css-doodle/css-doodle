@@ -6,13 +6,10 @@ const SIGNIFICANCE = 2 ** 52;
 const OVERFLOW = SIGNIFICANCE * 2;
 
 export default function seedrandom(seed) {
-    let key = [];
+    let key = [0];
     let smear = 0;
     for (let i = 0; i < seed.length; i++) {
         key[MASK & i] = MASK & ((smear ^= key[MASK & i] * 19) + seed.charCodeAt(i));
-    }
-    if (!key.length) {
-        key = [0];
     }
     if ((seed + seed).indexOf(seed, 1) < seed.length) {
         key.length = WIDTH, key.fill(0, seed.length);

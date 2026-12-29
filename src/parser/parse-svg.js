@@ -1,8 +1,8 @@
 import { scan, iterator, textOf, itemsOf, Token } from './tokenizer.js';
 import parseValueGroup from './parse-value-group.js';
-import { parseBody, readRaw, namesOf, rowsOf, readMatch, armsOf } from './parse-body.js';
+import { isStatement, parseBody, readRaw, namesOf, rowsOf, readMatch, armsOf } from './parse-body.js';
 
-const RE_ENTITY_TAIL = /&(#\d+|#x[0-9a-fA-F]+|amp|lt|gt|quot|apos)$/;
+const RE_ENTITY_TAIL = /&(#\d+|#x[\da-fA-F]+|amp|lt|gt|quot|apos)$/;
 
 function endsEntity(tokens) {
     return RE_ENTITY_TAIL.test(textOf(tokens.slice(-8)));
@@ -13,7 +13,7 @@ const MAX_BLOCKS = 65536;
 function resolveId(block) {
     let [name, ...marks] = (block.pureName || block.name).split(/(?=[#.])/);
     if (!name || /^[#.]/.test(name)) return block;
-    let { value } = block, find = name => value.findIndex(n => n.type === 'statement' && n.name === name);
+    let { value } = block, find = name => value.findIndex(isStatement(name));
     let id = marks.find(m => /^#./.test(m));
     let classes = marks.filter(m => /^\../.test(m)).map(m => m.slice(1)).join(' ');
     if (id && find('id') < 0) value.push({ type: 'statement', name: 'id', value: id.slice(1) });
@@ -28,7 +28,7 @@ function resolveId(block) {
 
 function makeBlock(name, value = []) {
     let block = { type: 'block', name, value };
-    if (/\*\s*[0-9@$(]/.test(name)) {
+    if (/\*\s*[\d@$(]/.test(name)) {
         let at = name.indexOf('*');
         block.times = name.slice(at + 1).trim();
         block.pureName = name.slice(0, at).trim();
@@ -62,7 +62,7 @@ function readGroupBlocks(iter, groups) {
 
 function readStatement(iter, token) {
     let fragment = [];
-    let quote = 0;
+    let quote = false;
     let paren = 0;
     let empty = iter.curr(1)?.isSymbol('}');
     let text = token.name === 'content';
@@ -74,9 +74,7 @@ function readStatement(iter, token) {
         } else if ((curr.isSymbol(')') || text && curr.isSymbol('}')) && !quote && paren) {
             paren--;
         }
-        if (curr.status && curr.isSymbol("'", '"')) {
-            quote += curr.status === 'open' ? 1 : -1;
-        }
+        if (curr.isSymbol("'", '"')) quote = curr.opens ?? quote;
         if (!quote && !paren && curr.isSymbol(';')) {
             if (!endsEntity(fragment)) break;
             if (next && !next.isSymbol('}') && next.index > curr.index + 1) {
@@ -182,20 +180,16 @@ const svg = {
 
 function getSelectors(tokens) {
     let result = [];
-    let it = iterator(tokens);
     let hasSymbol;
     let depth = 0;
-    while (it.next()) {
-        let curr = it.curr();
-        let prev = it.curr(-1);
+    for (let [i, curr] of tokens.entries()) {
         if (curr.isSymbol('(')) depth++;
         else if (curr.isSymbol(')') && depth) depth--;
         if (curr.isSymbol('>') && !depth) {
             hasSymbol = false;
             continue;
         }
-        let glued = prev?.isNumber();
-        if (curr.isWord() && !hasSymbol && !glued || !result.length) {
+        if (curr.isWord() && !hasSymbol && !tokens[i - 1]?.isNumber() || !result.length) {
             result.push(curr.value.trim());
         } else {
             result.push((result.pop() + curr.value).trim());
@@ -206,7 +200,7 @@ function getSelectors(tokens) {
             hasSymbol = false;
         }
     }
-    return result.filter(name => name.length);
+    return result.filter(Boolean);
 }
 
 function parseViewBox(tokens) {

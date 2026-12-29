@@ -1508,7 +1508,7 @@ test('selectors nest against the enclosing one', () => {
     assert.equal(css(':doodle:hover::part(x) { color: red }'),
         ':host(:hover)::part(x) {color:red;}');
     assert.equal(css(':doodle { :not(:is(.a, .b)):focus { color: red } :before { color: blue } }'),
-        ':host(:not(:is(.a, .b)):focus) {color:red;}:host:before,.host:before {color:blue;}');
+        ':host(:not(:is(.a,.b)):focus) {color:red;}:host:before,.host:before {color:blue;}');
     assert.equal(css(':host-context(.dark) { color: red }'), ':host-context(.dark) {color:red;}');
     // a host selector with & is about the cells, so it runs for each of them
     assert.equal(css(':doodle(:hover) & { order: @i }', '2x1'),
@@ -1843,10 +1843,7 @@ test('a pattern record names the element it is drawn for', () => {
 
 test('@udx/@udy bind pointer and size uniforms together', () => {
     let { uniforms, styles } = compile('--d: hypot(@udx, @udy);', '8');
-    assert.equal(uniforms.mousex, true);
-    assert.equal(uniforms.mousey, true);
-    assert.equal(uniforms.width, true);
-    assert.equal(uniforms.height, true);
+    assert.deepEqual(uniforms, { mouse: true, size: true });
     assert.ok(styles.cells.includes('var(--cssd-uwidth)'), styles.cells);
     assert.ok(styles.cells.includes('var(--cssd-umousex)'), styles.cells);
     assert.ok(styles.cells.includes('var(--cssd-uheight)'), styles.cells);
