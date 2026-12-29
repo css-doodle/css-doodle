@@ -8,7 +8,7 @@ import Func from '../core/function.js';
 import createAnimation from './animation.js';
 import { cacheImage, isSafari } from '../lib/browser.js';
 import { clamp } from '../lib/math.js';
-import { NSXHtml } from '../lib/svg.js';
+import { decodeInside, NSXHtml } from '../lib/svg.js';
 import { doodleToImage, svgUrl } from './doodle-image.js';
 import { getVariable } from './computed-style.js';
 
@@ -26,7 +26,7 @@ function safariImage(svg, width, height) {
         svg = svg.replace(/(<foreignObject[^>]*>)([^]*)(?=<\/foreignObject>)/,
             `$1<div ${NSXHtml} style="width:${w};height:${h};transform-origin:0 0;transform:scale(calc(100vw / ${w}),calc(100vh / ${h}))">$2</div>`);
     }
-    let url = svgUrl(svg);
+    let url = svgUrl(decodeInside(svg));
     cacheImage(url);
     return url;
 }

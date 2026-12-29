@@ -8,6 +8,12 @@ export function cdata(text) {
     return '<![CDATA[' + text.replaceAll(']]>', ']]]]><![CDATA[>') + ']]>';
 }
 
+export function decodeInside(svg) {
+    let pictures = new Set(svg.match(/data:image\/png;base64,[\w+/=]+/g));
+    return svg.replace(/<foreignObject[^>]*>/, m => m + Array.from(pictures, src =>
+        `<img ${NSXHtml} decoding="sync" src="${src}" style="position:absolute;width:1px;opacity:.01"/>`).join(''));
+}
+
 export const FilterHolderStyle = 'position:absolute;width:0;height:0;overflow:hidden';
 
 const RE_URL_ESCAPE = /[\t\n\r"#%:<>\\]/g;

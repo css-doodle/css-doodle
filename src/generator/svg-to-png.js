@@ -1,4 +1,8 @@
+import { isSafari } from '../lib/browser.js';
+import { decodeInside } from '../lib/svg.js';
+
 export default async function svgToPng(svg, width, height, scale) {
+    if (isSafari()) svg = decodeInside(svg);
     let source = `data:image/svg+xml;utf8,${ encodeURIComponent(svg) }`;
     let img = new Image();
     img.crossOrigin = '';
