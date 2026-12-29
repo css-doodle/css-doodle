@@ -8,7 +8,7 @@ export function cdata(text) {
     return '<![CDATA[' + text.replaceAll(']]>', ']]]]><![CDATA[>') + ']]>';
 }
 
-export const HiddenStyle = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;user-select:none';
+export const FilterHolderStyle = 'position:absolute;width:0;height:0;overflow:hidden';
 
 const RE_URL_ESCAPE = /[\t\n\r"#%:<>\\]/g;
 

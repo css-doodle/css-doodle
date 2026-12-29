@@ -10,7 +10,7 @@ import generateCss from '../generator/css.js';
 import generatePng from '../generator/svg-to-png.js';
 
 import { getRgbaColor, getVariable, getAllVariables } from './computed-style.js';
-import { HiddenStyle } from '../lib/svg.js';
+import { FilterHolderStyle } from '../lib/svg.js';
 import { isNil, hasEntries } from '../lib/type.js';
 import { clearMemos } from '../lib/cache.js';
 import { fonts } from '../generator/trace.js';
@@ -70,7 +70,7 @@ function mountFilterDefs(parent, markup, slot) {
     }
     if (!holder) {
         holder = document.createElement('ft');
-        holder.setAttribute('style', HiddenStyle);
+        holder.setAttribute('style', FilterHolderStyle);
         if (slot) {
             holder.slot = slot;
         }
@@ -162,7 +162,7 @@ function splitText(el, unit) {
     while (walker.nextNode()) nodes.push(walker.currentNode);
     for (let node of nodes) {
         let copy = span('text', node.data), run = span('run'), word, wordLike;
-        copy.style.cssText = HiddenStyle;
+        copy.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;user-select:none';
         copy.source = node;
         run.setAttribute('aria-hidden', true);
         for (let { segment, isWordLike } of segments(node.data, 'word')) {

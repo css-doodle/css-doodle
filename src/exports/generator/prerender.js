@@ -1,7 +1,7 @@
 import parseGrid from '../../parser/parse-grid.js';
 import generateCss from '../../generator/css.js';
 
-import { HiddenStyle } from '../../lib/svg.js';
+import { FilterHolderStyle } from '../../lib/svg.js';
 import { removeParens, hasEntries } from '../../lib/type.js';
 import { hash } from '../../lib/math.js';
 import { UTime } from '../../core/uniforms.js';
@@ -102,8 +102,8 @@ export default async function prerender(code = '', options = {}) {
     let defs = dropStrayEnds(Object.values(filters).join(''), 'template');
     let light = '';
     if (defs) {
-        shadow += `<slot name="ft"></slot><ft style="${HiddenStyle}">${defs}</ft>`;
-        light = `<ft slot="ft" style="${HiddenStyle}">${dropStrayEnds(defs, 'css-doodle')}</ft>`;
+        shadow += `<slot name="ft"></slot><ft style="${FilterHolderStyle}">${defs}</ft>`;
+        light = `<ft slot="ft" style="${FilterHolderStyle}">${dropStrayEnds(defs, 'css-doodle')}</ft>`;
     }
 
     let before = '';

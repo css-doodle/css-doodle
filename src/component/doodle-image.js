@@ -2,7 +2,7 @@ import parseGrid from '../parser/parse-grid.js';
 import parseCss from '../parser/parse-css.js';
 import generateCss from '../generator/css.js';
 
-import { NS, NSXHtml, HiddenStyle, escapeSvg, cdata } from '../lib/svg.js';
+import { NS, NSXHtml, FilterHolderStyle, escapeSvg, cdata } from '../lib/svg.js';
 import { RE_PLACEHOLDER } from '../lib/placeholder.js';
 import { css } from '../lib/tagged-template.js';
 import { loadGoogleFontEmbed } from './google-font.js';
@@ -92,7 +92,7 @@ export async function doodleToImage(host, code, options) {
 
     let filterDefs = Object.values(compiled.filters).join('');
     if (filterDefs) {
-        filterDefs = `<div style="${HiddenStyle}">${filterDefs}</div>`;
+        filterDefs = `<div style="${FilterHolderStyle}">${filterDefs}</div>`;
     }
 
     try {
