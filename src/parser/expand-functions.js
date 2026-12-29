@@ -1,26 +1,10 @@
-import { textOf, itemsOf } from './tokenizer.js';
+import { textOf, itemsOf, quoteEnd, closing } from './tokenizer.js';
 import { RE_IDENT, RE_DASHED_IDENT, RE_TEXTURE_HEAD, RE_NAME_TOKEN, tokenEnd, adjacent, nameLength, isNamePart, isNameStart, tokensOf } from './css-tokens.js';
 import { loopHeads } from './parse-pattern.js';
-import { defaultContext } from '../core/calc.js';
+import { isBuiltin } from '../core/calc.js';
 
 export function warn(ctx, msg, pos) {
     ctx.warnings.push({ message: msg, pos });
-}
-
-function quoteEnd(tokens, i) {
-    while (++i < tokens.length && tokens[i].opens !== false);
-    return i;
-}
-
-export function closing(tokens, i) {
-    let open = tokens[i].value;
-    let close = open === '(' ? ')' : '}';
-    for (let depth = 0; i < tokens.length; i++) {
-        if (tokens[i].opens) i = quoteEnd(tokens, i);
-        else if (tokens[i].isSymbol(open)) depth++;
-        else if (tokens[i].isSymbol(close) && !--depth) return i;
-    }
-    return -1;
 }
 
 function statementEnd(tokens, i) {
@@ -60,10 +44,6 @@ function callEnd(tokens, i) {
 
 function afterTag(tokens, i) {
     return tokens[tokens[i - 1].isSpace() ? i - 2 : i - 1]?.isSymbol('>');
-}
-
-export function isBuiltin(name) {
-    return name in defaultContext || name === 'pick';
 }
 
 function callAt(tokens, i, defs) {

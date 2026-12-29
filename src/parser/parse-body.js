@@ -1,5 +1,4 @@
-import { scan, textOf, itemsOf } from './tokenizer.js';
-import { closing } from './expand-functions.js';
+import { scan, textOf, itemsOf, closing } from './tokenizer.js';
 import { guardParens } from '../lib/type.js';
 
 

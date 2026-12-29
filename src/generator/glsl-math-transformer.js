@@ -1,7 +1,6 @@
-import { scan } from '../parser/tokenizer.js';
-import { closing, isBuiltin } from '../parser/expand-functions.js';
+import { scan, closing } from '../parser/tokenizer.js';
 import { fillStops } from '../lib/math.js';
-import { operators, spelling, RELATIONAL } from '../core/calc.js';
+import { operators, spelling, isBuiltin, RELATIONAL } from '../core/calc.js';
 import { glsl } from '../lib/tagged-template.js';
 
 const PREC = { ...operators, __proto__: null, '!': 0, not: 0 };

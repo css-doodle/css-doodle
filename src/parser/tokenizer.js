@@ -85,6 +85,22 @@ function itemsOf(tokens, keepEmpty) {
     return items;
 }
 
+function quoteEnd(tokens, i) {
+    while (++i < tokens.length && tokens[i].opens !== false);
+    return i;
+}
+
+function closing(tokens, i) {
+    let open = tokens[i].value;
+    let close = open === '(' ? ')' : '}';
+    for (let depth = 0; i < tokens.length; i++) {
+        if (tokens[i].opens) i = quoteEnd(tokens, i);
+        else if (tokens[i].isSymbol(open)) depth++;
+        else if (tokens[i].isSymbol(close) && !--depth) return i;
+    }
+    return -1;
+}
+
 function iterator(input) {
     let pointer = -1;
     return {
@@ -250,5 +266,7 @@ export {
     scan,
     textOf,
     itemsOf,
+    quoteEnd,
+    closing,
     Token
 }

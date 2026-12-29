@@ -1,7 +1,6 @@
 import { isNil, removeParens } from '../lib/type.js';
 import { tidyNumber, hash } from '../lib/math.js';
-import { scan, NAME_CHAR } from '../parser/tokenizer.js';
-import { closing } from '../parser/expand-functions.js';
+import { scan, closing, NAME_CHAR } from '../parser/tokenizer.js';
 import parseCompoundValue from '../parser/parse-compound-value.js';
 
 const MATH = Object.create(null);
@@ -57,6 +56,10 @@ export const defaultContext = {
         return args.length % 2 ? args.at(-1) : 0;
     }
 };
+
+export function isBuiltin(name) {
+    return name in defaultContext || name === 'pick';
+}
 
 class Angle {
     constructor(css) { this.css = css; }
