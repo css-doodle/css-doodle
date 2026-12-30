@@ -1,6 +1,6 @@
 import * as acorn from 'acorn';
 import { readUnits } from './read-units.js';
-import { walk } from './tagged-template.js';
+import { walk } from '../ast.js';
 import { createMeter, FAR } from './deflate-meter.js';
 import { runJobs } from './run-jobs.js';
 

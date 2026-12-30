@@ -1,6 +1,6 @@
 import * as acorn from 'acorn';
 import { analyze } from 'eslint-scope';
-import { walk } from './tagged-template.js';
+import { walk } from '../ast.js';
 
 const LEVEL = {
     '??': 2.5, '||': 3, '&&': 4, '|': 5, '^': 6, '&': 7,

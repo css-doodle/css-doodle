@@ -1,4 +1,5 @@
 import * as acorn from 'acorn';
+import { walk, applyEdits } from '../ast.js';
 
 const TAGS = ['css', 'glsl'];
 export const TAG_RE = new RegExp(String.raw`\b(?:${TAGS.join('|')})\``);
@@ -7,37 +8,6 @@ const GLSL_PUNCT = /[-+*/%<>=!&|^?:,;(){}\[\]]/;
 const GLSL_GLUE = /^(\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\^\^|[-+*/%&|^]=|\/[/*])$/;
 const GLSL_LEAD_EDGE = /^[-+%&|^!;,()\[\]{}=*/?:<>]$/;
 const GLSL_TRAIL_EDGE = /^[%&|^!;,()\[\]{}=*?:<>]$/;
-
-const GLSL_IDENT = /\\[nrtb]|(?<=^|[^a-zA-Z0-9_$])g_[a-zA-Z]\w*\b|(?<=\\[nrtb])g_[a-zA-Z]\w*\b/g;
-const GLSL_KEEP = new Set(['g_place', 'g_to']);
-const GLSL_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-
-function shortGlslName(n) {
-    const rest = n - GLSL_CHARS.length;
-    return rest < 0 ? '_' + GLSL_CHARS[n] : 'JKW'[rest / 26 | 0] + GLSL_CHARS[26 + rest % 26];
-}
-
-export function mangleGlsl(src) {
-    const texts = [], count = new Map(), stems = new Set();
-    walk(acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module' }), node => {
-        if (node.type !== 'TemplateElement' && !(node.type === 'Literal' && (typeof node.value === 'string' || node.regex))) return;
-        const text = src.slice(node.start, node.end);
-        texts.push({ start: node.start, end: node.end, text });
-        for (const [name] of text.matchAll(GLSL_IDENT)) {
-            if (name[0] === 'g' && !GLSL_KEEP.has(name)) count.set(name, (count.get(name) ?? 0) + 1);
-        }
-        if (node.tail === false) stems.add(text.match(/g_[a-zA-Z]\w*$/)?.[0]);
-    });
-    const glued = [...count.keys()].find(name => stems.has(name.replace(/\d+$/, '')) && /\d$/.test(name));
-    if (glued) throw new Error(`write ${glued} whole`);
-    const names = new Map([...count].sort((a, b) => b[1] - a[1]).map(([name], i) => [name, shortGlslName(i)]));
-    let result = '', at = 0;
-    for (const { start, end, text } of texts.sort((a, b) => a.start - b.start)) {
-        result += src.slice(at, start) + text.replace(GLSL_IDENT, match => names.get(match) ?? match);
-        at = end;
-    }
-    return result + src.slice(at);
-}
 
 function cssCollapse(s, first, last) {
     let out = s
@@ -143,22 +113,7 @@ export function squeezeGlslTemplates(src) {
             if (out !== s) edits.push({ start: node.start, end: node.end, text: JSON.stringify(out) });
         }
     });
-    if (!edits.length) return src;
-    edits.sort((a, b) => b.start - a.start);
-    for (const { start, end, text } of edits) {
-        src = src.slice(0, start) + text + src.slice(end);
-    }
-    return src;
-}
-
-export function walk(node, visit, parent, key) {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-        for (const n of node) walk(n, visit, parent, key);
-        return;
-    }
-    if (node.type) visit(node, parent, key);
-    for (const name in node) walk(node[name], visit, node.type ? node : parent, name);
+    return applyEdits(src, edits);
 }
 
 export function stripTaggedTemplates(src) {
@@ -184,9 +139,5 @@ export function stripTaggedTemplates(src) {
             }
         }
     });
-    edits.sort((a, b) => b.start - a.start);
-    for (const { start, end, text } of edits) {
-        src = src.slice(0, start) + text + src.slice(end);
-    }
-    return src.trim();
+    return applyEdits(src, edits).trim();
 }

@@ -1,6 +1,6 @@
 import * as acorn from 'acorn';
 import { analyze } from 'eslint-scope';
-import { walk } from './tagged-template.js';
+import { walk, applyEdits } from '../ast.js';
 
 const LETTERS = 'etnriaoslcudfpmhgvybwxkSCETOAjDMPLNzRIBqFUWVGHKXYZQJ$_';
 
@@ -93,7 +93,5 @@ export function shortenVars(code) {
         for (const at of v.at) edits.push({ start: at, end: at + v.name.length, text: short });
         v.name = short;
     }
-    edits.sort((a, b) => b.start - a.start);
-    for (const { start, end, text } of edits) code = code.slice(0, start) + text + code.slice(end);
-    return code;
+    return applyEdits(code, edits);
 }

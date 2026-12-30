@@ -1,6 +1,6 @@
 import * as acorn from 'acorn';
 import { analyze } from 'eslint-scope';
-import { walk } from './tagged-template.js';
+import { walk, applyEdits } from '../ast.js';
 
 const STATICS = ['Math', 'Object', 'Number', 'Array', 'String', 'JSON', 'Map'];
 const GLOBALS = [
@@ -63,9 +63,5 @@ export function aliasBuiltins(code) {
 
     const { start } = ast.body[0].expression.callee.body.body[0];
     edits.push({ start, end: start, text: `var ${declarations};function $createElement(name){return document.createElement(name)}` });
-    edits.sort((a, b) => b.start - a.start);
-    for (const { start, end, text } of edits) {
-        code = code.slice(0, start) + text + code.slice(end);
-    }
-    return code;
+    return applyEdits(code, edits);
 }

@@ -1,5 +1,5 @@
 import * as acorn from 'acorn';
-import { walk } from './tagged-template.js';
+import { walk } from '../ast.js';
 
 const ATOM = /\\(?:u\{[^}]*\}|u\w{4}|x\w\w|p\{[^}]*\}|[^])|[^]/;
 const MEMBER = new RegExp(`(?:${ATOM.source})(?:-(?:${ATOM.source}))?`, 'g');

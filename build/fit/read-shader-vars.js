@@ -1,5 +1,5 @@
 import * as acorn from 'acorn';
-import { walk } from './tagged-template.js';
+import { walk, applyEdits } from '../ast.js';
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const NOT_ALLOWED = ['t', '$', '_'];
@@ -67,22 +67,6 @@ function join(code, pieces) {
     return [text, spots];
 }
 
-export function readShaderNames(code) {
-    const names = new Map();
-    walk(acorn.parse(code, { ecmaVersion: 'latest' }), node => {
-        if (node.type !== 'TemplateElement' && node.type !== 'Literal') return;
-        const text = code.slice(node.start, node.end);
-        const open = node.regex ? text.replace(/\\.|\[(?:\\.|[^\]\\])*\]/g, part => part[0] === '[' ? ' '.repeat(part.length) : part) : text;
-        for (const { 0: name, index } of open.matchAll(/(?<=^|[^\w$]|\\[nrtb])(?:_[a-zA-Z0-9]|[JKW][A-Z])(?![\w$])/g)) {
-            if (!names.has(name)) names.set(name, { name: name.replace('_', ''), full: name, at: [], unit: 'shader names', allowed: name[0] === '_' ? /^[a-zA-Z0-9]$/ : /^[JKW][A-Z]$/ });
-            names.get(name).at.push(node.start + index + (name[0] === '_'));
-        }
-    });
-    const vars = [...names.values()];
-    for (const v of vars) v.near = new Set(vars.filter(o => o !== v));
-    return vars;
-}
-
 export function shortenShaderVars(code) {
     const edits = [];
     for (const vars of Map.groupBy(readShaderVars(code, true), v => v.unit).values()) {
@@ -95,11 +79,7 @@ export function shortenShaderVars(code) {
             for (const start of at) edits.push({ start, end: start + name.length, text: short });
         }
     }
-    edits.sort((a, b) => b.start - a.start);
-    for (const { start, end, text } of edits) {
-        code = code.slice(0, start) + text + code.slice(end);
-    }
-    return code;
+    return applyEdits(code, edits);
 }
 
 function readFunction(text, start, body) {

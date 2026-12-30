@@ -13,7 +13,7 @@ async function ask(worker, task, job) {
 }
 
 export async function runJobs(task, jobs, isShared = true) {
-    workers ??= Array.from({ length: WORKERS }, () => new Worker(new URL('./fit-worker.js', import.meta.url)));
+    workers ??= Array.from({ length: WORKERS }, () => new Worker(new URL('./worker.js', import.meta.url)));
     if (!isShared) return Promise.all(jobs.map((job, i) => ask(workers[i], task, job)));
     const results = [];
     let next = 0;

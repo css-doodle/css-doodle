@@ -1,3 +1,4 @@
+import { applyEdits } from '../ast.js';
 import { readSpellings } from './read-spellings.js';
 import { createMeter, createNoise, NEAR, FAR } from './deflate-meter.js';
 import { runJobs } from './run-jobs.js';
@@ -17,12 +18,7 @@ export async function fitSpelling(code, mangledProps, { heat, seed }) {
     }
     jobs.sort((a, b) => b.length - a.length);
     const found = await runJobs('searchSpelling', jobs.map((spellings, i) => ({ code, spellings, heat, seed: seed * JOBS + i })));
-    let result = '', at = 0;
-    for (const { start, end, text } of found.flat().sort((a, b) => a.start - b.start)) {
-        result += code.slice(at, start) + text;
-        at = end;
-    }
-    return result + code.slice(at);
+    return applyEdits(code, found.flat());
 }
 
 export function searchSpelling({ code, spellings, heat, seed }) {

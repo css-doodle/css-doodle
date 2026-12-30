@@ -6,13 +6,14 @@ import { deflateRawSync } from 'node:zlib';
 import { build } from 'esbuild';
 
 import drawScene from '../../src/generator/scene.js';
-import { stripTaggedTemplates, squeezeGlslTemplates, mangleGlsl } from '../../build/tagged-template.js';
-import { unifySpelling } from '../../build/unify-spelling.js';
-import { readShaderNames, shortenShaderVars } from '../../build/read-shader-vars.js';
-import { inlineWebConstants } from '../../build/web-constants.js';
-import { readSpellings } from '../../build/read-spellings.js';
-import { createMeter } from '../../build/deflate-meter.js';
-import { createTape } from '../../build/deflate-tape.js';
+import { stripTaggedTemplates, squeezeGlslTemplates } from '../../build/compile/tagged-template.js';
+import { unifySpelling } from '../../build/compile/unify-spelling.js';
+import { readShaderNames, mangleGlsl } from '../../build/compile/glsl-names.js';
+import { inlineWebConstants } from '../../build/compile/web-constants.js';
+import { shortenShaderVars } from '../../build/fit/read-shader-vars.js';
+import { readSpellings } from '../../build/fit/read-spellings.js';
+import { createMeter } from '../../build/fit/deflate-meter.js';
+import { createTape } from '../../build/fit/deflate-tape.js';
 
 test('glsl template substitutions keep spaces needed between tokens', () => {
     let source = stripTaggedTemplates(`

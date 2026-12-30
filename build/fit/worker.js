@@ -1,7 +1,7 @@
 import { parentPort } from 'node:worker_threads';
-import { searchNames } from './fit-names.js';
-import { searchSpelling } from './fit-spelling.js';
-import { measureOrder } from './fit-order.js';
+import { searchNames } from './names.js';
+import { searchSpelling } from './spelling.js';
+import { measureOrder } from './order.js';
 
 const tasks = { searchNames, searchSpelling, measureOrder };
 

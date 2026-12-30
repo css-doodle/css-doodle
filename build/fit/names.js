@@ -1,7 +1,8 @@
 import * as acorn from 'acorn';
-import { walk } from './tagged-template.js';
+import { walk } from '../ast.js';
+import { readShaderNames } from '../compile/glsl-names.js';
 import { readVars, checkVars } from './read-vars.js';
-import { readShaderVars, readShaderNames } from './read-shader-vars.js';
+import { readShaderVars } from './read-shader-vars.js';
 import { createModel } from './text-model.js';
 import { createNoise } from './deflate-meter.js';
 import { createTape } from './deflate-tape.js';

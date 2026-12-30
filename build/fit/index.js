@@ -1,9 +1,9 @@
 import { gzipSync } from 'node:zlib';
 import { shortenVars } from './read-vars.js';
 import { shortenShaderVars } from './read-shader-vars.js';
-import { fitOrder, fitMethods } from './fit-order.js';
-import { predictNames, fitNames, fitGlobalNames } from './fit-names.js';
-import { fitSpelling } from './fit-spelling.js';
+import { fitOrder, fitMethods } from './order.js';
+import { predictNames, fitNames, fitGlobalNames } from './names.js';
+import { fitSpelling } from './spelling.js';
 import { checkLiterals } from './check-literals.js';
 
 const HEAT = 2.2;

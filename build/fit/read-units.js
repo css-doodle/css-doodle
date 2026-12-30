@@ -1,6 +1,6 @@
 import * as acorn from 'acorn';
 import { analyze } from 'eslint-scope';
-import { walk } from './tagged-template.js';
+import { walk } from '../ast.js';
 
 const COLLECTIONS = ['Set', 'Map', 'WeakMap'];
 

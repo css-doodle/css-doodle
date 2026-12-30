@@ -1,5 +1,5 @@
 import * as acorn from 'acorn';
-import { walk } from './tagged-template.js';
+import { walk, applyEdits } from '../ast.js';
 
 const FLIPPED = {
     '===': '===', '!==': '!==', '==': '==', '!=': '!=',
@@ -49,9 +49,5 @@ export function unifySpelling(code) {
         }
     });
 
-    edits.sort((a, b) => b.start - a.start);
-    for (const { start, end, text } of edits) {
-        code = code.slice(0, start) + text + code.slice(end);
-    }
-    return code;
+    return applyEdits(code, edits);
 }
