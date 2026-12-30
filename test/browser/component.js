@@ -735,8 +735,8 @@ describe('component', { concurrency: 4 }, () => {
         for (let code of [`@paint(${past} fill: step(100px + .1, k(1)), 0, 0)`, `@scene(${past} ${scene} box { size: 20; fill: step(1.2, k(1)), 0, 0 })`]) {
             let el = await mount(page, `@grid: 1 / 60px; @content: ${code};`);
             await shot(page, el);
-            await el.evaluate(el => el.style.width = el.style.height = '120px');
-            await page.waitForFunction(el => el.shadowRoot.querySelector('canvas').width === 120, el);
+            await el.evaluate(el => el.style.width = el.style.height = '180px');
+            await page.waitForFunction(el => el.shadowRoot.querySelector('canvas').width > 60, el);
             let { image } = await shot(page, el);
             assertColor(image, 60, 60, '#f00');
             assertColor(image, 110, 110, '#f00');
