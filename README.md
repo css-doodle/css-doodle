@@ -22,26 +22,16 @@ and draw generative patterns, backgrounds, icons and decorations.
 
 ## Example
 
-Thirty circles twisting into a spiral:
-
-```html
-<css-doodle>
-  @grid: 30x1 / 600px;
-  @place: @plot(r: .07; turn: 1.5);
-  @size: @i(*3%);
-  border: 2px solid;
-  border-radius: 50%;
-</css-doodle>
-```
-
-[Open it in the playground](https://css-doodle.com/new/?code=%40grid%3A%2030x1%20%2F%20600px%3B%0A%40place%3A%20%40plot%28r%3A%20.07%3B%20turn%3A%201.5%29%3B%0A%40size%3A%20%40i%28*3%25%29%3B%0Aborder%3A%202px%20solid%3B%0Aborder-radius%3A%2050%25%3B)
+<a href="https://css-doodle.com/new/?code=%40grid%3A%204%20%2F%20480px%20%2F%20%23fafafa%20%2B.75%3B%0Aborder-radius%3A%20%40pn(100%25%200%2C%200%20100%25%2C%2050%25)%3B%0Aborder%3A%208px%20solid%3B"><img src="docs/images/example-v2.webp" alt="The code &lt;css-doodle&gt; @grid: 4 / 480px / #fafafa +.75; border-radius: @pn(100% 0, 0 100%, 50%); border: 8px solid; &lt;/css-doodle&gt; next to its result, a 4 by 4 grid of leaf shapes and circles in black outline on pale grey"></a>
 
 ## Tools
 
 * [Playground](https://css-doodle.com/new/): write and share doodles in the browser
-* [Shapes](https://css-doodle.com/shapes/): discover new CSS polygon shapes
-* [SVG playground](https://css-doodle.com/svg/): generate SVG code with the same syntax
-* [cssd](https://github.com/css-doodle/cli): command-line preview and image/video export
+* [Shapes](https://css-doodle.com/shapes/): edit CSS shapes and copy them as a `clip-path`
+* [SVG playground](https://css-doodle.com/svg/): write SVG with the same CSS-like syntax
+* [CLI](https://github.com/css-doodle/cli): preview a file as you edit it, export images and videos
+* [Addons](https://css-doodle.com/addons/): extra functions, such as mesh gradients and paper marbling
+* [MCP server](https://css-doodle.com/mcp-server/): let an AI assistant read the docs and check its code
 
 ## Articles and talks
 
@@ -52,8 +42,8 @@ Thirty circles twisting into a spiral:
 * **[Experimenting A New Syntax To Write SVG](https://yuanchuan.dev/experimenting-a-new-syntax-to-write-svg)**<br>
   Article by Yuan Chuan, 2022. The idea behind `@svg`: writing SVG with CSS syntax.
 * **[Arte generativo con CSS](https://www.youtube.com/watch?v=KKg6Uo1pVLU)**<br>
-  Talk by Sonia Ruiz, 2020, in Spanish (31 min). An introduction to generative
-  art, where algorithms produce the work, made with CSS.
+  Talk by [Sonia Ruiz](https://yunevk.github.io/) at Front Fest 2020, in Spanish (31 min).
+  An introduction to generative art made with CSS, then the css-doodle basics.
 * **[How to Draw Patterns with CSS Using CSS Doodle](https://webdesign.tutsplus.com/how-to-draw-patterns-with-css-using-css-doodle--cms-33110t)**<br>
   Tutorial by Adi Purdila on Envato Tuts+, 2019. Installs css-doodle, then builds
   four demos step by step with `@grid`, `@size` and random values from `@r()`.
