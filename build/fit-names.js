@@ -3,15 +3,16 @@ import { walk } from './tagged-template.js';
 import { readVars, checkVars } from './read-vars.js';
 import { readShaderVars, readShaderNames } from './read-shader-vars.js';
 import { createModel } from './text-model.js';
-import { createTape, createNoise, NEAR, FAR } from './deflate-meter.js';
+import { createNoise } from './deflate-meter.js';
+import { createTape } from './deflate-tape.js';
 import { runJobs } from './run-jobs.js';
 
 const LETTERS = [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$'];
 const PAIRS = LETTERS.flatMap(a => [...LETTERS, ...'0123456789'].map(b => a + b)).filter(name => !['do', 'if', 'in'].includes(name));
 const JOBS = 16;
 const PAIR_SHARE = 12;
+const FREE_SHARE = 3;
 const CHOICES = 6;
-const MARGIN = 8;
 const MODEL_WEIGHT = .2;
 const ROUNDS = 12;
 const CALM_ROUNDS = 3;
@@ -33,7 +34,7 @@ export async function fitNames(code, { heat, seed }) {
     const all = readVars(code);
     const jobs = splitUnits([...all.filter(v => v.unit), ...readShaderVars(code), ...readShaderNames(code)].sort((a, b) => a.at[0] - b.at[0]));
     const names = [...LETTERS, ...PAIRS.filter((_, k) => (k + seed) % PAIR_SHARE === 0)];
-    return rename(code, all, jobs.map(vars => ({ vars, names, shared: true })), { heats: [heat], seed, isExact: true });
+    return rename(code, all, jobs.map(vars => ({ vars, names, shared: true })), { heats: [heat, heat], seed, isExact: true });
 }
 
 function splitUnits(vars) {
@@ -53,7 +54,7 @@ export async function fitGlobalNames(code, mangledProps, { heat, seed }) {
         const seats = list.map(() => deal() * 1e6 & 1023);
         return Array.from({ length: parts }, (_, i) => ({
             vars: list.filter((_, k) => seats[k] % parts === i),
-            names: free.filter((_, k) => (k + seed) % parts === i),
+            names: free.filter((_, k) => (k + seed) % (parts * FREE_SHARE) === i),
         }));
     });
     code = await rename(code, all, jobs.filter(({ vars }) => vars.length), { heats: [heat], seed, isExact: true });
@@ -96,15 +97,7 @@ export function searchNames({ code, vars, names, shared, heats, seed, isExact })
             for (const at of v.at) buf.write(name, at);
         }
     };
-    const spansOf = (vars, ahead) => {
-        const spans = [];
-        for (const at of vars.flatMap(v => v.at).sort((a, b) => a - b)) {
-            const last = spans.at(-1);
-            if (last && at < last[1] + ahead) last[1] = at + 1;
-            else spans.push([at, at + 1]);
-        }
-        return spans;
-    };
+    const bytesOf = vars => vars.flatMap(v => v.at.flatMap(at => Array.from(v.name, (_, k) => at + k)));
 
     for (const v of vars) {
         v.near = v.near.map(i => vars[i]);
@@ -133,10 +126,10 @@ export function searchNames({ code, vars, names, shared, heats, seed, isExact })
             options.push({ name, held, others, bits });
         }
 
-        const attempt = ({ name, held }, ahead) => {
+        const attempt = ({ name, held }) => {
             write([v], name);
             write(held, old);
-            const bits = spansOf([v, ...held], ahead).reduce((sum, [from, to]) => sum + tape.change(from, to, ahead), 0);
+            const bits = tape.change(bytesOf([v, ...held]));
             write([v], old);
             write(held, name);
             return bits;
@@ -145,17 +138,14 @@ export function searchNames({ code, vars, names, shared, heats, seed, isExact })
         if (isExact) options.sort((a, b) => a.bits - b.bits).splice(CHOICES);
         for (const option of options) {
             let total = noise() + option.bits * (isExact ? MODEL_WEIGHT * heat : 1);
-            if (isExact) {
-                if (attempt(option, NEAR) + total > best.total + MARGIN) continue;
-                total += attempt(option, FAR);
-            }
+            if (isExact) total += attempt(option);
             if (total < best.total) best = { ...option, total };
         }
         const { name, held, others } = best;
         count(others, -1);
         write([v], name);
         write(held, old);
-        if (isExact && name !== old) for (const [from, to] of spansOf([v, ...held], FAR)) tape.keep(from, to, FAR);
+        if (isExact && name !== old) tape.keep(bytesOf([v, ...held]));
         v.name = name;
         for (const o of held) o.name = old;
         if (!shared && !held.length && name !== old) names[names.indexOf(name)] = old;

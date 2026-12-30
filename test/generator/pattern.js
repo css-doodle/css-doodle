@@ -1288,6 +1288,7 @@ test('a state keeps the names its from sets, and the body reads them by cell', (
     assert.match(state.fragment, /float g_1 = g_state\(u_state\[0\], vec2\(x, y\)\)\.x;\s*if \(u_age < 0\.0\) \{\s*g_1 = x;\s*\} else \{\s*g_1 = \(g_state\(u_state\[0\], vec2\(\(x - 1\.0\), y\)\)\.x \+ g_1\);\s*\}\s*FragColor\.x = g_1;/);
     assert.match(fragment, /g_color = vec4\(vec3\(\(g_state\(u_state\[0\], vec2\(x, y\)\)\.x \+ u_age\)\), 1\.0\);/);
     assert.match(main('state { from { c: vec3(0); } c: c + .1; } fill: texture(c, uv - .1)'), /g_color = vec4\(g_blend\(u_state\[0\], \(uv - \.1\)\)\.xyz, 1\.0\);/);
+    assert.match(main('state { from { c: vec3(0); } c: c + .1; } fill: texture(c, uv.x, uv.y)'), /g_blend\(u_state\[0\], vec2\(uv\.x, uv\.y\)\)\.xyz/);
     assert.match(main('state*9 { from { a: 0; } a: a + .1; } a: a(3); fill: a'), /float g_1 = g_state\(u_state\[0\], 3\.0\)\.x;/);
 });
 

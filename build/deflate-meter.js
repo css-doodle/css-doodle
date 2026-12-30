@@ -1,8 +1,8 @@
 import { deflateRawSync, constants } from 'node:zlib';
 
-const LENGTHS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+export const LENGTHS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 const LENGTH_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-const DISTANCES = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+export const DISTANCES = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
 const DISTANCE_BITS = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
 const REACH = 32768;
 const LONGEST = 258;
@@ -71,10 +71,9 @@ function read(data, at, end, blocks, tape) {
     return { bits, at };
 }
 
-function readTape(buf) {
+export function readBlocks(buf) {
     const costs = new Float64Array(buf.length + LONGEST), backs = new Uint16Array(buf.length + LONGEST);
-    const data = parse(buf, 0, buf);
-    read(data, 0, buf.length, [{ end: Infinity, used: new Float64Array(286).fill(1), far: new Float64Array(30) }], { costs, backs });
+    read(parse(buf, 0, buf), 0, buf.length, [{ end: Infinity, used: new Float64Array(286).fill(1), far: new Float64Array(30) }], { costs, backs });
 
     const codeOf = (list, n) => list.findLastIndex(least => least <= n);
     const weigh = (counts, extra, first) => {
@@ -97,49 +96,11 @@ function readTape(buf) {
         }
         blocks.push({ end: starts[i + BLOCK] ?? Infinity, used: weigh(used, LENGTH_BITS, 257), far: weigh(far, DISTANCE_BITS, 0) });
     }
-    read(data, 0, buf.length, blocks, { costs, backs });
-    return { costs, backs, blocks };
-}
-
-export function createTape(buf) {
-    const { costs, backs, blocks } = readTape(buf), sources = new Uint16Array(buf.length);
-    const count = (from, to, step) => {
-        for (let i = from; i < to; i++) if (backs[i]) sources[i - backs[i]] += step;
-    };
-    count(0, buf.length, 1);
-    const canStart = at => {
-        if (!costs[at] || sources[at - 1] || sources[at - 2] || sources[at - 3]) return false;
-        do at--; while (!costs[at]);
-        return backs[at] > 0;
-    };
-    const parseAround = (from, to, ahead) => {
-        let start = from - LEAD, end = Math.min(buf.length, to + ahead);
-        while (start > 0 && !canStart(start)) start--;
-        while (end < buf.length && !costs[end]) end++;
-        start = Math.max(0, start);
-        return { start, end, data: parse(buf, start, buf.subarray(start, end + LONGEST)) };
-    };
-    return {
-        change(from, to, ahead) {
-            const { start, end, data } = parseAround(from, to, ahead);
-            let { bits, at } = read(data, start, end, blocks);
-            for (let i = start; i < at; i++) bits -= costs[i];
-            return bits;
-        },
-        keep(from, to, ahead) {
-            const { start, end, data } = parseAround(from, to, ahead);
-            const { at } = read(data, start, end, blocks);
-            count(start, at, -1);
-            costs.fill(0, start, at);
-            backs.fill(0, start, at);
-            read(data, start, end, blocks, { costs, backs });
-            count(start, at, 1);
-        },
-    };
+    return blocks;
 }
 
 export function createMeter(buf) {
-    const { blocks } = readTape(buf);
+    const blocks = readBlocks(buf);
     return (buf, from, to, ahead, text) => {
         const start = Math.max(0, from - LEAD), end = Math.min(buf.length, to + ahead);
         const body = text === undefined ? buf.subarray(start, end) : Buffer.concat([buf.subarray(start, from), Buffer.from(text), buf.subarray(to, end)]);

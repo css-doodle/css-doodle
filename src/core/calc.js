@@ -1,7 +1,8 @@
 import { isNil, removeParens } from '../lib/type.js';
 import { tidyNumber, hash } from '../lib/math.js';
-import { scan, closing, NAME_CHAR } from '../parser/tokenizer.js';
+import { NAME_CHAR } from '../parser/tokenizer.js';
 import parseCompoundValue from '../parser/parse-compound-value.js';
+import parseMath from '../parser/parse-math.js';
 
 const MATH = Object.create(null);
 for (let name of Object.getOwnPropertyNames(Math)) {
@@ -124,35 +125,6 @@ function lower(name, args, history, fn) {
     return to && fn === defaultContext[name] ? to(...args.map(text)) : miss(history);
 }
 
-export const operators = {
-    __proto__: null,
-
-    '!': 10,
-    '^': 9, '**': 9,
-    '*': 8, '/': 8, '%': 8,
-    '+': 7, '-': 7,
-    '<<': 6, '>>': 6,
-    '&': 5,
-    '|': 4,
-    '<': 3, '>': 3,
-    '≤': 3, '<=': 3,
-    '≥': 3, '>=': 3,
-    '=': 2.75, '==': 2.75,
-    '≠': 2.75, '!=': 2.75,
-    'not': 2.5,
-    '&&': 2, 'and': 2,
-    '||': 1, 'or': 1,
-    '(': 0, ')': 0,
-};
-
-const PREC = { __proto__: operators, '-u': 8.5, '·': 8.75, ' ': .5 };
-
-export const spelling = {
-    __proto__: null,
-    '**': '^', '=': '==', '≤': '<=', '≥': '>=', '≠': '!=', 'and': '&&', 'or': '||',
-};
-
-const PREFIX = new Set(['!', 'not', '-u']);
 export const RELATIONAL = new Set(['<', '>', '<=', '>=']);
 
 export const binary = {
@@ -176,247 +148,10 @@ export const binary = {
     '>>': (a, b) => a >> b,
 };
 
-const VALUE = 1;
-const OPERATOR = 2;
-const COMMA = 3;
-const NUMBER = 4;
-const VARIABLE = 5;
-const FUNCTION = 6;
-
 const RE_NUMBER = /^([+-]?(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?|0x[\da-f]+)$/i;
-
-function tk(type, value) {
-    return { type, value };
-}
-
-function op(value) {
-    return tk(OPERATOR, spelling[value] || value);
-}
-
-function isOperator(value) {
-    return value in operators;
-}
-
-function isUnary(prev) {
-    return !prev || prev.type === COMMA || (prev.type === OPERATOR && prev.value !== ')');
-}
 
 const ANGLE_UNITS = { rad: 1, deg: Math.PI / 180, grad: Math.PI / 200, turn: 2 * Math.PI };
 export const ANGLE_TAKERS = new Set(['sin', 'cos', 'tan', 'degrees']);
-
-function pushValue(tokens, value, spaced) {
-    const prev = tokens.at(-1);
-    if (!spaced && prev && (prev.type === VALUE || prev.value === ')')) {
-        tokens.push(tk(OPERATOR, '·'));
-    }
-    tokens.push(tk(VALUE, value));
-}
-
-function readName(raw, i) {
-    let { value: name, index } = raw[i];
-    for (let t; (t = raw[i + 1]) && t.index === index + name.length; i++) {
-        let last = raw[i];
-        if (!(t.value === '_' || last.value === '_' && t.type === 'Word'
-                || last.type !== 'Number' && t.type === 'Number')) break;
-        name += t.value;
-    }
-    return [name, i];
-}
-
-function transformTokens(input, spans, lists) {
-    const raw = [];
-    let end = 0, spaced = false;
-    for (const token of scan(input)) {
-        if (token.type === 'Space') spaced = true;
-        if (token.type === 'Space' || token.index < end) continue;
-        const name = spans?.get(token.index);
-        if (name) {
-            end = token.index + name.length;
-            token.type = 'Word';
-            token.value = name;
-        }
-        token.spaced = spaced;
-        raw.push(token);
-        spaced = false;
-    }
-
-    const tokens = [], calls = [];
-
-    for (let i = 0; i < raw.length; i++) {
-        const { type, value, index, spaced } = raw[i];
-        const next = raw[i + 1];
-        if (value === '(') calls.push(raw[i - 1]?.type === 'Word' && !spaced && raw[i - 1].value);
-        else if (value === ')') calls.pop();
-
-        if (type === 'Number') {
-            let number = value;
-            if (number[0] === '-') {
-                tokens.push(tk(OPERATOR, isUnary(tokens.at(-1)) || lists && spaced ? '-u' : '-'));
-                number = number.slice(1);
-            }
-            pushValue(tokens, number, spaced);
-            continue;
-        }
-
-        if (type === 'Word' || value === '_') {
-            let glued = raw[i - 1]?.type === 'Number' && !spaced;
-            if (ANGLE_UNITS[value] && glued && calls.some(Boolean)) {
-                if (!calls.some(name => ANGLE_TAKERS.has(name))) tokens.angle = true;
-                pushValue(tokens, ANGLE_UNITS[value], false);
-                continue;
-            }
-            if ((value === 'var' || value === 'calc') && next?.value === '(') {
-                i = closing(raw, i + 1);
-                if (i < 0) i = raw.length;
-                let css = input.slice(value === 'var' ? index : next.index, raw[i] && raw[i].index + 1);
-                pushValue(tokens, css, spaced);
-                tokens.at(-1).live = true;
-                continue;
-            }
-            let name;
-            [name, i] = readName(raw, i);
-            if (isOperator(name)) {
-                tokens.push(op(name));
-                continue;
-            }
-            pushValue(tokens, name, spaced);
-            if (glued && raw[i + 1]?.value !== '(') tokens.at(-1).unit = true;
-            continue;
-        }
-
-        if (value === ',' || value === ':') {
-            tokens.push(tk(COMMA, value));
-            continue;
-        }
-
-        if (value === '%' && !spaced && raw[i - 1]?.type === 'Number'
-                && !(next && !(lists && next.spaced) && (next.type === 'Number' ? next.value[0] !== '-'
-                    : next.type === 'Word' || next.value === '_' ? !isOperator(readName(raw, i + 1)[0])
-                    : next.value === '(' || next.value === 'π'))) {
-            pushValue(tokens, value, false);
-            tokens.at(-1).unit = true;
-            continue;
-        }
-
-        if (next?.type === 'Symbol' && isOperator(value + next.value)) {
-            tokens.push(op(value + next.value));
-            i++;
-            continue;
-        }
-
-        if ((value === '+' || value === '-') && isUnary(tokens.at(-1))) {
-            if (value === '-') tokens.at(-1)?.value === '-u' ? tokens.pop() : tokens.push(tk(OPERATOR, '-u'));
-            continue;
-        }
-
-        if (value === '(') {
-            const prev = tokens.at(-1);
-            if (prev && !spaced && (prev.value === ')' || (prev.type === VALUE && RE_NUMBER.test(prev.value)))) {
-                tokens.push(tk(OPERATOR, '·'));
-            }
-        }
-
-        if (isOperator(value)) {
-            tokens.push(op(value));
-        } else {
-            pushValue(tokens, value, spaced);
-        }
-    }
-
-    return tokens;
-}
-
-function toPostfix(tokens) {
-    const opStack = [];
-    const expr = [];
-    const pop = () => {
-        const top = opStack.pop();
-        expr.push(tk(OPERATOR, top === '·' ? '*' : top));
-    };
-
-    for (let i = 0; i < tokens.length; i++) {
-        const { type, value } = tokens[i];
-
-        const prev = tokens[i - 1], next = tokens[i + 1];
-        if (value === ',' || prev && (prev.type === VALUE || prev.value === ')')
-                && (type === VALUE || value === '(' || PREFIX.has(value))) {
-            while (PREC[opStack.at(-1)]) pop();
-            opStack.push(' ');
-        }
-
-        if (type === VALUE) {
-            if (tokens[i].live) {
-                expr.push(tk(NUMBER, value));
-            } else if (RE_NUMBER.test(value)) {
-                expr.push(tk(NUMBER, Number(value)));
-            } else if (next?.value === '(') {
-                const { args, endIndex, at } = parseFunctionArgs(tokens, i + 1, value);
-                expr.push({ type: FUNCTION, name: value, value: args, at });
-                i = endIndex;
-            } else {
-                expr.push({ ...tk(VARIABLE, value), unit: tokens[i].unit });
-            }
-        } else if (type === OPERATOR) {
-            if (value === ')') {
-                while (PREC[opStack.at(-1)]) pop();
-                opStack.pop();
-                if (expr.length) expr.at(-1).group = true;
-            } else if (value === '(' || PREFIX.has(value)) {
-                opStack.push(value);
-            } else {
-                if (!prev || prev.type === OPERATOR && prev.value !== ')') expr.push(tk(NUMBER, 0));
-                const prec = PREC[value];
-                const rightAssoc = ['^', '&&', '||'].includes(value);
-                while (rightAssoc ? PREC[opStack.at(-1)] > prec : PREC[opStack.at(-1)] >= prec) pop();
-                opStack.push(value);
-                if (!next || next.value === ')') expr.push(tk(NUMBER, 0));
-            }
-        }
-    }
-
-    while (opStack.length) {
-        pop();
-    }
-
-    return expr;
-}
-
-function parseFunctionArgs(tokens, startIndex, name) {
-    const args = [];
-    let current = [];
-    let depth = 1;
-    let at = false;
-    let other = -1;
-
-    let i = startIndex + 1;
-    for (; i < tokens.length; i++) {
-        const token = tokens[i];
-        const { value } = token;
-
-        if (value === '(') {
-            depth++;
-        } else if (value === ')' && !--depth) {
-            if (current.length) {
-                args.push(toPostfix(current));
-            }
-            break;
-        }
-        const colon = value === ':' && (name === 'match' ? !(args.length % 2) : name === 'pick' && !at && !args.length);
-        if (depth === 1 && (value === ',' || colon)) {
-            at ||= colon && name === 'pick';
-            if (colon && name === 'match' && current.length === 1 && current[0].value === 'else') other = args.length;
-            if (current.length || colon) {
-                args.push(toPostfix(current));
-            }
-            current = [];
-        } else {
-            current.push(token);
-        }
-    }
-    if (other >= 0 && other === args.length - 2) args.splice(other, 1);
-
-    return { args, endIndex: i, at };
-}
 
 function miss(history) {
     history.misses = (history.misses || 0) + 1;
@@ -468,10 +203,9 @@ function compileVariable(name) {
     };
 }
 
-function compileFunction(node) {
-    const chain = (node.name == 'rand' ? 'random' : node.name).split('.').filter(Boolean);
+function compileFunction(full, argFns, picks) {
+    const chain = (full == 'rand' ? 'random' : full).split('.').filter(Boolean);
     const name = chain.join('.');
-    const argFns = node.value.map(compile);
 
     if (name === 'match' && argFns.length >= 2) {
         const choose = (i, ctx, history) => {
@@ -490,7 +224,7 @@ function compileFunction(node) {
         };
     }
 
-    if (node.at) {
+    if (picks) {
         const items = argFns.slice(1);
         const n = items.length;
         return (ctx, history) => {
@@ -545,7 +279,7 @@ function compileFunction(node) {
     };
 }
 
-function compare(ops, terms, group) {
+function compare(ops, terms) {
     const fn = (ctx, history) => {
         let a = terms[0](ctx, history), out = 1;
         for (let k = 0; k < ops.length; k++) {
@@ -557,76 +291,86 @@ function compare(ops, terms, group) {
         }
         return out;
     };
-    if (!group) fn.chain = [ops, terms];
+    fn.chain = [ops, terms];
     return fn;
 }
 
-const nothing = () => NaN;
-
-function compile(expr) {
-    const stack = [];
-
-    for (let i = 0; i < expr.length; i++) {
-        const node = expr[i];
-        const { type, value } = node;
-
-        if (type === NUMBER) {
-            stack.push(live(value) ? (ctx, history) => history.css ? value : miss(history) : () => value);
-        } else if (type === VARIABLE) {
-            const read = compileVariable(value);
-            if (node.unit) read.unit = value;
-            stack.push(read);
-        } else if (type === FUNCTION) {
-            stack.push(compileFunction(node));
-        } else if (value === ' ') {
-            stack.pop();
-            const first = stack.pop() || nothing;
-            stack.push((ctx, history) => (miss(history), Number(first(ctx, history)) || 0));
-        } else if (PREFIX.has(value)) {
-            const operand = stack.pop() || nothing;
-            stack.push(value === '-u'
-                ? (ctx, history) => neg(operand(ctx, history))
-                : (ctx, history) => {
-                    const a = operand(ctx, history);
-                    return live(a) ? not(truthy(a)) : Number(a) ? 0 : 1;
-                });
-        } else {
-            const r = stack.pop() || nothing;
-            const l = stack.pop() || nothing;
-            if (RELATIONAL.has(value)) {
-                const [ops, terms] = l.chain || [[], [l]];
-                stack.push(compare([...ops, value], [...terms, r], node.group));
-            } else if (value === '&&') {
-                stack.push((ctx, history) => {
-                    const a = l(ctx, history);
-                    return live(a) ? `(${truthy(a)} * ${text(r(ctx, history))})` : +a && r(ctx, history);
-                });
-            } else if (value === '||') {
-                stack.push((ctx, history) => {
-                    const a = l(ctx, history);
-                    return live(a) ? `(${a} + ${not(truthy(a))} * ${text(r(ctx, history))})` : +a || r(ctx, history);
-                });
-            } else {
-                const op = binary[value] || (() => 0);
-                const { unit } = r;
-                stack.push((ctx, history) => {
-                    const a = l(ctx, history);
-                    if (unit && ctx[unit] === undefined) {
-                        return !history.css ? unit == '%' ? a : miss(history) : live(a) ? `(${a} * 1${unit})` : tidyNumber(a) + unit;
-                    }
-                    const b = r(ctx, history);
-                    return live(a) || live(b) ? lower(value, [a, b], history) : op(Number(a), Number(b));
-                });
-            }
-        }
+function join(sign, l, r) {
+    if (RELATIONAL.has(sign)) {
+        const [ops, terms] = l.chain || [[], [l]];
+        return compare([...ops, sign], [...terms, r]);
     }
-
-    const root = stack[0] || (() => 0);
-    if (stack.length > 1) return (ctx, history) => (miss(history), Number(root(ctx, history)) || 0);
-    return (ctx, history) => {
-        const output = root(ctx, history);
-        return live(output) ? output : Number(output) || 0;
+    if (sign === '&&') return (ctx, history) => {
+        const a = l(ctx, history);
+        return live(a) ? `(${truthy(a)} * ${text(r(ctx, history))})` : +a && r(ctx, history);
     };
+    if (sign === '||') return (ctx, history) => {
+        const a = l(ctx, history);
+        return live(a) ? `(${a} + ${not(truthy(a))} * ${text(r(ctx, history))})` : +a || r(ctx, history);
+    };
+    const op = binary[sign], { unit } = r;
+    return (ctx, history) => {
+        const a = l(ctx, history);
+        if (unit && ctx[unit] === undefined) {
+            return !history.css ? unit == '%' ? a : miss(history) : live(a) ? `(${a} * 1${unit})` : tidyNumber(a) + unit;
+        }
+        const b = r(ctx, history);
+        return live(a) || live(b) ? lower(sign, [a, b], history) : op(Number(a), Number(b));
+    };
+}
+
+const zero = () => 0;
+
+const toNumber = fn => (ctx, history) => {
+    const output = fn(ctx, history);
+    return live(output) ? output : Number(output) || 0;
+};
+
+const first = items => items.length < 2 ? items[0]
+    : (ctx, history) => (miss(history), Number(items[0](ctx, history)) || 0);
+
+function compile(input, spans, lists) {
+    let angle;
+    const compiled = toNumber(first(parseMath(input, {
+        loose: true,
+        raw: /^(var|calc)$/,
+        text(name, css) {
+            css = css.replace(/^calc\s*/, '');
+            return (ctx, history) => history.css ? css : miss(history);
+        },
+        number(value) {
+            const number = Number(value);
+            return () => number;
+        },
+        name(value, glued, calls) {
+            const factor = glued && calls.length && ANGLE_UNITS[value];
+            if (factor) {
+                angle ||= !calls.some(name => ANGLE_TAKERS.has(name));
+                return () => factor;
+            }
+            const read = compileVariable(value);
+            if (glued) read.unit = value;
+            return read;
+        },
+        prefix: (sign, operand) => sign === '-'
+            ? (ctx, history) => neg(operand(ctx, history))
+            : (ctx, history) => {
+                const a = operand(ctx, history);
+                return live(a) ? not(truthy(a)) : Number(a) ? 0 : 1;
+            },
+        binary: join,
+        group(items) {
+            const inner = first(items);
+            inner.chain = null;
+            return inner;
+        },
+        call: (name, args, picks) => compileFunction(name, args.map(items => toNumber(first(items))), picks),
+        member: compileVariable,
+        missing: () => zero,
+        report() {},
+    }, spans, lists)));
+    compiled.angle = angle;
+    return compiled;
 }
 
 const RE_DASHED = /(?<![\p{L}_])[\p{L}_][\p{L}\p{N}_]*(?:-[\p{L}\p{N}_]+)+/gu;
@@ -644,13 +388,6 @@ function dashedCandidates(input) {
     return candidates;
 }
 
-function compileWith(input, spans, lists) {
-    const tokens = transformTokens(input, spans, lists);
-    const compiled = compile(toPostfix(tokens));
-    compiled.angle = tokens.angle;
-    return compiled;
-}
-
 const compiledCache = new Map();
 
 function compileInput(input, ctx, lists = false) {
@@ -666,7 +403,7 @@ function compileInput(input, ctx, lists = false) {
             compiledCache.clear();
         }
         let candidates = dashedCandidates(input);
-        entry = candidates ? { candidates, variants: new Map() } : compileWith(input, null, lists);
+        entry = candidates ? { candidates, variants: new Map() } : compile(input, null, lists);
         compiledCache.set(cacheKey, entry);
     }
     if (typeof entry === 'function') {
@@ -681,7 +418,7 @@ function compileInput(input, ctx, lists = false) {
         let chosen = key.split(',');
         let spans = new Map();
         entry.candidates.forEach(({ index }, i) => chosen[i] && spans.set(index, chosen[i]));
-        compiled = compileWith(input, spans, lists);
+        compiled = compile(input, spans, lists);
         entry.variants.set(key, compiled);
     }
     return compiled;

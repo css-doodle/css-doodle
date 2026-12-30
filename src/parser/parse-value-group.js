@@ -63,8 +63,6 @@ function parseSimple(input, noSpace) {
         let t = piece.trim();
         if (noSpace) {
             group.push(t.replace(/\s+/g, ' '));
-        } else if (t === '') {
-            group.push('');
         } else {
             group.push(...t.split(/\s+/));
         }

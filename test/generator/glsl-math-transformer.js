@@ -116,10 +116,17 @@ test('what the grammar cannot place is reported once', () => {
     assert.deepEqual(report('2 t'), ['2.0', ['unexpected t']]);
     assert.deepEqual(report('50%'), ['50.0', ['trailing %']]);
     assert.deepEqual(report('x and'), ['x', ['trailing &&']]);
-    assert.deepEqual(report('x * * 2'), ['(x * 0.0)', ['unexpected *']]);
+    assert.deepEqual(report('x * * 2'), ['(x * 2.0)', ['unexpected *']]);
     assert.deepEqual(report('a : b'), ['a', ['unexpected :']]);
     assert.deepEqual(report('x ! y'), ['x', ['unexpected !']]);
     assert.deepEqual(report('x) * 2'), ['x', ['unexpected )']]);
+    assert.deepEqual(report('hsl(x, , .5)'), ['hsl(x, 0.0, .5)', ['unexpected ,']]);
+    assert.deepEqual(report('mix(x, , sin(y))'), ['mix(x, 0.0, sin(y))', ['unexpected ,']]);
+    assert.deepEqual(report('abs(@)')[1], ['unexpected @']);
+    assert.deepEqual(report('match(x 3: 1, else: 2)')[1], ['unexpected :']);
+    assert.deepEqual(report('pick(x 3: 1, 2)')[1], ['unexpected :']);
+    assert.deepEqual(report('match(x: 1 3, else: 2)')[1], ['unexpected :']);
+    assert.deepEqual(report('max(x @ y, 1')[1], ['unexpected @']);
     // nothing to report
     assert.deepEqual(report('max(x, 1) * (y + 2)'), ['(max(x, 1.0) * (y + 2.0))', []]);
 });
@@ -204,7 +211,7 @@ test('word operators and, or, not', () => {
 });
 
 test('word operator precedence: and binds tighter than or', () => {
-    assert.equal(transform('a and b and c'), '((bool(a) && bool(b)) && bool(c))');
+    assert.equal(transform('a and b and c'), '(bool(a) && (bool(b) && bool(c)))');
     assert.equal(transform('x and y or z'), '((bool(x) && bool(y)) || bool(z))');
     assert.equal(transform('x or y and z'), '(bool(x) || (bool(y) && bool(z)))');
     assert.equal(

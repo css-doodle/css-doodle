@@ -107,7 +107,7 @@ function overlay(members, op, joints = new Set()) {
     }
     for (let list of from.values()) for (let piece of list) {
         let ring = [], cur = piece, start = piece[2];
-        while (cur && !cur.used) {
+        while (!cur.used) {
             let [p, q, , kq] = cur, dx = q[0] - p[0], dy = q[1] - p[1], best = -Infinity;
             cur.used = true;
             ring.push(q);

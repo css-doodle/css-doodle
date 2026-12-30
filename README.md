@@ -2,9 +2,12 @@
 
 <h1>css-doodle</h1>
 
-A web component for visual art and creative coding with CSS.
-Write CSS rules for a grid of cells, mix in randomness and math,
-and draw generative patterns, backgrounds, icons and decorations.
+A web component for visual art & creative coding.
+Write CSS rules for one cell, and they run for every cell of a grid,
+with values that can change from cell to cell. The same CSS-like syntax also draws
+[shapes](https://css-doodle.com/reference/function-shape/), [SVG](https://css-doodle.com/reference/function-svg/),
+[shaders](https://css-doodle.com/reference/function-paint/) and [3D scenes](https://css-doodle.com/reference/function-scene/),
+still or moving.
 
 <p>
   <a href="https://www.npmjs.com/package/css-doodle"><img alt="npm" src="https://img.shields.io/npm/v/css-doodle?color=72bbf9&label=npm"></a>
@@ -23,6 +26,15 @@ and draw generative patterns, backgrounds, icons and decorations.
 ## Example
 
 <a href="https://css-doodle.com/new/?code=%40grid%3A%204%20%2F%20480px%20%2F%20%23fafafa%20%2B.75%3B%0Aborder-radius%3A%20%40pn(100%25%200%2C%200%20100%25%2C%2050%25)%3B%0Aborder%3A%208px%20solid%3B"><img src="docs/images/example-v2.webp" alt="The code &lt;css-doodle&gt; @grid: 4 / 480px / #fafafa +.75; border-radius: @pn(100% 0, 0 100%, 50%); border: 8px solid; &lt;/css-doodle&gt; next to its result, a 4 by 4 grid of leaf shapes and circles in black outline on pale grey"></a>
+
+## Usage
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/css-doodle"></script>
+```
+
+Or run `npm install css-doodle`, then `import 'css-doodle'`.
+After that, `<css-doodle>` works anywhere in your HTML.
 
 ## Tools
 

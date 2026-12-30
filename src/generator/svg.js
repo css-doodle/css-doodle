@@ -1,6 +1,7 @@
 import { nextId } from '../lib/fn.js';
 import { isNil, removeQuotes } from '../lib/type.js';
 import { NS, NSXLink, startPath } from '../lib/svg.js';
+import { scan } from '../parser/tokenizer.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { fillStops, ceil, abs, min, max, hypot, PI } from '../lib/math.js';
 import { getEasingPoints } from '../core/easing.js';
@@ -191,13 +192,21 @@ function arcRun(ps, i, tol) {
     return run;
 }
 
-function transformViewBox(token, warn) {
-    let viewBox = token.detail.value;
-    let p = token.detail.padding || token.detail.p;
+function transformViewBox(value, warn) {
+    let viewBox = [], named = {}, name;
+    for (let t of scan(value)) {
+        if (t.isWord()) name = t.value;
+        else if (t.isNumber()) {
+            if (name) named[name] = +t.value;
+            else viewBox.push(+t.value);
+            name = '';
+        }
+    }
+    let p = named.padding || named.p;
     if (viewBox.length == 1 || viewBox.length == 2) {
         viewBox = [0, 0, viewBox[0], viewBox.at(-1)];
     }
-    if (viewBox.length !== 4) {
+    if (viewBox.length < 4) {
         warn('invalid viewBox');
         return '';
     }
@@ -351,7 +360,7 @@ export default function generateSvg(token, warn = () => {}, element, parent, roo
                 }
             }
             if (keyword === 'viewBox') {
-                value = transformViewBox(token, warn);
+                value = transformViewBox(value, warn);
                 if (value) {
                     element.attr(name, value);
                 }

@@ -6,20 +6,19 @@ import { predictNames, fitNames, fitGlobalNames } from './fit-names.js';
 import { fitSpelling } from './fit-spelling.js';
 import { checkLiterals } from './check-literals.js';
 
-const CYCLES = [[2.4, .5, 9], [1.7, .3, 10], [1.5, 0, 14]];
+const HEAT = 2.2;
+const STEPS = 40;
 
 export async function fit(code, mangledProps) {
     const original = shortenShaderVars(code);
     code = await fitOrder(await predictNames(shortenVars(original)), 2);
-    let smallest = code, seed = 0;
-    for (const [hot, cold, steps] of CYCLES) {
-        for (let step = 0; step < steps; step++) {
-            const options = { heat: hot + (cold - hot) * step / (steps - 1), seed: ++seed };
-            code = await fitGlobalNames(await fitNames(code, options), mangledProps, options);
-            if (step % 2) code = await fitSpelling(code, mangledProps, options);
-            if (step % 4 === 3) code = await fitOrder(await fitMethods(code), 1);
-            if (gzipSync(code).length < gzipSync(smallest).length) smallest = code;
-        }
+    let smallest = code;
+    for (let step = 1; step <= STEPS; step++) {
+        const options = { heat: HEAT * (STEPS - step) / (STEPS - 1), seed: step };
+        code = await fitGlobalNames(await fitNames(code, options), mangledProps, options);
+        if (step % 2 === 0) code = await fitSpelling(code, mangledProps, options);
+        if (step % 4 === 0) code = await fitOrder(await fitMethods(code), 1);
+        if (gzipSync(code).length < gzipSync(smallest).length) smallest = code;
     }
     checkLiterals(original, smallest);
     return smallest;

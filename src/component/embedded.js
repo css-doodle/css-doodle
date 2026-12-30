@@ -6,7 +6,7 @@ import generateScene from '../generator/scene.js';
 import Func from '../core/function.js';
 
 import createAnimation from './animation.js';
-import { cacheImage, isSafari } from '../lib/browser.js';
+import { cacheImage, drawInto, isSafari } from '../lib/browser.js';
 import { clamp } from '../lib/math.js';
 import { decodeInside, NSXHtml } from '../lib/svg.js';
 import { doodleToImage, svgUrl } from './doodle-image.js';
@@ -74,8 +74,7 @@ function toDataURL(canvas, scale) {
     let small = document.createElement('canvas');
     small.width = Math.max(1, Math.round(canvas.width * scale));
     small.height = Math.max(1, Math.round(canvas.height * scale));
-    small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
-    return small.toDataURL();
+    return drawInto(small, canvas).toDataURL();
 }
 
 function canvasUrl(canvas, fit) {

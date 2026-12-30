@@ -1,9 +1,7 @@
 function generate(token, last, repeat) {
     let { type, name, value, test, times, origin } = token;
     if (type === 'block') {
-        let body = Array.isArray(value)
-            ? value.map((t, i) => generate(t, value[i - 1]?.origin, repeat)).join('')
-            : name === 'style' ? value : '';
+        let body = Array.isArray(value) ? value.map((t, i) => generate(t, value[i - 1]?.origin, repeat)).join('') : value;
         let block = test === undefined ? `${name}{${body}}`
             : repeat ? `@match(${test},(${body}))` : `@ match(${test}){${body}}`;
         return repeat && times ? `@M(${times},${block})` : block;

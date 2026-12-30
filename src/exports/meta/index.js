@@ -1,7 +1,7 @@
 import Func, { MathFunc, alias as functionAlias } from '../../core/function.js';
 import Selector, { alias as selectorAlias } from '../../core/selector.js';
 import Property, { alias as propertyAlias } from '../../core/property.js';
-import { operators } from '../../core/calc.js';
+import { operators } from '../../parser/parse-math.js';
 
 function canonical(registry, alias) {
     return Object.keys(registry).filter(n => !Object.hasOwn(alias, n)).sort();

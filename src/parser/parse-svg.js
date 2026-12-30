@@ -136,7 +136,7 @@ function readSvgStatement(iter, head) {
         name: names[0],
         value: ''
     };
-    let valueTokens = readStatement(iter, statement);
+    readStatement(iter, statement);
     if (names.length > 1 && !dashed) {
         statement.origin = { name: names, value: statement.value };
     }
@@ -155,9 +155,6 @@ function readSvgStatement(iter, head) {
         }
         if (shared && i) {
             item.from = shared;
-        }
-        if (item.name === 'viewBox') {
-            item.detail = parseViewBox(valueTokens);
         }
         return item;
     });
@@ -201,24 +198,6 @@ function getSelectors(tokens) {
         }
     }
     return result.filter(Boolean);
-}
-
-function parseViewBox(tokens) {
-    const viewBox = { value: [] };
-    let field;
-    for (let token of tokens) {
-        if (token.isNumber()) {
-            if (field) {
-                viewBox[field] = Number(token.value);
-                field = null;
-            } else if (viewBox.value.length < 4) {
-                viewBox.value.push(Number(token.value));
-            }
-        } else if (token.isWord()) {
-            field = token.value;
-        }
-    }
-    return viewBox;
 }
 
 function skipHeadSVG(block) {

@@ -1,16 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import gridStyleRules from '../../src/generator/grid-style.js';
 import property from '../../src/core/property.js';
 
 // the [selector, rule] pairs an @grid value adds, whitespace collapsed
 function rules(value) {
-    let list = [];
-    gridStyleRules(property.grid(value, { maxGrid: 64 }), (selector, rule) => {
-        list.push([selector, rule.replace(/\s+/g, ' ').trim()]);
-    });
-    return list;
+    return property.grid(value, { maxGrid: 64 }).rules.map(([selector, rule]) => [selector, rule.replace(/\s+/g, ' ').trim()]);
 }
 
 test('a plain grid adds no rules', () => {
@@ -27,6 +22,7 @@ test('* rotates the container, * h turns the hue, a bare number in degrees', () 
     assert.deepEqual(rules('5 * 30'), [[':container', 'rotate:30deg;']]);
     assert.deepEqual(rules('5 * 1 1 0 30'), [[':container', 'rotate:1 1 0 30deg;']]);
     assert.deepEqual(rules('5 * .5turn'), [[':container', 'rotate:.5turn;']]);
+    assert.deepEqual(rules('5 *y calc(var(--a) * 1deg)'), [[':container', 'rotate:y calc(var(--a) * 1deg);']]);
     assert.deepEqual(rules('5 * h 90'), [[':host', 'filter:hue-rotate(90deg);']]);
     assert.deepEqual(rules('5 * h .5turn'), [[':host', 'filter:hue-rotate(.5turn);']]);
 });
@@ -53,6 +49,6 @@ test('row and col lay the cells out with flex, p3d keeps the 3D', () => {
 
 test('border, gap, gap rules and the backdrop filter', () => {
     assert.deepEqual(rules('5 border:red'), [[':host', 'border: 1px solid red;']]);
-    assert.deepEqual(rules('5 _4px red'), [[':container', 'gap: 4px;'], [':container', 'row-rule: red solid 4px;column-rule: red solid 4px;']]);
+    assert.deepEqual(rules('5 _4px red'), [[':container', 'gap:4px;row-rule:red solid 4px;column-rule:red solid 4px;']]);
     assert.deepEqual(rules('5 | blur(2px)'), [['bd', 'backdrop-filter: blur(2px);']]);
 });

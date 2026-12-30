@@ -11,7 +11,8 @@ import { unifySpelling } from '../../build/unify-spelling.js';
 import { readShaderNames, shortenShaderVars } from '../../build/read-shader-vars.js';
 import { inlineWebConstants } from '../../build/web-constants.js';
 import { readSpellings } from '../../build/read-spellings.js';
-import { createTape, createMeter, FAR } from '../../build/deflate-meter.js';
+import { createMeter } from '../../build/deflate-meter.js';
+import { createTape } from '../../build/deflate-tape.js';
 
 test('glsl template substitutions keep spaces needed between tokens', () => {
     let source = stripTaggedTemplates(`
@@ -203,10 +204,10 @@ test('the tape measures a change like the whole file does', () => {
     let before = measure(buf, 0, buf.length, 0);
     for (let at = 500; at < 30000; at += 700) {
         buf[at] = 120;
-        let bits = tape.change(at, at + 1, FAR);
+        let bits = tape.change([at]);
         let after = measure(buf, 0, buf.length, 0);
         assert.ok(Math.abs(after - before - bits) < 40, `${at}`);
-        tape.keep(at, at + 1, FAR);
+        tape.keep([at]);
         before = after;
     }
     assert.ok(Math.abs(before / 8 - deflateRawSync(buf).length) < 600);

@@ -827,7 +827,7 @@ test('@gap draws a rule in the gap when given border-like values', () => {
         ['@gap: 4px red;', ['gap:4px;', 'row-rule:red solid 4px;column-rule:red solid 4px;']],
         ['@gap: red;', ['gap:1px;', 'row-rule:red solid 1px;column-rule:red solid 1px;']],
         ['@gap: 4px 8px red;', ['gap:4px 8px;', 'row-rule:red solid 4px;column-rule:red solid 8px;']],
-        ['@grid: 2 / 100px _4px red;', ['gap: 4px;', 'row-rule: red solid 4px;column-rule: red solid 4px;']],
+        ['@grid: 2 / 100px _4px red;', ['gap:4px;', 'row-rule:red solid 4px;column-rule:red solid 4px;']],
     ]) {
         let all = css(code, '2');
         for (let e of expected) assert.ok(all.includes(e), `${code} -> ${all}`);
@@ -1248,35 +1248,41 @@ test('filter: @paint() works on :doodle only', () => {
 test('@scene bodies evaluate their @ functions per cell, like @svg', () => {
     let { patterns } = compile('--k: 2; background: @scene(/* @r(9) */ fill: @p(#f00); box { size: @i * $k; rotate: π });', '2x1');
     assert.deepEqual(Object.values(patterns).map(p => p.source), [
-        '/* @r(9) */ fill: #f00; box { size: 1 * 2; rotate: 3.141592653589793 }',
-        '/* @r(9) */ fill: #f00; box { size: 2 * 2; rotate: 3.141592653589793 }',
+        'fill: #f00; box { size: 1 * 2; rotate: 3.141592653589793 }',
+        'fill: #f00; box { size: 2 * 2; rotate: 3.141592653589793 }',
     ]);
 });
 
 test('@scene copies holding @ functions repeat their body per copy, like @svg', () => {
     let { patterns } = compile('background: @scene(box { size: @i @nx @ny } sphere*2x2 { r: @nx @ny; move: n 0 0 } cone*2 { r: .1 });');
     assert.equal(Object.values(patterns)[0].source,
-        'box { size: 1 1 1 } sphere*2x2 {{ r: 1 1; move: n 0 0 } { r: 2 1; move: n 0 0 } ' +
+        'box { size: 1 1 1} sphere*2x2 {{ r: 1 1; move: n 0 0 } { r: 2 1; move: n 0 0 } ' +
         '{ r: 1 2; move: n 0 0 } { r: 2 2; move: n 0 0 }} cone*2 { r: .1 }');
-    assert.equal(Object.values(compile('background: @scene(cone*2 /* c */ { r: @n });').patterns)[0].source, 'cone*2 /* c */ {{ r: 1 } { r: 2 }}');
+    assert.equal(Object.values(compile('background: @scene(cone*2 /* c */ { r: @n });').patterns)[0].source, 'cone*2 {{ r: 1} { r: 2}}');
+});
+
+test('a @scene still draws while its last ) is missing', () => {
+    let { patterns, warnings } = compile('background: @scene(box { size: @i } sphere { r: .1 }');
+    assert.equal(Object.values(patterns)[0].source, 'box { size: 1} sphere { r: .1 }');
+    assert.deepEqual(warnings.map(w => w.message), ['unclosed (']);
 });
 
 test('an arm test that ends like a count is a test, not copies, in @scene and @shape', () => {
     let { patterns, warnings } = compile('background: @scene(sphere*2 { match { n > 2*3 { r: @n } n > N*3-1 { r: @n } } }); clip-path: @shape(r: .5; match { t > 2*3-1 { r: @r(.1, .3) } });');
-    assert.equal(Object.values(patterns)[0].source, 'sphere*2 {{ match { n > 2*3 { r: 1 } n > N*3-1 { r: 1 } } } { match { n > 2*3 { r: 2 } n > N*3-1 { r: 2 } } }}');
+    assert.equal(Object.values(patterns)[0].source, 'sphere*2 {{ match { n > 2*3 { r: 1} n > N*3-1 { r: 1} } } { match { n > 2*3 { r: 2} n > N*3-1 { r: 2} } }}');
     assert.deepEqual(warnings, []);
 });
 
 test('outside its copies a @scene picks, plots and samples noise per cell, like CSS', () => {
     let scenes = body => Object.values(compile(`background: @scene(${body});`, '1x4').patterns).map(p => p.source);
-    let cssCells = value => [...css(`--v: ${value};`, '1x4').matchAll(/--v:([^;]+);/g)].map(m => `sphere { r: ${m[1]} }`);
+    let cssCells = value => [...css(`--v: ${value};`, '1x4').matchAll(/--v:([^;]+);/g)].map(m => `sphere { r: ${m[1]}}`);
     for (let value of ['@pn(.1, .2, .3)', '@pnr(.1, .2, .3)', '@pd(.1, .2, .3, .4)', '@R(1)', '@plot(r: .5; unit: none)']) {
         assert.deepEqual(scenes(`sphere { r: ${value} }`), cssCells(value), value);
     }
     // a scene has no % units, so @plot there defaults to unit: none
     assert.deepEqual(scenes('sphere { r: @plot(r: .5) }'), cssCells('@plot(r: .5; unit: none)'));
     // copies still pick per copy
-    assert.equal(scenes('sphere*2 { r: @pn(.1, .2, .3) }')[1], 'sphere*2 {{ r: .1 } { r: .2 }}');
+    assert.equal(scenes('sphere*2 { r: @pn(.1, .2, .3) }')[1], 'sphere*2 {{ r: .1} { r: .2}}');
 });
 
 test('@shape copies holding @ functions draw each copy with its own values', () => {

@@ -4,7 +4,7 @@ import { RE_IDENT } from '../parser/css-tokens.js';
 import { compile as parse, float } from './glsl-math-transformer.js';
 import { outline } from './shapes.js';
 import { away, segments } from './tiling.js';
-import { bounds, lists, hull } from './polygon.js';
+import { bounds, lists, hull, insideTest } from './polygon.js';
 import drawPattern, { remember, HELPERS, DERIVATIVES, cssColor, colorReader, compileValue, words } from './pattern.js';
 import { reads, used, still } from '../parser/parse-body.js';
 import { glsl } from '../lib/tagged-template.js';
@@ -125,7 +125,7 @@ const enclose = (balls, k = 0, n = balls.length) => {
 const TILE = 256;
 
 const bake = memo((key, x0, y0, S) => {
-    let rings = JSON.parse(key), F = segments(rings), C = [], at = 0, step = S / TILE, data = new Float32Array(TILE * TILE);
+    let rings = JSON.parse(key), inside = insideTest(rings, true), F = segments(rings), C = [], at = 0, step = S / TILE, data = new Float32Array(TILE * TILE);
     let size = 5 * Math.ceil(Math.sqrt(F.length / 5));
     for (let ring of rings) {
         let end = at + 5 * ring.length;
@@ -147,16 +147,11 @@ const bake = memo((key, x0, y0, S) => {
         return e;
     };
     for (let j = 0; j < TILE; j++) {
-        let y = y0 + S - (j + .5) * step, xs = [], c = 0, d = Infinity;
-        for (let g = 0; g < F.length; g += 5) {
-            if ((F[g + 1] > y) != (F[g + 1] + F[g + 3] > y)) xs.push(F[g] + (y - F[g + 1]) * F[g + 2] / F[g + 3]);
-        }
-        xs.sort((a, b) => a - b);
+        let y = y0 + S - (j + .5) * step, d = Infinity;
         for (let i = 0; i < TILE; i++) {
             let x = x0 + (i + .5) * step;
-            while (xs[c] < x) c++;
             d = Math.sqrt(near(x, y, (d + step) ** 2));
-            data[j * TILE + i] = c % 2 ? -d : d;
+            data[j * TILE + i] = inside(x, y) ? -d : d;
         }
     }
     return data;

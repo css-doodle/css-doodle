@@ -1,20 +1,11 @@
-import { scan, closing } from '../parser/tokenizer.js';
+import parseMath from '../parser/parse-math.js';
 import { fillStops } from '../lib/math.js';
-import { operators, spelling, isBuiltin, RELATIONAL } from '../core/calc.js';
+import { isBuiltin, RELATIONAL } from '../core/calc.js';
 import { glsl } from '../lib/tagged-template.js';
 
-const PREC = { ...operators, __proto__: null, '!': 0, not: 0 };
-
-const PREFIX = {
-    __proto__: null,
-    '-': Infinity, '+': Infinity, '!': Infinity, '~': Infinity,
-    'not': operators.not
-};
-
-const ALIAS = { ...spelling, __proto__: null, '^': '**', '**': '**', not: 'not' };
 const GLSL_NAMES = new Set(['PI', 'true', 'false']);
-const CONSTANTS = { __proto__: null, deg: glsl`(PI / 180.0)`, turn: glsl`(2.0 * PI)` };
-const COLOR_CALL = /^(rgba?|hsla?|hwb|(ok)?l(ab|ch)|color)$/i;
+const CONSTANTS = { __proto__: null, 'π': 'PI', deg: glsl`(PI / 180.0)`, turn: glsl`(2.0 * PI)` };
+const RAW_CALL = /^(var|texture|rgba?|hsla?|hwb|(ok)?l(ab|ch)|color)$/i;
 const INT_OPS = new Set(['&', '|', '<<', '>>']);
 const VEC_COMPARE = {
     __proto__: null,
@@ -47,7 +38,7 @@ const ZERO = { type: 'Lit', val: '0' };
 
 const valueOf = stop => stop.type === 'Stop' ? stop.left : stop;
 const isVector = type => /^(vec|mat)/.test(type);
-const isFactor = t => t && !t.spaced && !PREC[t.value] && (t.isWord() || t.value === '(' || t.value === 'π');
+const isProduct = n => n.type === 'Lit' || n.val === 'PI' || n.product && !n.group;
 const swizzle = s => (s = s.slice(s.lastIndexOf('.'))).length > 2 ? `vec${s.length - 1}` : 'float';
 
 function cast(out, res, exp) {
@@ -67,51 +58,12 @@ function hexColors(code) {
     });
 }
 
-function joinsName(last, t) {
-    if (last.isWord()) {
-        return t.value === '_' || t.isNumber() && !ALIAS[last.value.toLowerCase()] || t.isWord() && /[\d_.]$/.test(last.value);
-    }
-    return last.value === '_' && (t.isWord() || t.isNumber());
-}
-
-function lex(source) {
-    const tokens = [];
-    let touching = false;
-    for (const t of scan(source)) {
-        const last = tokens[tokens.length - 1];
-        if (t.isSpace()) {
-            touching = false;
-        } else if (touching && (PREC[last.value + t.value] || joinsName(last, t))) {
-            last.value += t.value;
-            if (!PREC[last.value]) last.type = 'Word';
-        } else {
-            t.spaced = !touching;
-            tokens.push(t);
-            touching = true;
-        }
-    }
-    for (const t of tokens) t.value = ALIAS[t.value.toLowerCase()] || t.value;
-    return tokens;
-}
-
 export const isFunction = name => isBuiltin(name) || name in CALL_TYPES || name in CALLS;
 
 export function compile(code, { types = { __proto__: null }, names, unknown, warn, rand, scales, vars, memory } = {}) {
-    const source = hexColors(code);
-    const tokens = lex(source);
-
-    let pos = 0;
-    const peek = () => tokens[pos];
-    const consume = () => tokens[pos++];
-
     function report(message) {
         if (warn) warn(message);
         warn = null;
-    }
-
-    function stray(end) {
-        const t = peek();
-        if (t && t.value !== end) report(`unexpected ${t.value}`);
     }
 
     function variable(val) {
@@ -125,136 +77,60 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         return dot > 0 ? { type: 'Member', val: val.slice(dot), left: n } : n;
     }
 
-    function primary() {
-        const t = consume();
-        if (!t) return null;
-
-        let n;
-        if (t.isNumber()) {
-            n = { type: 'Lit', val: t.value };
-        } else if (t.value === '(') {
-            n = parse();
-            if (n?.type === 'Bin') n.group = true;
-            stray(')');
-            consume();
-        } else if (PREFIX[t.value]) {
-            n = { type: 'Pre', val: t.value === 'not' ? '!' : t.value, right: parse(PREFIX[t.value]) };
-        } else if (t.value === 'π') {
-            n = { type: 'Var', val: 'PI' };
-        } else if (t.isWord()) {
-            n = peek()?.value === '(' && !peek().spaced ? color(t) || live(t) || recall(t.value) || call(t.value) : variable(t.value);
-        } else {
-            report(`unexpected ${t.value}`);
-            n = ZERO;
+    function text(name, css) {
+        const inner = css.slice(name.length + 1, -1);
+        if (name === 'texture') {
+            const [, stored, at] = inner.match(/^\s*(\w+)\s*,([^]*)$/) || [];
+            return memory?.[stored] && recall('g_blend', memory[stored], parseMath(`vec2(${at})`, make, null, true)[0].args);
         }
-        while (peek()?.isWord() && peek().value[0] === '.') {
-            n = { type: 'Member', val: consume().value, left: n };
+        if (name === 'var') {
+            const [id, now] = inner.split(':').map(v => v.trim());
+            if (!vars || !/^--[^\s,()]+$/.test(id)) return;
+            if (!vars.includes(id)) vars.push(id);
+            return { type: 'Var', val: `u_var[${vars.indexOf(id)}]`, now };
         }
-        return n;
+        const v = unknown?.(css);
+        return v && { type: 'Call', val: `vec${v.length}`, args: v.map(c => ({ type: 'Lit', val: String(c) })) };
     }
 
-    function power(n) {
-        if (!n || peek()?.value !== '**') return n;
-        if (n.type === 'Lit' && n.val[0] === '-' && tokens[pos - 1].isNumber()) {
-            return { type: 'Pre', val: '-', right: power({ type: 'Lit', val: n.val.slice(1) }) };
-        }
-        consume();
-        const right = power(primary());
-        if (!right) {
-            report('trailing **');
-            return n;
-        }
-        return { type: 'Bin', val: '**', left: n, right };
+    function recall(read, { sheet, part }, at) {
+        return { type: 'Member', val: part, left: { type: 'Call', val: read, args: [{ type: 'Var', val: `u_state[${sheet}]` }, at.length > 1 ? { type: 'Call', val: 'vec2', args: at } : at[0]] } };
     }
 
-    function parse(min = 0) {
-        let n = primary();
-        if (!n) return null;
-        const product = n.type === 'Lit' || n.type === 'Var' && n.val === 'PI';
-        n = power(n);
-        while (isFactor(peek()) && (product || peek().value === 'π')) {
-            n = { type: 'Bin', val: '*', left: n, right: power(primary()) };
-        }
-        while (peek()) {
-            const op = peek().value;
-            const p = PREC[op];
-            if (!p || p <= min) break;
-            consume();
-            const right = parse(p);
-            if (!right) {
-                report(`trailing ${op}`);
-                break;
-            }
-            n = { type: 'Bin', val: op, left: n, right };
-        }
-        return n;
-    }
-
-    function color(t) {
-        if (!COLOR_CALL.test(t.value)) return null;
-        const end = closing(tokens, pos);
-        const v = end > 0 && unknown?.(source.slice(t.index, tokens[end].index + 1));
-        if (!v) return null;
-        pos = end + 1;
-        return { type: 'Call', val: `vec${v.length}`, args: v.map(c => ({ type: 'Lit', val: String(c) })) };
-    }
-
-    function live(t) {
-        if (t.value !== 'var' || !vars) return null;
-        const end = closing(tokens, pos), [name, now] = (end > 0 ? source.slice(tokens[pos].index + 1, tokens[end].index) : '').split(':').map(v => v.trim());
-        if (!/^--[^\s,()]+$/.test(name)) return null;
-        pos = end + 1;
-        if (!vars.includes(name)) vars.push(name);
-        return { type: 'Var', val: `u_var[${vars.indexOf(name)}]`, now };
-    }
-
-    function recall(name) {
-        const blend = name === 'texture' && tokens[pos + 2]?.value === ',';
-        const kept = memory?.[blend ? tokens[pos + 1].value : name];
-        if (!kept) return null;
-        if (blend) pos += 2;
-        const at = call('vec2');
-        return { type: 'Member', val: kept.part, left: { type: 'Call', val: blend ? 'g_blend' : 'g_state', args: [{ type: 'Var', val: `u_state[${kept.sheet}]` }, at.args.length > 1 ? at : at.args[0]] } };
-    }
-
-    function call(name) {
+    function call(name, groups, picks) {
+        if (memory?.[name]) return recall('g_state', memory[name], groups.flat());
         name = CALLS[name] || name;
-        consume();
-        const args = [];
-        let comma = true, at = false, other = -1;
-        while (peek() && peek().value !== ')') {
-            if (name === 'match' && !(args.length % 2) && peek().value === 'else' && tokens[pos + 1]?.value === ':') {
-                other = args.push(ZERO) - 1;
-                pos += 2;
-                continue;
-            }
-            const arg = parse();
-            if (name === 'gradient' && !comma && args.length > 1) {
-                if (args[args.length - 1].type === 'Stop') report('extra position');
-                else args.push({ type: 'Stop', left: args.pop(), right: arg });
-            } else if (at && !comma) {
-                let last = args.pop(), { items = [last] } = last;
-                items.push(arg);
-                args.push({ type: 'Call', val: 'vec' + items.length, args: items, items });
-            } else {
-                args.push(arg);
-            }
-            comma = peek()?.value === ',';
-            if (name === 'pick' && args.length === 1 && peek()?.value === ':') comma = at = true;
-            if (name === 'match' && args.length % 2 && peek()?.value === ':') comma = true;
-            if (comma) consume();
-        }
-        consume();
-        if (other >= 0) {
-            if (other === args.length - 2) args.splice(other, 1);
-            else report('misplaced else');
-        }
+        const args = groups.flatMap((items, i) => {
+            if (!i || items.length < 2) return items;
+            if (picks) return { type: 'Call', val: 'vec' + items.length, args: items };
+            if (name !== 'gradient') return items;
+            if (items.length > 2) report('extra position');
+            return { type: 'Stop', left: items[0], right: items[1] };
+        });
         if (name === 'rand' && !args.length && rand) return { type: 'Var', val: rand() };
-        if (name === 'pow' && args.length === 2) return { type: 'Bin', val: '**', left: args[0], right: args[1], group: true };
+        if (name === 'pow' && args.length === 2) return { type: 'Bin', val: '^', left: args[0], right: args[1], group: true };
         if (name === 'round' && args.length === 1) return { type: 'Call', val: 'floor', args: [{ type: 'Bin', val: '+', left: args[0], right: { type: 'Lit', val: '.5' } }] };
         if ((name === 'min' || name === 'max') && args.length > 2) return args.reduce((a, b) => ({ type: 'Call', val: name, args: [a, b] }));
-        return { type: 'Call', val: name, args, at };
+        return { type: 'Call', val: name, args, at: picks };
     }
+
+    const make = {
+        raw: RAW_CALL, text, call, report, isProduct, name: variable,
+        number: val => ({ type: 'Lit', val }),
+        member: (val, left) => ({ type: 'Member', val, left }),
+        prefix: (val, right) => !right ? ZERO : val === '-' && right.type === 'Lit' && right.val[0] !== '-' ? { type: 'Lit', val: '-' + right.val } : { type: 'Pre', val, right, product: isProduct(right) },
+        binary: (val, left, right, product) => !right || right === ZERO ? left : left === ZERO ? right
+            : { type: 'Bin', val, left, right, product: product || val === '^' && isProduct(left) },
+        group([n]) {
+            if (n?.type === 'Bin') n.group = true;
+            return n;
+        },
+        missing(t, before) {
+            if (t) report(`unexpected ${t.value}`);
+            else if (before && before.value !== '(') report(`trailing ${before.value}`);
+            return t ? ZERO : null;
+        },
+    };
 
     function gen(n, exp) {
         if (!n) return '';
@@ -266,8 +142,6 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             return cast(gen(n.left) + n.val, infer(n), exp);
         }
         if (n.type === 'Pre') {
-            if (!n.right) return gen(ZERO, exp);
-            if (n.val === '+') return gen(n.right, exp);
             const type = infer(n);
             let right = gen(n.right, type);
             if (right[0] === '-') right = ' ' + right;
@@ -318,7 +192,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         }
 
         const res = infer(n);
-        if (op === '**') {
+        if (op === '^') {
             const l = gen(n.left, res);
             const k = n.right.type === 'Lit' ? Number(n.right.val) : NaN;
             const whole = Number.isInteger(k);
@@ -387,7 +261,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             if (n.val === '~') return 'int';
             const right = infer(n.right);
             if (n.val === '!') return right.startsWith('bvec') ? right : 'bool';
-            return n.val === '-' && right === 'bool' ? 'float' : right;
+            return right === 'bool' ? 'float' : right;
         }
         if (n.type === 'Call') {
             const known = CALL_TYPES[n.val];
@@ -408,7 +282,6 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
         return number && !isVector(res) ? 'float' : res;
     }
 
-    const tree = parse();
-    stray();
+    const [tree] = parseMath(hexColors(code), make, null, true);
     return { type: infer(tree), code: exp => gen(tree, exp), scale: scales && scaleOf(tree) };
 }

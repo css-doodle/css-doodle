@@ -289,7 +289,7 @@ test('a quote or paren in a comment does not end a @pattern or @scene body', () 
     for (let name of ['paint', 'pattern', 'scene', 'scene400', 'paint2x3', 'pattern2x3']) {
         let rules = parseCss(`background: @${name}(\n  /* don't (fill */\n  fill: #fff;\n); color: red;`);
         assert.deepEqual(rules.map(r => r.property), ['background', 'color'], name);
-        assert.equal(rules[0].value[0][0].arguments[0].values[0].value, "/* don't (fill */\n  fill: #fff;");
+        assert.equal(rules[0].value[0][0].arguments[0].values[0].value, name.startsWith('scene') ? 'fill: #fff;' : "/* don't (fill */\n  fill: #fff;");
     }
     // a url keeps its //
     let [doodle] = parseCss(`background: @doodle(background: url(//a.b/c.png));`);

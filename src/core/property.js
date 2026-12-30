@@ -1,4 +1,5 @@
 import parseValueGroup from '../parser/parse-value-group.js';
+import parseCompoundValue from '../parser/parse-compound-value.js';
 import parseGrid from '../parser/parse-grid.js';
 import generateShape, { shapeWarnings } from '../generator/shapes.js';
 
@@ -7,6 +8,7 @@ import { getPreset } from './preset-size.js';
 import { addAlias } from '../lib/fn.js';
 import { isEmpty } from '../lib/type.js';
 import { memo } from '../lib/cache.js';
+import { css } from '../lib/tagged-template.js';
 
 function resolvePlace(value) {
     let x, y, rest = [], safe = false;
@@ -71,8 +73,15 @@ function formatGap(value) {
             gap.push(ruleWidths[width] || width);
         }
     }
-    return { gap: gap.join(' '), rowRule, columnRule };
+    return (gap.length ? `gap:${gap.join(' ')};` : '') + (rowRule && `row-rule:${rowRule};column-rule:${columnRule};`);
 }
+
+function isBareNumber(value) {
+    let { value: num, unit } = parseCompoundValue(value);
+    return num !== undefined && unit === undefined;
+}
+
+const inDegrees = value => isBareNumber(value) ? value + 'deg' : value;
 
 const Property = Object.create(null);
 
@@ -113,16 +122,17 @@ Property.place = (value, { extra, count }) => {
 };
 
 Property.grid = (value, options) => {
-    let result = {
-        clip: true,
-        p3d: false,
-    };
+    let rules = [], result = { rules };
+    let add = (selector, rule) => rules.push([selector, rule]);
     let temp = parseValueGroup(value, SPACE).map(item => {
-        if (/^row$/i.test(item)) result.flex = 'row';
-        else if (/^col$/i.test(item)) result.flex = 'column';
-        else if (/^border(:|$)/i.test(item)) result.border = '1px solid ' + (item.split(':')[1] || '');
-        else if (/^no-*clip$/i.test(item)) result.clip = false;
-        else if (/^p3d$/i.test(item)) result.p3d = true;
+        if (/^(row|col)$/i.test(item)) {
+            add(':container', 'display:flex;');
+            add('cell', 'flex: 1;');
+            if (/^col/i.test(item)) add(':container', 'flex-direction:column;');
+        }
+        else if (/^border(:|$)/i.test(item)) add(':host', `border: 1px solid ${item.split(':')[1] || ''};`);
+        else if (/^no-*clip$/i.test(item)) add(':host', 'contain:none;');
+        else if (/^p3d$/i.test(item)) add(':container', 'transform-style:preserve-3d;');
         else {
             result.grid ??= parseGrid(item, options.maxGrid);
             return item;
@@ -136,28 +146,36 @@ Property.grid = (value, options) => {
         verbose: true
     });
     for (let { group, value } of groups) {
-        switch (group) {
-            case '+': result.scale = value; break;
-            case '~': result.translate = value; break;
-            case '_': Object.assign(result, formatGap(value)); break;
-            case '|': result.backdropFilter = value; break;
-            case '^': result.enlarge = parseValueGroup(value, SPACE); break;
-            case '∆': result.persp = parseValueGroup(value, SPACE); break;
-            case '*': {
-                let [head, ...rest] = parseValueGroup(value, SPACE);
-                if (head === 'h') result.hueRotate = rest.join(' ');
-                else result.rotate = value;
+        let parts = parseValueGroup(value, SPACE), [head, ...rest] = parts;
+        if (group === '/' && result.size === undefined) {
+            result.size = Property.size(value, options);
+            let [w, h = w] = parseValueGroup(value).map(v => /^([\d.]+)([a-z]+)$/i.exec(v));
+            if (w && h && w[2] === h[2]) result.aspect = w[1] / h[1];
+        }
+        else if (value) switch (group) {
+            case '/': add(':host', `background:${value};`); break;
+            case '+': add(':container', `scale:${value};`); break;
+            case '~': add(':container', `translate:${value};`); break;
+            case '_': add(':container', formatGap(value)); break;
+            case '|': add('bd', `backdrop-filter: ${value};`); break;
+            case 'ß': add(':host', `border: ${formatBorder(value)};`); break;
+            case '∆':
+                add(':host', `perspective:${head};`);
+                if (rest.length) add(':host', `perspective-origin:${rest.join(' ')};`);
+                break;
+            case '^': {
+                let [width, height = width] = parts.map(v => `calc(${v} ${isBareNumber(v) ? '*' : '+'} 100%)`);
+                add(':container', css`
+                    width: ${width};
+                    height: ${height};
+                    left: calc((100% - ${width}) / 2);
+                    top: calc((100% - ${height}) / 2);
+                `);
                 break;
             }
-            case '/':
-                if (result.size === undefined) {
-                    result.size = Property.size(value, options);
-                    let [w, h = w] = parseValueGroup(value).map(v => /^([\d.]+)([a-z]+)$/i.exec(v));
-                    if (w && h && w[2] === h[2]) result.aspect = w[1] / h[1];
-                }
-                else result.fill = value;
-                break;
-            case 'ß': result.border = formatBorder(value); break;
+            case '*':
+                if (head === 'h') add(':host', `filter:hue-rotate(${inDegrees(rest.join(' '))});`);
+                else add(':container', `rotate:${parts.with(-1, inDegrees(parts.at(-1))).join(' ')};`);
         }
     }
     return result;

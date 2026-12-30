@@ -1,4 +1,4 @@
-import { isSafari } from '../lib/browser.js';
+import { drawInto, isSafari } from '../lib/browser.js';
 import { decodeInside } from '../lib/svg.js';
 
 export default async function svgToPng(svg, width, height, scale) {
@@ -11,7 +11,7 @@ export default async function svgToPng(svg, width, height, scale) {
 
     let dpr = scale === 1 ? devicePixelRatio : 1;
     let canvas = new OffscreenCanvas(width * dpr, height * dpr);
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    drawInto(canvas, img);
 
     let blob = canvas.width && canvas.height ? await canvas.convertToBlob() : null;
     return { blob, 'source': source };

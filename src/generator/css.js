@@ -8,7 +8,6 @@ import { NAME_CHAR } from '../parser/tokenizer.js';
 import createRandom from '../core/random.js';
 import seedrandom from '../lib/seedrandom.js';
 import { timePrefix, timeKeyframes, timeProperties } from '../core/uniforms.js';
-import gridStyleRules from './grid-style.js';
 
 import { cellId, isTreeGrid, cellVariables } from '../lib/cell.js';
 import { placeholder, hasPlaceholder, placeholderId, RE_PLACEHOLDER } from '../lib/placeholder.js';
@@ -153,9 +152,9 @@ function compileFunc(node) {
         let [name, ...value] = node.arguments.map(arg => compileArgument(arg, node));
         compiled = (frame, extra) => {
             let vars = frame.contextVariable;
-            if (!name || !vars && value.length) return { value: '' };
+            if (!name) return { value: '' };
             let id = name(frame, extra), key = '--' + id, argument = /^\d/.test(id);
-            if (argument && vars) vars = vars[ARGUMENTS] ??= {};
+            if (argument) vars = vars[ARGUMENTS] ??= {};
             if (value.length) {
                 vars[key] = value.map(arg => arg(frame, extra)).join(',');
                 if (!argument && frame.calcContext) {
@@ -164,7 +163,7 @@ function compileFunc(node) {
                 }
                 return { value: '' };
             }
-            if (!vars || argument && vars[key] === undefined) vars = frame.env.rules.scopedVars(frame.cell.uid);
+            if (argument && vars[key] === undefined) vars = frame.env.rules.scopedVars(frame.cell.uid);
             return { value: vars[key] ?? '' };
         };
     } else if (typeof fn !== 'function') {
@@ -522,7 +521,7 @@ class Rules {
 
     calcContext(cell, contextVariable, extra, css) {
         let group = this.scopedVars(cell.uid);
-        let context = extra ? cellContext(cell, extra) : Object.create(defaultContext);
+        let context = cellContext(cell, extra);
         for (let name in group) context[name.slice(2)] = this.groupVar(name, group, css);
         for (let name in contextVariable) context[name.slice(2)] = contextVariable[name];
         return context;
@@ -666,7 +665,7 @@ class Rules {
         let extra, origin, named;
         let group = [], live = [];
         let byRef = property !== undefined && !/^(content|@grid|@gap)$/.test(property) && !isSpecialSelector(selector);
-        let frame = { cell, env, contextVariable: context || {}, selector, property, byRef };
+        let frame = { cell, env, contextVariable: context, selector, property, byRef };
         for (let v of value) {
             let composed = compileValue(v)(frame);
             if (composed.value) {
@@ -816,19 +815,14 @@ class Rules {
                     rule = host && transformed.size || '';
                     if (host || !this.grid) {
                         if (!host) this.addRule(':host', transformed.size);
-                        gridStyleRules(transformed, (s, r) => this.addRule(s, r));
+                        for (let [s, r] of transformed.rules) this.addRule(s, r);
                     }
                     this.grid = cell.grid;
                     break;
                 }
                 case 'gap': {
                     rule = '';
-                    if (transformed.gap) {
-                        this.addRule(':container', `gap:${transformed.gap};`);
-                    }
-                    if (transformed.rowRule) {
-                        this.addRule(':container', `row-rule:${transformed.rowRule};column-rule:${transformed.columnRule};`);
-                    }
+                    this.addRule(':container', transformed);
                     this.isGapSet = true;
                     break;
                 }

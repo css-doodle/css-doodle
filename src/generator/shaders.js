@@ -1,3 +1,4 @@
+import { drawInto } from '../lib/browser.js';
 import { hash, lerp } from '../lib/math.js';
 import { glsl } from '../lib/tagged-template.js';
 
@@ -123,8 +124,7 @@ function uploadTexture(gl, image) {
     let src = image;
     if (image.width > MAX_TEXTURE_SIZE || image.height > MAX_TEXTURE_SIZE) {
         const scale = Math.min(MAX_TEXTURE_SIZE / image.width, MAX_TEXTURE_SIZE / image.height);
-        src = new OffscreenCanvas(image.width * scale, image.height * scale);
-        src.getContext('2d').drawImage(image, 0, 0, src.width, src.height);
+        src = drawInto(new OffscreenCanvas(image.width * scale, image.height * scale), image);
     }
 
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);

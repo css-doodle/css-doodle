@@ -24,10 +24,10 @@ test('a custom root block gets a value field', () => {
 
 test('statements', () => {
     assert.deepEqual(parseSvg('viewBox: 0 0 0 10'), svg(
-        statement('viewBox', '0 0 0 10', { detail: { value: [0, 0, 0, 10] } })
+        statement('viewBox', '0 0 0 10')
     ));
     assert.deepEqual(parseSvg('viewBox: 0 0 10 10 padding .2'), svg(
-        statement('viewBox', '0 0 10 10 padding .2', { detail: { value: [0, 0, 10, 10], padding: .2 } })
+        statement('viewBox', '0 0 10 10 padding .2')
     ));
     assert.deepEqual(parseSvg('circle { cx: 5; cy: 5 }'), svg(
         block('circle', [statement('cx', '5'), statement('cy', '5')])
@@ -268,15 +268,6 @@ test('names keep the case they are written in', () => {
             statement('style --myProp', '2'),
             statement('id', 'myId'),
         ])
-    ));
-});
-
-test('viewBox detail keeps fewer numbers and the padding after them', () => {
-    assert.deepEqual(parseSvg('viewBox: 10 p 2'), svg(
-        statement('viewBox', '10 p 2', { detail: { value: [10], p: 2 } })
-    ));
-    assert.deepEqual(parseSvg('viewBox: 10 5'), svg(
-        statement('viewBox', '10 5', { detail: { value: [10, 5] } })
     ));
 });
 

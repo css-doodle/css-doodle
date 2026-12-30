@@ -382,7 +382,11 @@ test('viewBox shorthands', () => {
     assert.equal(svg('viewBox: 10'), `<svg ${NS} viewBox="0 0 10 10"></svg>`);
     assert.equal(svg('viewBox: 10 5'), `<svg ${NS} viewBox="0 0 10 5"></svg>`);
     assert.equal(svg('viewBox: 10 p 1'), `<svg ${NS} viewBox="-1 -1 12 12"></svg>`);
+    assert.equal(svg('viewBox: 0, 0, 10, 10 padding .5'), `<svg ${NS} viewBox="-0.5 -0.5 11 11"></svg>`);
     assert.equal(svg('viewBox: -5 -5 10 10'), `<svg ${NS} viewBox="-5 -5 10 10"></svg>`);
+    assert.equal(svg('viewBox: 0 0 40 20, width: 100%'), `<svg ${NS} viewBox="0 0 40 20"></svg>`);
+    assert.equal(svg('viewBox: 40 20 p none'), `<svg ${NS} viewBox="0 0 40 20"></svg>`);
+    assert.equal(svg('viewBox: "0 0 40 20"'), `<svg ${NS} viewBox="0 0 40 20"></svg>`);
 });
 
 test('elements beside svg {} join it', () => {

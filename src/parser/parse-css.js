@@ -2,7 +2,6 @@ import { scan, textOf, itemsOf, Token } from './tokenizer.js';
 import { namesOf, rowsOf } from './parse-body.js';
 import { RE_NAME_TOKEN, tokenEnd, adjacent, isNamePart, isNameStart, tokensOf } from './css-tokens.js';
 import expandFunctions, { warn, solidAt } from './expand-functions.js';
-import parseVar from './parse-var.js';
 import parseSvg from './parse-svg.js';
 import svgSourceOf from './svg-source.js';
 import { isSpecialSelector } from '../lib/selector.js';
@@ -239,11 +238,11 @@ function finishFunc(cur, name, end, isCalc, index, shaped, body) {
     else {
         if (next?.index === end && next.isSymbol('(')) {
             cur.next();
-            if (body || composable(name)) {
+            let svg = /^@svg$/i.test(name), raw = name === '@raw', scene = name.startsWith('@scene');
+            if (!scene && (body || composable(name))) {
                 func.arguments = parseDoodleBody(cur, end + 1, name);
             } else {
-                let svg = /^@svg$/i.test(name), raw = name === '@raw';
-                let closed = parseArguments(cur, shaped || readsShape(name), svg || raw, name);
+                let closed = parseArguments(cur, shaped || readsShape(name) || scene, svg || raw || scene, name, scene);
                 func.arguments = closed.args;
                 if (raw) closed.args.forEach(arg => arg.cluster = true);
                 if (closed.at) func.at = true;
@@ -290,7 +289,7 @@ function readVarName(cur) {
     return name;
 }
 
-function parseArguments(cur, copying, whole, name) {
+function parseArguments(cur, copying, whole, name, scene) {
     let args = [];
     let values = [];
     let buf = '';
@@ -336,7 +335,7 @@ function parseArguments(cur, copying, whole, name) {
                 && /\s/.test(cur.source.slice(tokenEnd(last), tok.index))) {
             buf += ' ';
         }
-        if (tok.isSymbol('@', '$')) {
+        if (scene ? !quote && tok.isSymbol('@') : tok.isSymbol('@', '$')) {
             let link = /^@(calc)?$/.test(name) && /[a-z]\w*\.$/i.test(buf);
             if (link) buf += '(';
             flush(true);
@@ -396,6 +395,10 @@ function parseArguments(cur, copying, whole, name) {
         last = tok;
     }
     warn(cur.ctx, 'unclosed (', head?.pos);
+    if (scene) {
+        flush();
+        pushArgument();
+    }
     return { args, end: cur.source.length };
 }
 
@@ -431,63 +434,25 @@ function wrapsWhole(values, open) {
 }
 
 function parseDoodleBody(cur, start, name) {
-    let expand = name.startsWith('@scene');
     let paren = 0;
     let quote = false;
     let end = cur.source.length;
     let head = cur.peek();
-    let values = [], blocks = [], from = start, mark = cur.i, quoted = new Set();
-    const cut = to => {
-        values.push(Node.text(substitutePi(cur.source, from, to, quoted)));
-        from = to;
-    };
+    let quoted = new Set();
     while (!cur.end()) {
-        let tok = cur.peek();
-        if (expand && !quote) {
-            if (tok.isSymbol('@')) {
-                cut(tok.index);
-                values.push(parseFunc(cur));
-                from = tokenEnd(cur.tokens[cur.i - 1]);
-                continue;
-            }
-            if (tok.isSymbol('{')) {
-                cut(tok.index + 1);
-                let text = textOf(cur.tokens.slice(mark, cur.i));
-                let count = !blocks.at(-1)?.[2] && COPIES.exec(text);
-                blocks.push([values, count?.[1], ARMS.test(text)]);
-                values = [];
-            } else if (tok.isSymbol('}') && blocks.length) {
-                cut(tok.index);
-                let [outer, count] = blocks.pop();
-                if (count && values.some(v => v.type === 'func')) {
-                    values = [repeat(count, [Node.text('{'), ...values, Node.text('}')])];
-                }
-                values = outer.concat(values);
-            }
-            if (tok.isSymbol('{', '}', ';')) mark = cur.i + 1;
-        }
+        let tok = cur.next();
         quote = tok.opens ?? quote;
         if (quote) {
             if (tok.isSymbol('π')) quoted.add(tok.index);
         } else if (tok.isSymbol('(')) {
             paren++;
-        } else if (tok.isSymbol(')')) {
-            if (!paren) {
-                end = tok.index;
-                cur.next();
-                break;
-            }
-            paren--;
+        } else if (tok.isSymbol(')') && !paren--) {
+            end = tok.index;
+            break;
         }
-        cur.next();
     }
     if (end === cur.source.length) {
         warn(cur.ctx, 'unclosed (', head?.pos);
-    }
-    if (expand) {
-        cut(end);
-        while (blocks.length) values = blocks.pop()[0].concat(values);
-        if (values.some(v => v.type === 'func')) return [Node.argument(values)];
     }
     let body = cur.source.slice(start, end);
     if (!name.startsWith('@doodle')) body = substitutePi(cur.source, start, end, quoted);
@@ -562,26 +527,25 @@ function parseUse(cur) {
             ctx.addons.push(node.value);
             continue;
         }
-        for (let p of parseVar(node.value)) {
-            let names = [p, ...p.fallback || []].map(n => n.name);
-            let name = names.find(read) ?? names.at(-1);
-            let rule = read(name);
-            if (!rule) {
-                if (rule === '') warn(ctx, 'empty ' + name, pos);
-                continue;
-            }
-            if (ctx.using.includes(name)) {
-                warn(ctx, 'recursive ' + name, pos);
-                continue;
-            }
-            ctx.using.push(name);
-            let defs = ctx.defs;
-            try {
-                statements.push(...parseBlockBody(new Cursor(expandFunctions(rule, ctx), ctx), true));
-            } catch (e) {}
-            ctx.defs = defs;
-            ctx.using.pop();
+        let names = /^var\(/.test(node.value) && node.value.match(/--[^\s,()]+/g);
+        if (!names) continue;
+        let name = names.find(read) ?? names.at(-1);
+        let rule = read(name);
+        if (!rule) {
+            if (rule === '') warn(ctx, 'empty ' + name, pos);
+            continue;
         }
+        if (ctx.using.includes(name)) {
+            warn(ctx, 'recursive ' + name, pos);
+            continue;
+        }
+        ctx.using.push(name);
+        let defs = ctx.defs;
+        try {
+            statements.push(...parseBlockBody(new Cursor(expandFunctions(rule, ctx), ctx), true));
+        } catch (e) {}
+        ctx.defs = defs;
+        ctx.using.pop();
     }
     return statements;
 }

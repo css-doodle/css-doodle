@@ -781,6 +781,9 @@ test('a unit on a number is written out as CSS math', () => {
     assert.equal(css('3 * -.1s'), 'calc(3 * (0.1s * -1))');
     assert.equal(css('var(--t) / 10 * 1deg'), 'calc((var(--t) / 10) * 1deg)');
     assert.equal(css('var(--t)2deg'), 'calc((var(--t) * 2) * 1deg)');
+    assert.equal(css('3 + 6px:'), 'calc(3 + 6px)');
+    assert.equal(css('3 + 6;'), 3);
+    assert.equal(css('(3 + 1).x'), 0);
     // a word the context defines is a product
     assert.equal(css('3s', { s: 2 }), 6);
     assert.equal(css('2x ^ 2', { x: 3 }), 18);

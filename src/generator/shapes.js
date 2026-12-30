@@ -182,7 +182,7 @@ function createShapePoints(props, lo, hi, raw) {
     let pairs = pairsOf(props.points);
     let vertices = pairs && pairs.map(p => p.map(v => evaluate(v, props) || 0));
     if (vertices) props = { ...props, points: String(vertices.length) };
-    let sampled = !raw && isEmpty(props.points || props.split) && !props.blocks && !props.text && !props.path;
+    let sampled = !raw && isEmpty(props.points || props.split) && !props.blocks;
     let lists = {}, count = 1, contours = [], index = [], counts = [];
     for (let k of ['points', 't', 'r', 'x', 'y', 'rotate', 'grow']) {
         let v = props.steps?.find(([s, t]) => s == k && t.includes(','))?.[1] ?? props[k];

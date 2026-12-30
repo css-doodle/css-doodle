@@ -8,13 +8,15 @@ import property, { placeShared } from '../../src/core/property.js';
 const grid = input => property.grid(input, { isSpecialSelector: true, maxGrid: 64 * 64 });
 
 const one = { count: 1, ratio: 1, x: 1, y: 1, z: 1 };
-const base = { clip: true, p3d: false, grid: one };
+const base = { rules: [], grid: one };
+const full = 'width:100%;height:100%;';
+const rules = input => grid(input).rules.map(([selector, rule]) => selector + ' ' + rule.replace(/\s+/g, ' ').trim());
 
 test('grid: dimensions, size and fill', () => {
     assert.deepEqual(grid('1/ 100px'), { ...base, size: 'width:100px;height:100px;', aspect: 1 });
     assert.deepEqual(grid('1 / 100%'), { ...base, size: 'width:100%;height:100%;' });
-    assert.deepEqual(grid('1 / 100% / #fff'), { ...base, size: 'width:100%;height:100%;', fill: '#fff' });
-    assert.deepEqual(grid('1/100%/#fff'), { ...base, size: 'width:100%;height:100%;', fill: '#fff' });
+    assert.deepEqual(grid('1 / 100% / #fff'), { ...base, size: full, rules: [[':host', 'background:#fff;']] });
+    assert.deepEqual(grid('1/100%/#fff'), { ...base, size: full, rules: [[':host', 'background:#fff;']] });
     assert.deepEqual(grid('32/100px').grid, { x: 32, y: 32, z: 1, count: 1024, ratio: 1 });
     assert.equal(grid('1 / 900px 600px').aspect, 1.5);
     assert.equal(grid('1 / 90vw 600px').aspect, undefined);
@@ -22,47 +24,38 @@ test('grid: dimensions, size and fill', () => {
 
 test('grid: aspect ratio in the size', () => {
     assert.deepEqual(grid('1 / 100% auto (3/2) / #fff'), {
-        ...base, size: 'width:100%;height:auto;aspect-ratio: 3/2;', fill: '#fff',
+        ...base, size: 'width:100%;height:auto;aspect-ratio: 3/2;', rules: [[':host', 'background:#fff;']],
     });
     assert.deepEqual(grid('1 / 100% auto .5 / #fff'), {
-        ...base, size: 'width:100%;height:auto;aspect-ratio: calc(.5);', fill: '#fff',
+        ...base, size: 'width:100%;height:auto;aspect-ratio: calc(.5);', rules: [[':host', 'background:#fff;']],
     });
     assert.deepEqual(grid('1 / 100% auto var(--s) / #fff'), {
-        ...base, size: 'width:100%;height:auto;aspect-ratio: calc(var(--s));', fill: '#fff',
+        ...base, size: 'width:100%;height:auto;aspect-ratio: calc(var(--s));', rules: [[':host', 'background:#fff;']],
     });
 });
 
 test('grid: clip and p3d flags in any position', () => {
-    assert.deepEqual(grid('1 no-clip'), { ...base, clip: false });
-    assert.deepEqual(grid('1 noclip p3d'), { ...base, clip: false, p3d: true });
-    assert.deepEqual(grid('noclip p3d 1 / 100%'), {
-        ...base, clip: false, p3d: true, size: 'width:100%;height:100%;',
-    });
+    assert.deepEqual(rules('1 no-clip'), [':host contain:none;']);
+    assert.deepEqual(rules('1 noclip p3d'), [':host contain:none;', ':container transform-style:preserve-3d;']);
+    assert.deepEqual(rules('noclip p3d 1 / 100%'), [':host contain:none;', ':container transform-style:preserve-3d;']);
+    assert.equal(grid('noclip p3d 1 / 100%').size, full);
 });
 
 test('grid: flex direction', () => {
-    assert.deepEqual(grid('row 1 / 100%'), { ...base, flex: 'row', size: 'width:100%;height:100%;' });
-    assert.deepEqual(grid('col 1 / 100%'), { ...base, flex: 'column', size: 'width:100%;height:100%;' });
+    assert.deepEqual(rules('row 1 / 100%'), [':container display:flex;', 'cell flex: 1;']);
+    assert.deepEqual(rules('col 1 / 100%'), [':container display:flex;', 'cell flex: 1;', ':container flex-direction:column;']);
 });
 
 test('grid: transform commands', () => {
-    let expected = {
-        ...base,
-        size: 'width:100%;height:100%;',
-        scale: '1',
-        enlarge: ['.5'],
-        rotate: 'x 10deg',
-        translate: '10px 10px',
-        persp: ['100px', '50%'],
-    };
-    assert.deepEqual(grid('1 / 100% + 1 ^.5 * x 10deg ~ 10px 10px ∆ 100px 50%'), expected);
-    assert.deepEqual(grid('1/100%+1^.5 1 *x 10deg ~10px 10px ∆100px 50%'), {
-        ...expected, enlarge: ['.5', '1'],
-    });
+    let enlarge = (w, h) => `:container width: calc(${w} * 100%); height: calc(${h} * 100%); left: calc((100% - calc(${w} * 100%)) / 2); top: calc((100% - calc(${h} * 100%)) / 2);`;
+    let expected = size => [
+        ':container scale:1;', size, ':container rotate:x 10deg;', ':container translate:10px 10px;',
+        ':host perspective:100px;', ':host perspective-origin:50%;',
+    ];
+    assert.deepEqual(rules('1 / 100% + 1 ^.5 * x 10deg ~ 10px 10px ∆ 100px 50%'), expected(enlarge('.5', '.5')));
+    assert.deepEqual(rules('1/100%+1^.5 1 *x 10deg ~10px 10px ∆100px 50%'), expected(enlarge('.5', '1')));
     // a second * command rotates the hue
-    assert.deepEqual(grid('1 / 100% *10deg *h 10deg'), {
-        ...base, size: 'width:100%;height:100%;', rotate: '10deg', hueRotate: '10deg',
-    });
+    assert.deepEqual(rules('1 / 100% *10deg *h 10deg'), [':container rotate:10deg;', ':host filter:hue-rotate(10deg);']);
 });
 
 test('grid: ß border command', () => {
@@ -83,15 +76,13 @@ test('grid: ß border command', () => {
         ['1 ß 1px solid var(--border)', '1px solid var(--border)'],
         ['1 ß 1px var(--solid-width)', '1px var(--solid-width) solid'],
     ]) {
-        assert.deepEqual(grid(input), { ...base, border }, input);
+        assert.deepEqual(rules(input), [`:host border: ${border};`], input);
     }
 });
 
 test('grid: the border flag matches only a standalone token', () => {
-    assert.deepEqual(grid('1 / 100% / var(--border-color)'), {
-        ...base, size: 'width:100%;height:100%;', fill: 'var(--border-color)',
-    });
-    assert.deepEqual(grid('1 border:red'), { ...base, border: '1px solid red' });
+    assert.deepEqual(rules('1 / 100% / var(--border-color)'), [':host background:var(--border-color);']);
+    assert.deepEqual(rules('1 border:red'), [':host border: 1px solid red;']);
 });
 
 test('grid: _ gap command', () => {
@@ -101,7 +92,7 @@ test('grid: _ gap command', () => {
         ['1 _2', '2px'],
         ['1 _1em 2em', '1em 2em'],
     ]) {
-        assert.deepEqual(grid(input), { ...base, gap, rowRule: '', columnRule: '' }, input);
+        assert.deepEqual(rules(input), [`:container gap:${gap};`], input);
     }
 });
 
@@ -124,13 +115,13 @@ test('grid: _ gap command with a rule', () => {
         ['1 _red', '1px', 'red solid 1px'],
         ['1 _thick red', '5px', 'thick red solid'],
     ]) {
-        assert.deepEqual(grid(input), { ...base, gap, rowRule, columnRule }, input);
+        assert.deepEqual(rules(input), [`:container gap:${gap};row-rule:${rowRule};column-rule:${columnRule};`], input);
     }
 });
 
 test('grid: | backdrop filter command', () => {
-    assert.deepEqual(grid('1 | @svg-filter()'), { ...base, backdropFilter: '@svg-filter()' });
-    assert.deepEqual(grid('1 | blur(2px)'), { ...base, backdropFilter: 'blur(2px)' });
+    assert.deepEqual(rules('1 | @svg-filter()'), ['bd backdrop-filter: @svg-filter();']);
+    assert.deepEqual(rules('1 | blur(2px)'), ['bd backdrop-filter: blur(2px);']);
 });
 
 // --- @size ---

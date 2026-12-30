@@ -16,7 +16,7 @@ function shapeOf(text, value, lower) {
     id ||= after;
     let node = { name, id, count, rows: [], children: [] };
     for (let r of value) {
-        if (lower && r.arms) lower(node, r);
+        if (r.arms) lower(node, r);
         else if (count && r.copy) (node.copies ||= []).push(r);
         else if (r.rows) node.children.push(r);
         else node.rows.push(r);
