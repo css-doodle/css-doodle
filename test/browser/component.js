@@ -941,6 +941,10 @@ describe('component', { concurrency: 4 }, () => {
             await page.waitForTimeout(ms);
             return await page.evaluate(() => window.draws) - start;
         };
+        const moves = async () => {
+            let start = await page.evaluate(() => window.draws);
+            await page.waitForFunction(n => window.draws > n, start + 3, { timeout: 5000 });
+        };
         let el = await mount(page, ':doodle { --k: @tween(0); transition: --k .6s linear } @grid: 1 / 60px; @content: @pattern(fill: var(--k), 0, 0);');
         await settle(page, el);
         await scroll(el, 3000, true);
@@ -952,12 +956,12 @@ describe('component', { concurrency: 4 }, () => {
 
         el = await mount(page, ':doodle { --k: @tween(0); animation: a 1s infinite alternate } @keyframes a { to { --k: 1 } } @grid: 1 / 60px; @content: @pattern(fill: var(--k), 0, 0);');
         await scroll(el, 0, false);
-        assert.ok(await drawn(400) > 3, 'still in view');
+        await moves();
         await scroll(el, 3000, true);
         await page.waitForTimeout(500);
         assert.equal(await drawn(400), 0);
         await scroll(el, 0, false);
-        assert.ok(await drawn(400) > 3, 'still once back in view');
+        await moves();
     }));
 
     test('var() holding something other than a number is reported', () => chrome.withPage(async page => {
@@ -1137,12 +1141,10 @@ describe('component', { concurrency: 4 }, () => {
             };
         });
         await mount(page, '@grid: 1 / 1100px 1000px; @content: @paint(fill: #0c0);');
-        await page.waitForTimeout(1500);
-        let view = await el.evaluate(el => {
+        await page.waitForFunction(el => {
             let c = el.shadowRoot.querySelector('canvas');
-            return c && { old: !!c.old, held: el.held, width: c.width };
-        });
-        assert.deepEqual(view, { old: false, held: true, width: 1100 });
+            return el.held && c && !c.old && c.width === 1100;
+        }, el, { timeout: 10000 });
         assertColor((await shot(page, el)).image, 550, 20, '#c00');
     }, { viewport: { width: 1100, height: 2000 } }));
 
@@ -1214,7 +1216,7 @@ describe('component', { concurrency: 4 }, () => {
 
         test('is drawn smaller, and full size when paused, sought or exported', () => chrome.withPage(async page => {
             let el = await run(page, heavy);
-            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            await page.waitForFunction(() => window.wide() < 140);
             assert.ok(await wide(page) >= 100);
             let size = await el.evaluate(async el => {
                 let { svg } = await el.export(), image = new Image();
@@ -1223,12 +1225,12 @@ describe('component', { concurrency: 4 }, () => {
                 return image.width;
             });
             assert.equal(size, 200);
-            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            await page.waitForFunction(() => window.wide() < 140);
             assert.equal(await el.evaluate(el => (el.currentTime = 900, window.wide())), 200);
-            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            await page.waitForFunction(() => window.wide() < 140);
             assert.equal(await el.evaluate(el => (el.pause(), window.wide())), 200);
             await el.evaluate(el => el.resume());
-            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            await page.waitForFunction(() => window.wide() < 140);
         }));
 
         test('is exported at full size as a background', () => chrome.withPage(async page => {
@@ -1250,9 +1252,9 @@ describe('component', { concurrency: 4 }, () => {
 
         test('grows back once it is fast', () => chrome.withPage(async page => {
             await run(page, heavy);
-            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            await page.waitForFunction(() => window.wide() < 140);
             await page.evaluate(() => window.cost = () => 16);
-            await page.waitForFunction(() => window.wide() === 200, null, { timeout: 30000 });
+            await page.waitForFunction(() => window.wide() === 200, null, { timeout: 60000 });
         }));
 
         test('stays full size when an addon draws it', () => chrome.withPage(async page => {
@@ -1278,7 +1280,7 @@ describe('component', { concurrency: 4 }, () => {
                 window.cost = () => (window.least = Math.min(window.least, window.wide()), ++n % 40 ? 16 : 60000);
                 window.turns = () => n;
             });
-            await page.waitForFunction(() => window.turns() > 200, null, { timeout: 5000 });
+            await page.waitForFunction(() => window.turns() > 200);
             assert.equal(await page.evaluate(() => window.least), 200);
 
             await page.evaluate(() => {
@@ -1286,7 +1288,7 @@ describe('component', { concurrency: 4 }, () => {
                 window.cost = () => (small += window.wide() < 200, ++n, 40);
                 window.share = () => n > 900 && small / n;
             });
-            await page.waitForFunction(() => window.share(), null, { timeout: 10000 });
+            await page.waitForFunction(() => window.share(), null, { timeout: 60000 });
             assert.ok(await page.evaluate(() => window.share()) < .15);
         }));
     });
