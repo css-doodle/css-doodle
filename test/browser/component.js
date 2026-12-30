@@ -860,6 +860,31 @@ describe('component', { concurrency: 4 }, () => {
         assertColor(image, 30, 30, '#f00');
     }));
 
+    test('var() draws again in the one cell whose own rules change it, also after a resize and next to another image', () => chrome.withPage(async page => {
+        for (let code of [
+            '--k: 0; &:hover { --k: 1 } @content: @pattern(fill: var(--k), 0, 0);',
+            '--k: @tween(0); transition: --k .2s; &:hover { --k: 1 } background: @pattern(fill: var(--k), 0, 0);',
+            '--k: 0; &:hover { --k: 1 } ::after { content: ""; position: absolute; inset: 0; background: @pattern(fill: var(--k), 0, 0) }',
+            '--k: 0; &:hover { --k: 1 } background: @pattern(fill: var(--k), 0, 0); @content: @pattern(fill: vec4(0));',
+        ]) {
+            let el = await mount(page, `@grid: 2x1 / 100% 60px; ${code}`);
+            await el.evaluate(el => el.style.cssText = 'display: block; width: 160px');
+            await settle(page, el);
+            await el.evaluate(el => el.style.width = '120px');
+            await page.waitForTimeout(300);
+            await el.hover({ position: { x: 90, y: 30 } });
+            await page.waitForTimeout(400);
+            let { image } = await shot(page, el);
+            assertColor(image, 30, 30, '#000');
+            assertColor(image, 90, 30, '#f00');
+            await el.evaluate(el => el.remove());
+            await page.mouse.move(399, 399);
+        }
+        let el = await mount(page, '@grid: 1 / 60px; --k: @tween(0); animation: a .2s .5s forwards; @keyframes a { to { --k: 1 } } background: @pattern(fill: var(--k), 0, 0);');
+        await page.waitForTimeout(900);
+        assertColor((await shot(page, el)).image, 30, 30, '#f00');
+    }));
+
     test('@tween(0) moves a var() through the values between in an animation, on the doodle or on each cell', () => chrome.withPage(async page => {
         for (let code of [
             ':doodle { --k: @tween(0); animation: a 1s linear -.25s paused } @grid: 1 / 60px;',

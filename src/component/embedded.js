@@ -198,6 +198,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     }
     let element = elements[0];
     if (!element) return;
+    let own = element.localName === 'cell';
 
     const measure = () => {
         if (target.pseudo) {
@@ -239,7 +240,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                 if (!views) {
                     views = elements.map(el => {
                         let view = document.createElement('canvas');
-                        el.replaceChildren(view);
+                        el.replaceChildren(view, ...own ? el.querySelectorAll(':scope > i') : []);
                         return view;
                     });
                     out = live && !drawing.atlas && views[0].getContext('bitmaprenderer');
@@ -376,7 +377,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     }
 
     const listen = () => {
-        let probe = host.shadowRoot.appendChild(document.createElement('i')), still, stale, check = () => {
+        let probe = (own ? element : host.shadowRoot).appendChild(document.createElement('i')), still, stale, check = () => {
             let next = read(element);
             if (String(next) !== String(props)) props = next, still = 0, stale = true;
             if (stale && (still || !host._offscreen)) stale = false, quick ||= queued && checks.size < 2, queue();
@@ -389,7 +390,10 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         probe.style.cssText = `position:absolute;visibility:hidden;transition:1ms allow-discrete;transition-property:${parsed.vars}`;
         probe.ontransitionrun = wake;
         let controller = new AbortController();
-        for (let type of ['animationstart', 'animationend', 'transitionstart', 'transitionend']) host.addEventListener(type, wake, { signal: controller.signal });
+        for (let type of ['animationstart', 'animationend', 'transitionstart', 'transitionend']) {
+            host.addEventListener(type, wake, { signal: controller.signal });
+            element.addEventListener(type, wake, { signal: controller.signal });
+        }
         host.observers.set(id + '-var', { disconnect: () => (probe.remove(), checks.delete(check), controller.abort()) });
         host._styleReady.then(wake);
     }

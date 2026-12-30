@@ -583,13 +583,14 @@ whole image.
   body inside `polygon` or `lathe`.
 
 **`var(--name)`** is the number in the element's custom property, read
-again, and the image redrawn, whenever the doodle's `--name` changes:
-`el.style.setProperty('--blur', .3)`, a class,
+again, and the image redrawn, whenever the doodle's or the cell's
+`--name` changes: `el.style.setProperty('--blur', .3)`, a class,
 `:doodle:hover { --blur: 1 }`, a transition or an animation.
 
 - A `--name` set at the top of the doodle is each cell's own and hides
-  the element's, so give the default in `:doodle { --blur: 0 }`; a
-  cell's own rules, like `:hover`, don't redraw it.
+  the element's: `--blur: 0; &:hover { --blur: 1 }` redraws the cell
+  under the pointer. For one value from outside, give the default in
+  `:doodle { --blur: 0 }`.
 - A transition or an animation jumps to the new value unless the default
   is a `@tween()`, which moves through the values between:
   `:doodle { --blur: @tween(0); transition: --blur .4s }`.
