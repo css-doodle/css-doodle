@@ -283,7 +283,39 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         redraw = drawing.redraw = () => frame(now)?.();
 
         if (drawing.animated) {
-            let animation = createAnimation(frame, now);
+            let size = 1, before = Infinity, wait = 4, rest = 0, calm = 0, spent = 0, most = 0, frames = 0;
+            let animation = createAnimation((t, ms) => {
+                if (ms) {
+                    spent += ms;
+                    most = Math.max(most, ms);
+                    frames++;
+                }
+                if (spent - most > 500) {
+                    let mean = (spent - most) / (frames - 1), stuck = mean > .9 * before;
+                    before = Infinity;
+                    calm = mean < 18 ? calm + 1 : 0;
+                    if (stuck) {
+                        size = 1;
+                        rest = wait;
+                    } else if (mean > 20 && size > .5 && --rest < 0) {
+                        if (size === 1) before = mean;
+                        size = Math.max(.5, size * Math.sqrt(15 / mean));
+                        wait *= 2;
+                    } else if (calm > wait && size < 1) {
+                        size = Math.min(1, size * 1.2);
+                        calm = 0;
+                    }
+                    spent = most = frames = 0;
+                }
+                scale = ms ? size : 1;
+                return frame(t);
+            }, now);
+            animation.sharpen = () => {
+                if (scale < 1) {
+                    scale = 1;
+                    return frame(now);
+                }
+            };
             if (host._offscreen || host.hasAttribute('cssd-paused')) {
                 animation.pause();
             }

@@ -1190,6 +1190,92 @@ describe('component', { concurrency: 4 }, () => {
         }
     }));
 
+    describe('a slow animation', () => {
+        const run = async (page, cost, code = '@grid: 1 / 200px; @content: @paint(fill: .5 + .5sin(t + 9pos.x););') => {
+            await page.evaluate(cost => {
+                let clock = 0, id = 0, waiting = new Map();
+                window.cost = eval(cost);
+                window.requestAnimationFrame = fn => (waiting.set(++id, fn), id);
+                window.cancelAnimationFrame = id => waiting.delete(id);
+                let tick = () => {
+                    clock += window.cost();
+                    let now = [...waiting.values()];
+                    waiting.clear();
+                    now.forEach(fn => fn(clock));
+                    setTimeout(tick, 1);
+                };
+                window.wide = () => document.querySelector('css-doodle')?.shadowRoot.querySelector('canvas')?.width ?? 200;
+                tick();
+            }, cost);
+            return mount(page, code);
+        };
+        const wide = page => page.evaluate(() => window.wide());
+        const heavy = '() => 40 * (window.wide() / 200) ** 2';
+
+        test('is drawn smaller, and full size when paused, sought or exported', () => chrome.withPage(async page => {
+            let el = await run(page, heavy);
+            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            assert.ok(await wide(page) >= 100);
+            let size = await el.evaluate(async el => {
+                let { svg } = await el.export(), image = new Image();
+                image.src = svg.match(/src="(data:image\/png[^"]+)"/)[1];
+                await image.decode();
+                return image.width;
+            });
+            assert.equal(size, 200);
+            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            assert.equal(await el.evaluate(el => (el.currentTime = 900, window.wide())), 200);
+            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            assert.equal(await el.evaluate(el => (el.pause(), window.wide())), 200);
+            await el.evaluate(el => el.resume());
+            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+        }));
+
+        test('is exported at full size as a background', () => chrome.withPage(async page => {
+            let el = await run(page, '() => 40', '@grid: 1 / 200px; background: @paint(fill: .5 + .5sin(t + 9pos.x););');
+            let widths = await el.evaluate(async el => {
+                let width = async text => {
+                    let image = new Image();
+                    image.src = text.match(/data:image\/png[^")]+/)[0];
+                    await image.decode();
+                    return image.width;
+                };
+                let shown = () => width(getComputedStyle(el.shadowRoot.querySelector('cell')).backgroundImage);
+                while (await shown() === 200) await new Promise(requestAnimationFrame);
+                return [await shown(), await width((await el.export()).svg)];
+            });
+            assert.ok(widths[0] < 200);
+            assert.equal(widths[1], 200);
+        }));
+
+        test('grows back once it is fast', () => chrome.withPage(async page => {
+            await run(page, heavy);
+            await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
+            await page.evaluate(() => window.cost = () => 16);
+            await page.waitForFunction(() => window.wide() === 200, null, { timeout: 10000 });
+        }));
+
+        test('keeps its size when the page is what is slow, or was hidden', () => chrome.withPage(async page => {
+            await run(page, '() => 16');
+            await page.evaluate(() => {
+                window.least = 200;
+                let n = 0;
+                window.cost = () => (window.least = Math.min(window.least, window.wide()), ++n % 40 ? 16 : 60000);
+                window.turns = () => n;
+            });
+            await page.waitForFunction(() => window.turns() > 200, null, { timeout: 5000 });
+            assert.equal(await page.evaluate(() => window.least), 200);
+
+            await page.evaluate(() => {
+                let n = 0, small = 0;
+                window.cost = () => (small += window.wide() < 200, ++n, 40);
+                window.share = () => n > 900 && small / n;
+            });
+            await page.waitForFunction(() => window.share(), null, { timeout: 10000 });
+            assert.ok(await page.evaluate(() => window.share()) < .15);
+        }));
+    });
+
     describe('export()', () => {
         async function exported(page, el, options) {
             let result = await el.evaluate(async (el, options) => {

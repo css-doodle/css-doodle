@@ -884,6 +884,7 @@ if (typeof HTMLElement !== 'undefined') {
             for (let am of this.animations) {
                 am.pause();
             }
+            this.animations.map(am => am.sharpen()).forEach(fn => fn?.());
             for (let nested of this.shadowRoot.querySelectorAll('css-doodle')) {
                 nested.pause(auto);
             }
@@ -950,6 +951,7 @@ if (typeof HTMLElement !== 'undefined') {
 
         async export({ scale, 'name': name, download, detail } = {}) {
             await this._styleReady;
+            this.animations.map(am => am.sharpen()).forEach(fn => fn?.());
             let variables = getAllVariables(this);
             let html = serializeDoodle(this.shadowRoot);
 

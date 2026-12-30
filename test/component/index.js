@@ -83,6 +83,7 @@ test('export waits for styles and disables transitions without restamping animat
     let el = { textContent: 'old' };
     let host = {
         _generation: 1,
+        animations: [],
         shadowRoot: {
             querySelector: () => el,
             querySelectorAll: () => [],

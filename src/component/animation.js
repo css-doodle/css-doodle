@@ -23,7 +23,7 @@ export default function createAnimationFrame(fn, time) {
     let last = 0;
 
     const step = now => {
-        let after = last ? fn(time += now - last) : null;
+        let ms = now - last, after = last ? fn(time += ms, ms) : null;
         last = now;
         return after;
     };
