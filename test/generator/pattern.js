@@ -1282,47 +1282,60 @@ test('min() and max() take any number of arguments, as in CSS', () => {
 });
 
 test('a state keeps the names its from sets, and the body reads them by cell', () => {
-    let { fragment, state } = draw('state*4x3 { from { h: x; } steps: 2; h: h(x - 1, y) + h; } fill: h(x, y) + age', extra);
+    let { fragment, state } = draw('state*4x3 { from { h: x; } steps: 2; h: h[x - 1, y] + h; } fill: h[x, y] + age', extra);
     assert.deepEqual([state.x, state.y, state.steps, state.sheets], [4, 3, 2, 1]);
-    assert.equal(draw('state /* memory */ { from { h: 0; } steps: var(--n: 4); h: h + x; } fill: h(1)', extra).state.steps, 4);
+    assert.equal(draw('state /* memory */ { from { h: 0; } steps: var(--n: 4); h: h + x; } fill: h[1]', extra).state.steps, 4);
     assert.match(state.fragment, /float g_1 = g_state\(u_state\[0\], vec2\(x, y\)\)\.x;\s*if \(u_age < 0\.0\) \{\s*g_1 = x;\s*\} else \{\s*g_1 = \(g_state\(u_state\[0\], vec2\(\(x - 1\.0\), y\)\)\.x \+ g_1\);\s*\}\s*FragColor\.x = g_1;/);
     assert.match(fragment, /g_color = vec4\(vec3\(\(g_state\(u_state\[0\], vec2\(x, y\)\)\.x \+ u_age\)\), 1\.0\);/);
     assert.match(main('state { from { c: vec3(0); } c: c + .1; } fill: texture(c, uv - .1)'), /g_color = vec4\(g_blend\(u_state\[0\], \(uv - \.1\)\)\.xyz, 1\.0\);/);
     assert.match(main('state { from { c: vec3(0); } c: c + .1; } fill: texture(c, uv.x, uv.y)'), /g_blend\(u_state\[0\], vec2\(uv\.x, uv\.y\)\)\.xyz/);
-    assert.match(main('state*9 { from { a: 0; } a: a + .1; } a: a(3); fill: a'), /float g_1 = g_state\(u_state\[0\], 3\.0\)\.x;/);
+    assert.match(main('state*9 { from { a: 0; } a: a + .1; } a: a[3]; fill: a'), /float g_1 = g_state\(u_state\[0\], 3\.0\)\.x;/);
 });
 
 test('a state warns about what it cannot keep', () => {
-    assert.deepEqual(warnings('state { from { h: 0; } k*4 { sum: sum + h(k); } h: h + 1; } fill: h(1)'), ['unknown sum']);
-    assert.deepEqual(warnings('state { from { p: 0; } p: vec3(1); } fill: p(1)'), ['p: float']);
+    assert.deepEqual(warnings('state { from { h: 0; } k*4 { sum: sum + h[k]; } h: h + 1; } fill: h[1]'), ['unknown sum']);
+    assert.deepEqual(warnings('state { from { p: 0; } p: vec3(1); } fill: p[1]'), ['p: float']);
     assert.deepEqual(warnings('state { h: 1; } fill: red'), ['missing from', 'unused h']);
-    assert.deepEqual(warnings('state { from { h: 0; } h: h + 1; } state { from { h: 0; } h: h + 2; } fill: h(1)'), ['extra state']);
-    assert.deepEqual(warnings('state { from { angle: 0; } angle: angle + 1; } fill: angle(1)'), ['reserved angle']);
-    assert.deepEqual(warnings('state { from { pick: 0; } pick: pick + 1; } fill: red'), ['reserved pick']);
-    assert.deepEqual(warnings('state { from { h, k: 0; } h: h + 1; k: h; } fill: 1-h(1), .1h(1), 0'), ['unused k']);
-    assert.deepEqual(warnings('state { from { a, b, c, d, e: vec4(0); } } fill: a(1) + b(1) + c(1) + d(1) + e(1)'), ['state limit']);
-    assert.deepEqual(warnings('state { from { h: 0; } h: h + age; } fill: h(1) + age'), []);
+    assert.deepEqual(warnings('state { from { h: 0; } h: h + 1; } state { from { h: 0; } h: h + 2; } fill: h[1]'), ['extra state']);
+    assert.deepEqual(warnings('state { from { h: 0; } h: h + 1; } fill: h[1] + sum[1]'), ['unknown sum[]']);
+    assert.deepEqual(warnings('state { from { h: 0; } h: h + 1; } fill: h [1]'), ['unknown h', 'unexpected [']);
+    assert.deepEqual(warnings('state { from { h, k: 0; } h: h + 1; k: h; } fill: 1-h[1], .1h[1], 0'), ['unused k']);
+    assert.deepEqual(warnings('state { from { c: vec3(0); r: 1; } c: c + .1; } fill: c[1].r, 0, 0'), ['unused r']);
+    assert.deepEqual(warnings('state { from { a, b, c, d, e: vec4(0); } } fill: a[1] + b[1] + c[1] + d[1] + e[1]'), ['state limit']);
+    assert.deepEqual(warnings('state { from { h: 0; } h: h + age; } fill: h[1] + age'), []);
     assert.deepEqual(warnings('fill: vec3(age)'), ['unknown age']);
-    assert.deepEqual(warnings('state { from { h: 0; } h: h + 1; } age: 2; fill: h(1) + age'), ['read-only age']);
+    assert.deepEqual(warnings('state { from { h: 0; } h: h + 1; } age: 2; fill: h[1] + age'), ['read-only age']);
     assert.deepEqual(warnings('from { h: 0; } fill: red'), ['misplaced from']);
     assert.deepEqual(warnings('match(x > 1) { state { from { h: 0; } } } fill: eye'), ['misplaced state', 'unknown eye']);
     for (let steps of ['fast', '.5', '0', '-2']) {
-        assert.deepEqual(warnings(`state { steps: ${steps}; from { h: 0; } h: h + 1; } fill: h(1)`), ['invalid steps']);
+        assert.deepEqual(warnings(`state { steps: ${steps}; from { h: 0; } h: h + 1; } fill: h[1]`), ['invalid steps']);
     }
+});
+
+test('a state can keep the name of a function: angle[1] looks up, angle(pos) calls', () => {
+    let code = 'state { from { angle, pick: 0; } angle: angle + 1; pick: pick + angle; } fill: angle[1] + pick[1] + angle(pos)';
+    assert.deepEqual(warnings(code), []);
+    assert.match(main(code), /g_state\(u_state\[0\], 1\.0\)\.x \+ g_state\(u_state\[0\], 1\.0\)\.y\) \+ angle\(pos\)/);
+});
+
+test('a lookup is one value where a row is split at its commas', () => {
+    let { fragment, state } = draw('state*4x3 { from { a, b: x, y; } a, b: b[x - 1, y], a[x, y - 1]; } fill: a[x, y], b[x, y], 0', extra);
+    assert.match(state.fragment, /g_1 = g_state\(u_state\[0\], vec2\(\(x - 1\.0\), y\)\)\.y;\s*g_2 = g_state\(u_state\[0\], vec2\(x, \(y - 1\.0\)\)\)\.x;/);
+    assert.match(fragment, /vec3\(g_state\(u_state\[0\], vec2\(x, y\)\)\.x, g_state\(u_state\[0\], vec2\(x, y\)\)\.y, 0\.0\)/);
 });
 
 test('a body with a state has its grid unless it sets one', () => {
     let state = size => `state${size} { from { p: vec2(0); } p: p + 1; }`;
-    assert.match(main(`${state('*4x3')} fill: p(x, y).x / X`), /float X = 4\.0, Y = 3\.0/);
-    assert.match(main(`${state('*4x3')} grid: 7; fill: p(x, y).x / X`), /float X = 7\.0, Y = 7\.0/);
-    assert.equal(draw(`${state('*50')} place: p(x); size: .1; fill: red`, extra).x, 50);
-    let { x, y } = draw(`${state(' * var(--n: 6)')} fill: p(1).x`, extra).state;
+    assert.match(main(`${state('*4x3')} fill: p[x, y].x / X`), /float X = 4\.0, Y = 3\.0/);
+    assert.match(main(`${state('*4x3')} grid: 7; fill: p[x, y].x / X`), /float X = 7\.0, Y = 7\.0/);
+    assert.equal(draw(`${state('*50')} place: p[x]; size: .1; fill: red`, extra).x, 50);
+    let { x, y } = draw(`${state(' * var(--n: 6)')} fill: p[1].x`, extra).state;
     assert.deepEqual([x, y], [6, 1]);
-    assert.deepEqual(warnings('state { grid: 4x3; from { h: 0; } h: h + 1; } fill: h(1)'), ['misplaced grid']);
+    assert.deepEqual(warnings('state { grid: 4x3; from { h: 0; } h: h + 1; } fill: h[1]'), ['misplaced grid']);
 });
 
 test('a state packs up to 16 numbers, and leaves out what only its from reads', () => {
-    let { state } = draw('state { from { a: x; v: vec3(a); p: vec3(0); q: vec2(0); on: x > 1; } p: p + v; } fill: p(1) + v(1) + q(1).x + on(1)', extra);
+    let { state } = draw('state { from { a: x; v: vec3(a); p: vec3(0); q: vec2(0); on: x > 1; } p: p + v; } fill: p[1] + v[1] + q[1].x + on[1]', extra);
     assert.equal(state.sheets, 3);
     assert.match(state.fragment, /layout\(location = 1\) out vec4 g_out1;\s*layout\(location = 2\) out vec4 g_out2;/);
     assert.match(state.fragment, /vec3 g_\d+ = g_state\(u_state\[1\], vec2\(x, y\)\)\.xyz;/);
@@ -1330,21 +1343,21 @@ test('a state packs up to 16 numbers, and leaves out what only its from reads', 
 });
 
 test('size, shape, place and fill are names like any other in a state', () => {
-    let { state } = draw('state { from { size, shape, place, fill: 1; } size: size + shape + place + fill; } fill: size(1) + shape(1) + place(1) + fill(1)', extra);
+    let { state } = draw('state { from { size, shape, place, fill: 1; } size: size + shape + place + fill; } fill: size[1] + shape[1] + place[1] + fill[1]', extra);
     assert.match(state.fragment, /FragColor\.x = g_1;\s*FragColor\.y = g_2;\s*FragColor\.z = g_3;\s*FragColor\.w = g_4;/);
     assert.doesNotMatch(state.fragment, /g_dist = /);
 });
 
 test('random() in a state draws a new number at every step', () => {
-    let { fragment, state } = draw('state { from { n: random(); } n: n + random() + random(vec2(x, y)); k*3 { n+: random(); } } fill: n(1) + random()', extra);
+    let { fragment, state } = draw('state { from { n: random(); } n: n + random() + random(vec2(x, y)); k*3 { n+: random(); } } fill: n[1] + random()', extra);
     assert.match(state.fragment, /rand\(vec3\(g_i, 0\.0, u_age\), 1\.0\)[^]*rand\(vec3\(g_i, 0\.0, u_age\), 2\.0\)\) \+ rand\(vec2\(x, y\)\)/);
     assert.match(state.fragment, /rand\(vec3\(g_i, [^,]+, u_age\), 3\.0\)/);
     assert.match(fragment, /rand\(vec2\(g_i, 0\.0\), 1\.0\)/);
 });
 
 test('a texture written inside a state is one of the body, a texture block has to stand there', () => {
-    let { textures, state } = draw('state { from { c: vec4(0); } c: texture(url(a.png), uv); } fill: c(1) + texture(url(b.png), uv)', extra);
+    let { textures, state } = draw('state { from { c: vec4(0); } c: texture(url(a.png), uv); } fill: c[1] + texture(url(b.png), uv)', extra);
     assert.deepEqual(textures.map(t => t.value), ['url(a.png)', 'url(b.png)']);
     assert.match(state.fragment, new RegExp(`= texture\\(${textures[0].name}, uv\\);`));
-    assert.deepEqual(warnings('state { from { c: vec4(0); } texture { @doodle(1) } c: texture(texture, uv); } fill: c(1)'), ['misplaced texture']);
+    assert.deepEqual(warnings('state { from { c: vec4(0); } texture { @doodle(1) } c: texture(texture, uv); } fill: c[1]'), ['misplaced texture']);
 });

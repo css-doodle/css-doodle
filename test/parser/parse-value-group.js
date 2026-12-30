@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import parseValueGroup from '../../src/parser/parse-value-group.js';
 
-test('commas and spaces separate values, quotes and parens group', () => {
+test('commas and spaces separate values, quotes, parens and brackets group', () => {
     assert.deepEqual(parseValueGroup(undefined), []);
     assert.deepEqual(parseValueGroup(''), []);
     assert.deepEqual(parseValueGroup('a'), ['a']);
@@ -13,6 +13,9 @@ test('commas and spaces separate values, quotes and parens group', () => {
     assert.deepEqual(parseValueGroup('a, var(--a,b)'), ['a', 'var(--a,b)']);
     assert.deepEqual(parseValueGroup('a b'), ['a', 'b']);
     assert.deepEqual(parseValueGroup('a @p(a, b)'), ['a', '@p(a,b)']);
+    assert.deepEqual(parseValueGroup('a[x, y] b[1]'), ['a[x,y]', 'b[1]']);
+    assert.deepEqual(parseValueGroup('/, [, |, ]'), ['/', '[', '|', ']']);
+    assert.deepEqual(parseValueGroup('[-- --]'), ['[--', '--]']);
     assert.deepEqual(parseValueGroup('a "hello world"'), ['a', '"hello world"']);
     assert.deepEqual(parseValueGroup('a, "hello, world"'), ['a', '"hello, world"']);
     assert.deepEqual(parseValueGroup('a, , @p(a,b)'), ['a', '', '@p(a,b)']);

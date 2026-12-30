@@ -1,5 +1,5 @@
 import Func, { MathFunc, SEQ_INDEX, KEYED, pickAt, pickAtList } from '../core/function.js';
-import calc, { defaultContext, deref, compileTemplate, toPlainNumber, isSignLeading, operand, useRandom, withUnit } from '../core/calc.js';
+import calc, { CELL_AT, defaultContext, deref, compileTemplate, toPlainNumber, isSignLeading, operand, useRandom, withUnit } from '../core/calc.js';
 import Property, { placeShared } from '../core/property.js';
 import Selector from '../core/selector.js';
 import parseValueGroup from '../parser/parse-value-group.js';
@@ -524,6 +524,18 @@ class Rules {
         let context = cellContext(cell, extra);
         for (let name in group) context[name.slice(2)] = this.groupVar(name, group, css);
         for (let name in contextVariable) context[name.slice(2)] = contextVariable[name];
+        context[CELL_AT] = (name, x, y) => {
+            let { uid, count, grid } = cell, n = x;
+            if (y !== undefined) n = x > 0 && x <= grid.x && (grid.at
+                ? (this.counts ??= new Map(grid.at.map((p, k) => [p.y * grid.x + p.x, k + 1]))).get(y * grid.x + x)
+                : y > 0 && count + (y - cell.y) * grid.x + x - cell.x);
+            if (n === count) return context;
+            let other = n > 0 && n < count && this.cells[uid - count + n - 1];
+            if (!other) return this.calcContext({ ...cell, uid: 0 }, null, EMPTY_EXTRA);
+            let seen = other.context ??= this.calcContext(other, null, EMPTY_EXTRA), value = seen[name];
+            if (typeof value === 'string' && !value.startsWith('calc(')) seen[name] = calc(name, seen, 1);
+            return seen;
+        };
         return context;
     }
 

@@ -58,6 +58,8 @@ export const defaultContext = {
     }
 };
 
+export const CELL_AT = Symbol();
+
 export function isBuiltin(name) {
     return name in defaultContext || name === 'pick';
 }
@@ -365,8 +367,12 @@ function compile(input, spans, lists) {
             return inner;
         },
         call: (name, args, picks) => compileFunction(name, args.map(items => toNumber(first(items))), picks),
+        at(name, args) {
+            const read = compileVariable(name), [x = zero, y] = args.map(first);
+            return (ctx, history) => ctx[CELL_AT] ? read(ctx[CELL_AT](name, Math.round(x(ctx, history)), y && Math.round(y(ctx, history))), history) : miss(history);
+        },
         member: compileVariable,
-        missing: () => zero,
+        missing: (t, before) => t || before ? (ctx, history) => miss(history) : zero,
         report() {},
     }, spans, lists)));
     compiled.angle = angle;
@@ -457,8 +463,8 @@ export function deref(input, context) {
     return history.misses ? value : result;
 }
 
-const RE_SAFE_AFTER = /^[-),+*/%^!<>=&|≤≥≠]/;
-const RE_OPERATOR_TAIL = /[(,*/%^!<>=&|≤≥≠]$/;
+const RE_SAFE_AFTER = /^[-)\],+*/%^!<>=&|≤≥≠]/;
+const RE_OPERATOR_TAIL = /[([,*/%^!<>=&|≤≥≠]$/;
 
 export function toPlainNumber(v) {
     if (Number.isFinite(v)) return v;

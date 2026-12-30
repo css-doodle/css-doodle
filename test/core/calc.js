@@ -554,6 +554,7 @@ test('deref: a lone variable name acts as a generation-time var()', () => {
     // values that read as math evaluate, once
     assert.equal(deref('n', ctx), 3);
     assert.equal(deref('e', ctx), 5);
+    for (let c of ['[', ']', '[]', '+', '-', '*', '/', '|', '!', '->', '5 +']) assert.equal(deref('c', { c }), c);
     // a list of numbers is a list, as in CSS: a point keeps a negative y
     assert.equal(deref('p', { p: '3 -2' }), '3 -2');
     assert.equal(deref('p', { p: '-0.5 -1e-3 .2' }), '-0.5 -1e-3 .2');

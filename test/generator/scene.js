@@ -1260,38 +1260,38 @@ test('noise() in a short scene keeps its cell between steps where that saves wor
 
 test('only the passes that read t or the state are drawn at every step', () => {
     let drawn = code => draw(`state*9 { from { k: 0; } k: k + .1; } ${code}`, extra, message => assert.fail(message));
-    let trees = h => drawn(`cone { h: ${h}; r: .3; height: h; fill: vec3(k(1)); repeat: 1 0 1 }`).cells.timed;
+    let trees = h => drawn(`cone { h: ${h}; r: .3; height: h; fill: vec3(k[1]); repeat: 1 0 1 }`).cells.timed;
     assert.equal(trees('1 + noise(place.xz)'), false);
-    assert.equal(trees('1 + noise(place.xz) * k(1)'), true);
+    assert.equal(trees('1 + noise(place.xz) * k[1]'), true);
     assert.equal(trees('1 + noise(place.xz) * age'), true);
     let boxes = (rows, top = '') => {
         let { split, reaches } = drawn(`eye: 0 5 9; shadow: 1; ${top} sdf { d: p.y } box*9 { size: .4; ${rows} }`);
         assert.ok(split);
         return reaches.timed;
     };
-    assert.equal(boxes('move: n 0 0; fill: vec3(k(n), sin(t), age)'), false);
-    assert.equal(boxes('move: n k(n) 0'), true);
+    assert.equal(boxes('move: n 0 0; fill: vec3(k[n], sin(t), age)'), false);
+    assert.equal(boxes('move: n k[n] 0'), true);
     assert.equal(boxes('move: n sin(t) 0'), true);
     assert.equal(boxes('move: n 0 0', 'light: sin(t) 1 0;'), true);
-    assert.equal(boxes('move: n 0 0', 'light: 0 1 k(1);'), true);
-    assert.equal(boxes('move: n 0 0', 'look: 0 k(1) 0;'), true);
+    assert.equal(boxes('move: n 0 0', 'light: 0 1 k[1];'), true);
+    assert.equal(boxes('move: n 0 0', 'look: 0 k[1] 0;'), true);
 });
 
 test('a state in a scene reads the pointer from its eye, and its copies read it once per ray', () => {
-    let { state, split, vars } = draw('state*3 { from { at: vec3(0); } at: eye - ray * eye.y / ray.y; } eye: 0 5 9; look: 0 0 0; light: 1 1 1; sdf { d: p.y } box*3 { h: at(n).x; size: .2 h .2; move: n var(--y) 0 }', extra);
+    let { state, split, vars } = draw('state*3 { from { at: vec3(0); } at: eye - ray * eye.y / ray.y; } eye: 0 5 9; look: 0 0 0; light: 1 1 1; sdf { d: p.y } box*3 { h: at[n].x; size: .2 h .2; move: n var(--y) 0 }', extra);
     assert.deepEqual([state.x, state.y], [3, 1]);
     assert.match(state.fragment, /vec2 g_q = mouse \/ [^]*vec3 eye = g_ro, ray = g_rd;/);
-    let gaze = rows => draw(`state { from { at: vec3(0); } at: eye - ray; } eye: 0 5 9; ${rows} sphere { r: at(1).x }`, extra).state.fragment;
+    let gaze = rows => draw(`state { from { at: vec3(0); } at: eye - ray; } eye: 0 5 9; ${rows} sphere { r: at[1].x }`, extra).state.fragment;
     assert.match(gaze('view: 30 20;'), /g_v = g_view\(radians\(30\.0\), radians\(20\.0\)\);[^]*g_ro = g_v \* g_o, g_rd = g_v \* g_r;/);
     assert.match(gaze('look: 1 0 0; orbit: turn zoom;'), /uniform vec3 u_drag;[^]*g_st = g_view\(0\.0, 0\.0\);[^]*g_c = vec3\(1\.0, 0\.0, 0\.0\),[^]*g_ro = g_st \* g_c \+ g_v \* \(g_o - g_c\),/);
     assert.match(gaze('view: random() * 40 0;'), /float g_seeded\(int i\)/);
-    assert.doesNotMatch(draw('state { from { h: 0; } h: h + .1; } eye: 0 5 9; orbit: turn; sphere { r: h(1) }', extra).state.fragment, /u_mouse|u_drag/);
+    assert.doesNotMatch(draw('state { from { h: 0; } h: h + .1; } eye: 0 5 9; orbit: turn; sphere { r: h[1] }', extra).state.fragment, /u_mouse|u_drag/);
     assert.deepEqual(vars, ['--y']);
     assert.match(split.layers[0], /if \(g_new\) \{[^}]*= float\(g_\d+ \+ 1\);[^}]*= g_state\(u_state\[0\], g_\d+\)\.xyz\.x;\n\}/);
-    assert.deepEqual(scene('state*3 { from { h: x; } h: h + 1; } sphere*3 { r: h(n) + age }').warnings, []);
+    assert.deepEqual(scene('state*3 { from { h: x; } h: h + 1; } sphere*3 { r: h[n] + age }').warnings, []);
     assert.deepEqual(scene('state { h: 1; } sphere { r: 1 }').warnings, ['missing from', 'unused h']);
     assert.deepEqual(scene('state; sphere').warnings, ['unknown state']);
     assert.doesNotMatch(draw('state { h: 1; } sphere { r: 1 }', extra).fragment, /u_state/);
     assert.deepEqual(scene('union { state { from { h: x; } } sphere; }').warnings, ['unknown state']);
-    assert.doesNotMatch(draw('state { from { h: 0; } h: t; } sphere { r: h(1) }', extra).fragment, /t = u_time/);
+    assert.doesNotMatch(draw('state { from { h: 0; } h: t; } sphere { r: h[1] }', extra).fragment, /t = u_time/);
 });

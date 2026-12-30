@@ -447,6 +447,8 @@ test('itemsOf drops empty items unless asked to keep them', () => {
     assert.deepEqual(items('', true), []);
     // commas inside parentheses and quotes stay
     assert.deepEqual(items('f(a, b), "c, d"'), ['f(a,b)', '"c, d"']);
+    assert.deepEqual(items('a[x, y], b'), ['a[x,y]', 'b']);
+    assert.deepEqual(items('[, ], a[b["]"], 1], c'), ['[', ']', 'a[b["]"],1]', 'c']);
 });
 
 test('a comment does not close on the star that opens it', () => {

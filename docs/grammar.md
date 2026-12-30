@@ -54,9 +54,9 @@ production defines is described in the text or has its usual meaning in
 CSS or SVG. `text` is any run of tokens the production around it does
 not claim, and `raw-text` a run the language does not parse.
 
-*Top level* is outside parentheses and quotes; *adjacent* is with no
-whitespace between. In examples, `a ≡ b` reads `a` as `b`, and `a ⇒ b`
-gives `b` for `a`.
+*Top level* is outside parentheses, lookup brackets and quotes;
+*adjacent* is with no whitespace between. In examples, `a ≡ b` reads `a`
+as `b`, and `a ⇒ b` gives `b` for `a`.
 
 ## 1. Tokens
 
@@ -385,7 +385,8 @@ GLSL-oriented one (§9.3).
 
 ```
 expression = operand { operator operand }
-operand    = { '+' | '-' | '!' | 'not' } ( number | identifier | call | '(' expression ')' )
+operand    = { '+' | '-' | '!' | 'not' } ( number | identifier | lookup | call | '(' expression ')' )
+lookup     = identifier '[' expression [ ',' expression ] ']'
 call       = identifier { '.' identifier } '(' [ expression { ( ',' | ':' ) expression } ] ')'
 identifier = 'π' | ( letter | '_' ) { letter | digit | '_' }
 ```
@@ -465,6 +466,28 @@ dropped.
 $(@t / 10)deg            ⇒  calc((var(--cssd-utime) / 10) * 1deg)
 @r(@t)                   ≡  @r()
 ```
+
+### Lookups
+
+`name[x, y]` is the `--name` of the cell in that column and row, and
+`name[i]` that of the cell with that index. Here each cell adds the one
+on its left and the one above:
+
+```css
+@grid: 5x4;
+:doodle { --num: 1; }
+--num: $(num[x - 1, y] + num[x, y - 1]);
+```
+
+- **Order.** Cells are composed in reading order, so a lookup reaches the
+  cells before this one. For a later cell, and past the edge of the grid,
+  it gives the value `:doodle` sets, else `0`.
+- **The value** is worked out in the cell it belongs to, with the `x`, `y`
+  and live values of that cell.
+- **Positions** count from 1 and are rounded. In a grid with depth, `x, y`
+  is a cell of the same level.
+
+A lookup in `@paint` or `@scene` reads a [state](languages.md#state).
 
 ### Contexts
 

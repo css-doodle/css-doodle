@@ -294,7 +294,7 @@ function parseArguments(cur, copying, whole, name, scene) {
     let values = [];
     let buf = '';
     let last = null;
-    let paren = 0;
+    let paren = 0, square = 0;
     let quote = false;
     let at = false;
     let other = -1;
@@ -370,6 +370,10 @@ function parseArguments(cur, copying, whole, name, scene) {
             }
             if (v === '(') {
                 paren++;
+            } else if (v === '[' && last && isNamePart(last)) {
+                square++;
+            } else if (v === ']' && square) {
+                square--;
             } else if (v === ')') {
                 if (!paren) {
                     flush(false);
@@ -379,8 +383,8 @@ function parseArguments(cur, copying, whole, name, scene) {
                     return { args, end: tok.index, at };
                 }
                 paren--;
-            } else if (v === ',' && !paren && !whole && !blocks.length
-                    || v === ':' && !paren && (name === '@match' ? !(args.length % 2) : RE_KEYED.test(name) && !at && !args.length)) {
+            } else if (!paren && !square && (v === ',' && !whole && !blocks.length
+                    || v === ':' && (name === '@match' ? !(args.length % 2) : RE_KEYED.test(name) && !at && !args.length))) {
                 at ||= v === ':' && name !== '@match';
                 if (v === ':' && name === '@match' && !values.length && buf.trim() === 'else') other = args.length;
                 flush(false);

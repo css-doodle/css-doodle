@@ -629,10 +629,10 @@ describe('component', { concurrency: 4 }, () => {
     }));
 
     test('each step of a state has its own time and pointer', () => chrome.withPage(async page => {
-        let el = await mount(page, '@grid: 1 / 120px; @content: @paint(state { steps: 4; from { gap, was: 0; } gap: t - was; was: t; } fill: step(abs(gap(1) - 1 / 240), .0004), 0, 0);');
+        let el = await mount(page, '@grid: 1 / 120px; @content: @paint(state { steps: 4; from { gap, was: 0; } gap: t - was; was: t; } fill: step(abs(gap[1] - 1 / 240), .0004), 0, 0);');
         assertColor((await shot(page, el)).image, 60, 60, '#f00');
         await el.evaluate(el => el.remove());
-        el = await mount(page, '@grid: 1 / 120px; @content: @paint(state*8 { steps: 8; from { on: 0; } match(mouse && abs(pos.x - mouse.x) < .07) { on: 1; } } fill: on(x), 0, 0);');
+        el = await mount(page, '@grid: 1 / 120px; @content: @paint(state*8 { steps: 8; from { on: 0; } match(mouse && abs(pos.x - mouse.x) < .07) { on: 1; } } fill: on[x], 0, 0);');
         await shot(page, el);
         await page.mouse.move(5, 30);
         await page.waitForTimeout(200);
@@ -644,7 +644,7 @@ describe('component', { concurrency: 4 }, () => {
     }));
 
     test('a state takes three steps in a late frame', () => chrome.withPage(async page => {
-        let el = await mount(page, '@grid: 1 / 120px; @content: @paint(state { from { was, n, many: 0; } match { t - was > .03 { many: n; n: 1; } else { n: n + 1; } } was: t; } fill: step(abs(many(1) - 3), .1), 0, 0);');
+        let el = await mount(page, '@grid: 1 / 120px; @content: @paint(state { from { was, n, many: 0; } match { t - was > .03 { many: n; n: 1; } else { n: n + 1; } } was: t; } fill: step(abs(many[1] - 3), .1), 0, 0);');
         await shot(page, el);
         await el.evaluate(el => new Promise(done => {
             let n = 0;
@@ -659,7 +659,7 @@ describe('component', { concurrency: 4 }, () => {
 
     test('a state draws again at its next step, or sooner when the picture reads t or a moving pointer, or a variable changes', () => chrome.withPage(async page => {
         for (let [next, fill, times] of [['h', '0', 10], ['h', '0 * t', 20], ['h + 0 * mouse.x', '0', 10], ['h', '0 * mouse.x', 20]]) {
-            let el = await mount(page, `@grid: 1 / 60px; @content: @paint(state { from { h: 1; } h: ${next}; } fill: h(1), 0, ${fill} + var(--k: 0));`);
+            let el = await mount(page, `@grid: 1 / 60px; @content: @paint(state { from { h: 1; } h: ${next}; } fill: h[1], 0, ${fill} + var(--k: 0));`);
             await shot(page, el);
             assert.equal(await el.evaluate(el => {
                 let P = OffscreenCanvas.prototype, { transferToImageBitmap } = P, [animation] = el.animations, n = 0;
@@ -683,12 +683,12 @@ describe('component', { concurrency: 4 }, () => {
     }));
 
     test('a background with a state is a still unless something reads t, and each scene keeps its own picture', () => chrome.withPage(async page => {
-        let scene = (size, fill = 1) => `@scene(state { from { k: 0; } k: ${fill}; } eye: 0 0 9; look: 0 0 0; light: 1 1 1; box { size: ${size} * k(1); fill: #f00 })`;
+        let scene = (size, fill = 1) => `@scene(state { from { k: 0; } k: ${fill}; } eye: 0 0 9; look: 0 0 0; light: 1 1 1; box { size: ${size} * k[1]; fill: #f00 })`;
         let el = await mount(page, `@grid: 2x1 / 120px 60px; @nth(1) { background: ${scene(2)}; } @nth(2) { background: ${scene(.2)}; }`);
         let { image } = await shot(page, el);
         assert.notDeepEqual(colorAt(image, 20, 30), colorAt(image, 80, 30));
         assert.equal(await el.evaluate(el => el.animations.length), 0);
-        for (let code of [scene(1, 't'), '@paint(state { from { k: 0; } k: t; } fill: k(1))']) {
+        for (let code of [scene(1, 't'), '@paint(state { from { k: 0; } k: t; } fill: k[1])']) {
             el = await mount(page, `@grid: 1 / 60px; background: ${code};`);
             await settle(page, el);
             assert.equal(await el.evaluate(el => el.animations.length), 1);
@@ -696,7 +696,7 @@ describe('component', { concurrency: 4 }, () => {
     }));
 
     test('a moving background starts its state over at each drawing', () => chrome.withPage(async page => {
-        let el = await mount(page, '@grid: 1 / 60px; background: @paint(state { from { n: n + 1; } n: n; } fill: step(abs(n(1) - 1), .1), 0, 0 * t);');
+        let el = await mount(page, '@grid: 1 / 60px; background: @paint(state { from { n: n + 1; } n: n; } fill: step(abs(n[1] - 1), .1), 0, 0 * t);');
         await page.waitForTimeout(400);
         assertColor((await shot(page, el)).image, 30, 30, '#f00');
     }));
@@ -713,7 +713,7 @@ describe('component', { concurrency: 4 }, () => {
 
     test('eye and ray of a state meet under the pointer, in a parallel view and a turned one too', () => chrome.withPage(async page => {
         for (let rows of ['perspective: none;', 'perspective: -1;', 'perspective: 2;', 'view: 40 20;', 'view: random() * 40 20;', 'view: 20 0; look: .5 0 0; orbit: turn tilt zoom;']) {
-            let el = await mount(page, `@grid: 1 / 120px; background: @scene(state { from { at: vec3(0); } at: eye - ray * eye.z / ray.z; } eye: 0 0 4; light: none; sky: #000; ${rows} box { size: .4; move: at(1).x at(1).y 0; fill: #f00 });`);
+            let el = await mount(page, `@grid: 1 / 120px; background: @scene(state { from { at: vec3(0); } at: eye - ray * eye.z / ray.z; } eye: 0 0 4; light: none; sky: #000; ${rows} box { size: .4; move: at[1].x at[1].y 0; fill: #f00 });`);
             assertColor((await shot(page, el)).image, 60, 60, '#f00');
             await page.mouse.move(60, 60);
             await page.mouse.down();
@@ -732,7 +732,7 @@ describe('component', { concurrency: 4 }, () => {
         let errors = [];
         page.on('console', m => /INVALID/.test(m.text()) && errors.push(m.text()));
         let past = 'state { from { k: 100px; } }', scene = 'eye: 0 0 9; look: 0 0 0; light: none;';
-        for (let code of [`@paint(${past} fill: step(100px + .1, k(1)), 0, 0)`, `@scene(${past} ${scene} box { size: 20; fill: step(1.2, k(1)), 0, 0 })`]) {
+        for (let code of [`@paint(${past} fill: step(100px + .1, k[1]), 0, 0)`, `@scene(${past} ${scene} box { size: 20; fill: step(1.2, k[1]), 0, 0 })`]) {
             let el = await mount(page, `@grid: 1 / 60px; @content: ${code};`);
             await shot(page, el);
             await el.evaluate(el => el.style.width = el.style.height = '180px');

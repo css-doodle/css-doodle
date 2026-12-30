@@ -1,6 +1,6 @@
 import { isEmpty } from '../lib/type.js';
 import { memo } from '../lib/cache.js';
-import { scan } from './tokenizer.js';
+import { scan, lookupEnd } from './tokenizer.js';
 
 function parse(input, option = {}) {
     let group = [];
@@ -23,12 +23,14 @@ function parse(input, option = {}) {
     let name = '';
     let paren = 0;
     let quote = false;
+    let end = -1;
     for (let i = 0; i < tokens.length; i++) {
         let curr = tokens[i];
         quote = curr.opens ?? quote;
         if (!quote && curr.isSymbol('(')) paren++;
         if (!quote && curr.isSymbol(')')) paren = Math.max(0, paren - 1);
-        let top = !paren && !quote;
+        if (!quote && i > end) end = lookupEnd(tokens, i);
+        let top = !paren && !quote && i > end;
         if (top && curr.isSpace()) {
             if (!buf) continue;
             if (option.noSpace && (isSeparator(tokens[i + 1]) || isSeparator(tokens[i - 1]))) continue;

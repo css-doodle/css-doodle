@@ -300,7 +300,7 @@ function expandCalls(text, defs, ctx, chain, mode = CSS, hoist, math) {
                 let statements = !maths.length && isStatements(body);
                 body = lets.map(([id, arg]) => statements ? `--${id}: ${arg};` : `@--(${id}, ${arg})`).join('') + body;
             }
-            let whole = (!lead || /[:(,]$/.test(lead)) && (!next || next.isSymbol(';', '{', '}') || next.isSymbol(')', ','));
+            let whole = (!lead || /[:([,]$/.test(lead)) && (!next || next.isSymbol(';', '{', '}') || next.isSymbol(')', ']', ','));
             let glued = /[\d.]/.test(from < t.index ? text[t.index - 1] : out.at(-1)) && /^[\d.]/.test(body.trim());
             if (link || (inMath || kind === EXPRESSION && !whole && (mode === EXPR || lead || blocks.at(-1))) && (glued || !RE_SIMPLE_ARG.test(body.trim()))) {
                 body = `(${body.trim()})`;
@@ -430,7 +430,7 @@ function renameLocals(text, prefix) {
             if (i < 0) break;
             continue;
         }
-        depth += t.isSymbol('(') - t.isSymbol(')');
+        depth += t.isSymbol('(', '[') - t.isSymbol(')', ']');
         if (!depth && t.isSymbol(';', '{', '}')) {
             if (t.isSymbol('{')) {
                 let lead = textOf(tokens.slice(head, i)).trim(), close = RE_TEXTURE_HEAD.test(lead) && closing(tokens, i);
@@ -476,7 +476,7 @@ function renameLocals(text, prefix) {
             let local = whole.split('.')[0];
             let after = tokens[end + 1];
             let target = i < list && whole !== 'stop' && colonAt(tokens, list);
-            let call = after?.isSymbol('(') && adjacent(tokens[end], after);
+            let call = after?.isSymbol('(', '[') && adjacent(tokens[end], after);
             if (target) waiting.push(local);
             if (target && arms.length && !declared.has(local)) nested.add(local);
             if (target && whole === 'result') item = 1;
@@ -596,7 +596,7 @@ function bindParams(body, params, args, defs, paint, math, tokens = tokensOf(bod
         }
         let list = !paint && parens.at(-1) !== ARGS && /^\(.*,.*\)$/s.test(arg) && tokensOf(arg);
         if (list && closing(list, 0) === list.length - 1 && itemsOf(list.slice(1, -1)).length > 1) arg = arg.slice(1, -1);
-        else if (wrap) arg = '(' + arg + ')';
+        else if (wrap && !next?.isSymbol('[')) arg = '(' + arg + ')';
         if (link) {
             arg = '(' + arg + ')';
             start--;

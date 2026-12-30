@@ -35,7 +35,7 @@ export function removeParens(text) {
 }
 
 export function dropParens(text) {
-    while (text !== (text = text.replace(/\([^()]*\)/g, '')));
+    while (text !== (text = text.replace(/\([^()]*\)|\[[^[\];{}]*\]/g, '')));
     return text;
 }
 

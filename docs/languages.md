@@ -670,13 +670,13 @@ draws from what they hold.
 @paint(
   state*90x60 {
     from { height, speed: 0; }
-    near: height(x - 1, y) + height(x + 1, y)
-        + height(x, y - 1) + height(x, y + 1);
+    near: height[x - 1, y] + height[x + 1, y]
+        + height[x, y - 1] + height[x, y + 1];
     speed: .98(speed + .2(near - 4height));
     match(mod(age, 60) < 1 && length(pos - mouse) < .06) { speed: .6; }
     height: .98height + speed;
   }
-  fill: mix(navy, white, height(x, y));
+  fill: mix(navy, white, height[x, y]);
 )
 ```
 
@@ -685,8 +685,8 @@ The names are yours. With `height` in `from`:
 | Written              | Value                                                |
 | -------------------- | ---------------------------------------------------- |
 | `height`             | in the state, the cell's own value                   |
-| `height(x, y)`       | the value at a cell after the last step; past an edge, the cell at the edge |
-| `height(n)`          | the same at cell `n`, counted as `i` is              |
+| `height[x, y]`       | the value at a cell after the last step; past an edge, the cell at the edge |
+| `height[n]`          | the same at cell `n`, counted as `i` is              |
 | `texture(height, p)` | the same at `p`, 0 to 1, smooth between cells        |
 | `age`                | the number of the step, from 0; outside the state, that of the last one |
 
@@ -700,7 +700,7 @@ The names are yours. With `height` in `from`:
   picture, whatever the shape of the grid, so `pos` compares with `mouse`.
 - **Room.** A cell keeps up to 16 numbers, a `vec3` counted as three; more
   warn `state limit`. A name that only `from` reads isn't kept.
-- **A step** computes all cells from the step before: `height(x - 1, y)`
+- **A step** computes all cells from the step before: `height[x - 1, y]`
   reads the old value, even where `height` is already set anew.
 - **`steps: n`** sets how many steps are taken every 1/60 of a second, 1
   by default, at the same pace on every screen that draws 20 frames a
@@ -713,8 +713,8 @@ The names are yours. With `height` in `from`:
   and `age` doesn't, so a rule that has to run evenly counts by `age`.
 - **Scope.** The variables of the state are its own. It reads the
   textures and custom properties of the body. It draws nothing itself, so
-  `fill`, `size`, `shape` and `place` are free as names. The name of a
-  function, such as `angle`, warns `reserved angle`.
+  `fill`, `size`, `shape` and `place` are free as names. So is the name
+  of a function: `angle[1]` looks up, `angle(p)` calls.
 - **Random numbers.** `random()` gives a cell a new number at every step,
   `random(vec2(x, y))` the same one.
 - **Starting over.** A new seed clears the memory; a new size of the
@@ -997,20 +997,20 @@ into the sky.
 ### State
 
 `state { … }` at the top of the scene is the [state](#state) of
-`@paint`. The rows of the scene read `p(n)`, `texture(p, uv)` and `age`,
-and `p(n)` in a copy is that copy's own cell: `sphere*20` over
+`@paint`. The rows of the scene read `p[n]`, `texture(p, uv)` and `age`,
+and `p[n]` in a copy is that copy's own cell: `sphere*20` over
 `state*20`, `sphere*20x10` over `state*20x10`.
 
 ```css
 @scene(
   state*20 {
     from { p: vec3(0); }
-    p: mix(p, p(x - 1), .3);
+    p: mix(p, p[x - 1], .3);
     match(x == 1) { p: eye - ray * eye.z / ray.z; }
   }
   eye: 0 0 5;
   sphere*20 {
-    s: p(n);
+    s: p[n];
     r: .02n;
     move: s.x s.y (-.2n);
     fill: hsl(n * 18deg, .7, .6);

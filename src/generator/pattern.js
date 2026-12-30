@@ -4,7 +4,7 @@ import { isStatement, reads, used, still, armsOf } from '../parser/parse-body.js
 import { scan, textOf } from '../parser/tokenizer.js';
 import parseGrid from '../parser/parse-grid.js';
 import parseValueGroup from '../parser/parse-value-group.js';
-import { compile as parse, float, isFunction } from './glsl-math-transformer.js';
+import { compile as parse, float } from './glsl-math-transformer.js';
 import { LAB_TO_LMS, LMS_TO_RGB } from '../lib/oklab.js';
 import { glsl } from '../lib/tagged-template.js';
 
@@ -727,7 +727,6 @@ export function remember(states, all, extra, types, warn) {
     let rest = textOf(scan(all)).replace(start, ''), names = Object.keys(root.ids).filter(name => reads(rest, name));
     let typeOf = name => ctx.types[root.ids[name]].replace('bool', 'float');
     for (let name of names.sort((a, b) => sizeOf(typeOf(b)) - sizeOf(typeOf(a)))) {
-        if (isFunction(name)) warn(`reserved ${name}`);
         let type = typeOf(name), size = sizeOf(type), sheet = room.findIndex(n => n + size <= 4);
         if (sheet < 0) sheet = room.push(0) - 1;
         memory[name] = { type, sheet, part: '.' + 'xyzw'.substr(room[sheet], size) };

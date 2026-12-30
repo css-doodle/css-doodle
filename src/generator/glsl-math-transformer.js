@@ -1,6 +1,6 @@
 import parseMath from '../parser/parse-math.js';
 import { fillStops } from '../lib/math.js';
-import { isBuiltin, RELATIONAL } from '../core/calc.js';
+import { RELATIONAL } from '../core/calc.js';
 import { glsl } from '../lib/tagged-template.js';
 
 const GLSL_NAMES = new Set(['PI', 'true', 'false']);
@@ -58,8 +58,6 @@ function hexColors(code) {
     });
 }
 
-export const isFunction = name => isBuiltin(name) || name in CALL_TYPES || name in CALLS;
-
 export function compile(code, { types = { __proto__: null }, names, unknown, warn, rand, scales, vars, memory } = {}) {
     function report(message) {
         if (warn) warn(message);
@@ -98,7 +96,6 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
     }
 
     function call(name, groups, picks) {
-        if (memory?.[name]) return recall('g_state', memory[name], groups.flat());
         name = CALLS[name] || name;
         const args = groups.flatMap((items, i) => {
             if (!i || items.length < 2) return items;
@@ -116,6 +113,7 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
 
     const make = {
         raw: RAW_CALL, text, call, report, isProduct, name: variable,
+        at: (name, groups) => memory?.[name] ? recall('g_state', memory[name], groups.flat()) : (report(`unknown ${name}[]`), ZERO),
         number: val => ({ type: 'Lit', val }),
         member: (val, left) => ({ type: 'Member', val, left }),
         prefix: (val, right) => !right ? ZERO : val === '-' && right.type === 'Lit' && right.val[0] !== '-' ? { type: 'Lit', val: '-' + right.val } : { type: 'Pre', val, right, product: isProduct(right) },

@@ -20,6 +20,7 @@ for (let s of symbols) {
 }
 
 export const NAME_CHAR = `(?:[\\w-]|[^\\x00-\\x7f${symbols.replace(/[\x00-\x7f]/g, '')}])`;
+const RE_NAME_END = new RegExp(`(?!-)${NAME_CHAR}$`);
 
 function isSymbolCode(c) {
     return c < 128 ? (ctype[c] & SYMBOL) > 0 : wideSymbols.has(c);
@@ -69,12 +70,14 @@ function textOf(tokens) {
 function itemsOf(tokens, keepEmpty) {
     let items = [];
     let item = [];
-    let depth = 0, quote = false;
-    for (let token of tokens) {
+    let depth = 0, quote = false, end = -1;
+    for (let i = 0; i < tokens.length; i++) {
+        let token = tokens[i];
         quote = token.opens ?? quote;
         if (!quote && token.isSymbol('(')) depth++;
         else if (!quote && token.isSymbol(')') && depth) depth--;
-        if (!depth && !quote && token.isSymbol(',')) {
+        else if (!quote && i > end) end = lookupEnd(tokens, i);
+        if (!depth && !quote && i > end && token.isSymbol(',')) {
             if (item.length || keepEmpty) items.push(item);
             item = [];
         } else {
@@ -92,13 +95,17 @@ function quoteEnd(tokens, i) {
 
 function closing(tokens, i) {
     let open = tokens[i].value;
-    let close = open === '(' ? ')' : '}';
+    let close = open === '(' ? ')' : open === '[' ? ']' : '}';
     for (let depth = 0; i < tokens.length; i++) {
         if (tokens[i].opens) i = quoteEnd(tokens, i);
         else if (tokens[i].isSymbol(open)) depth++;
         else if (tokens[i].isSymbol(close) && !--depth) return i;
     }
     return -1;
+}
+
+function lookupEnd(tokens, i) {
+    return i && tokens[i].isSymbol('[') && RE_NAME_END.test(tokens[i - 1].value) ? closing(tokens, i) : -1;
 }
 
 function iterator(input) {
@@ -268,5 +275,6 @@ export {
     itemsOf,
     quoteEnd,
     closing,
+    lookupEnd,
     Token
 }

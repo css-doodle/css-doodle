@@ -479,6 +479,69 @@ test('$ math reads dashed variable names', () => {
     assertContains('--a-b: 9; --a: 3; --b: 1; width: $(a-b) $(a - b);', 'width:9 2;');
 });
 
+test('num[x, y] in $() is the --num of that cell, num[i] of the cell with that number', () => {
+    let each = (text, grid = '4x2') => [...cells(`--num: @i; --h: @i $(${text});`, grid).matchAll(/--h:\d+ ([^;]*);/g)].map(m => m[1]).join(' ');
+    assert.equal(each('num[x - 1, y]'), '0 1 2 3 0 5 6 7');
+    assert.equal(each('num[@x - 1, @y]'), '0 1 2 3 0 5 6 7');
+    assert.equal(each('num[x, y - 1]'), '0 0 0 0 1 2 3 4');
+    assert.equal(each('num[x + 1, y - 1]'), '0 0 0 0 2 3 4 0');
+    assert.equal(each('num[i - 1]'), '0 1 2 3 4 5 6 7');
+    assert.equal(each('num[x - .4, y]'), '1 2 3 4 5 6 7 8');
+    assert.equal(each('num[x + 1, y]'), '0 0 0 0 0 0 0 0');
+    assert.equal(each('num[num[1, 1], y]'), '1 1 1 1 5 5 5 5');
+    assert.equal(each('2num[x - 1, y]-1'), '-1 1 3 5 -1 9 11 13');
+    assert.equal(each('num[] + none[1] + num[@t, 1]'), '0 0 0 0 0 0 0 0');
+    assert.equal(each('num[i - 1]', '1x1x4'), '0 1 2 3');
+    assert.equal(each('num[x, y - 1]', '1x1x4'), '0 0 0 0');
+    assert.equal(each('10z + num[x - 1, y]', '2x1x2'), '10 11 20 21');
+});
+
+test('past the edge a lookup gives the value :doodle sets', () => {
+    let sums = cells(':doodle { --num: 1; } --num: $(num[x - 1, y] + num[x, y - 1]);', '5x4').matchAll(/(#c[^{]*)\{--num:(\d+);/g);
+    let at = Object.fromEntries([...sums].flatMap(([, list, sum]) => list.trim().split(',').map(id => [id, +sum])));
+    assert.deepEqual([1, 2, 3, 4, 5].map(x => at[`#c-${x}-4-1`]), [5, 15, 35, 70, 126]);
+});
+
+test('a value looked up is worked out in its own cell', () => {
+    let each = code => [...cells(code, '3x1').matchAll(/--h:\d+ ([^;]*);/g)].map(m => m[1]);
+    assert.deepEqual(each('--k: x * 2; --h: @i $(k[x - 1, y]);'), ['0', '2', '4']);
+    assert.deepEqual(each('--k: n * 2; --h: @i @m2($(k[x - 1, y]));'), ['0,0', '0,0', '0,0']);
+    assert.deepEqual(each('--j: @t(/$(10i)); --k: $(j * 2); --h: @i $(k[x - 1, y]);'),
+        ['0', 'calc(calc(var(--cssd-utime) / 10) * 2)', 'calc(calc(var(--cssd-utime) / 20) * 2)']);
+});
+
+test('a chain of lookups written without $() is worked out once in each cell', () => {
+    let each = (text, grid) => [...cells(`--a: ${text}; --h: @i $(a + 0);`, grid).matchAll(/--h:\d+ ([^;]*);/g)].map(m => +m[1]);
+    assert.deepEqual(each('1 + a[x - 1, y]', '5x1'), [1, 2, 3, 4, 5]);
+    assert.equal(each('@i + a[i - 1]', '1x100').at(-1), 5050);
+    assert.equal(each('@i + a[x - 1, y] + a[x, y - 1]', '20x20').length, 400);
+});
+
+test('a lookup is one argument in @match, @p, @svg and a function', () => {
+    let each = (code, grid = '4x1') => [...cells(`--k: @i; ${code}`, grid).matchAll(/--h:\d+ ([^;]*);/g)].map(m => m[1]).join(' ');
+    assert.equal(each('--on: 0; @match(k[x - 1, y] > 1 and k[x - 1, y] < 3) { --on: 1; } --h: @i $on;'), '0 0 1 0');
+    assert.equal(each('--é: @i; --h: @i @match(é[x - 1, y] > 2: 7, else: 5);'), '5 5 5 7');
+    assert.equal(each('--h: @i @p($(k[x - 1, y] + 1): a, b, c, d);'), 'a b c d');
+    assert.equal(each('--add(a, b): $(a + b); --h: @i $(add(k[x - 1, y], 10));'), '10 11 12 13');
+    assert.equal(each('--left(v): $(v[x - 1, y] + 10); --h: @i $left(k);'), '10 11 12 13');
+    assert.match(svgImage('--k: 4; background: @svg(circle { r: $(k[x, y]) } @match(k[1, 1] = 4) { rect { } });'), /<circle r="4"\/>.*<rect/);
+    assert.match(cells('--h: @p([a-c]) @pn([x-z]);', '1'), /--h:[abc] x;/);
+    assert.match(cells('--h: @pn(a[b); --j: 1;', '1'), /--h:a\[b;\s*--j:1;/);
+});
+
+test('a lookup is one value in a function result, a pasted variable and around a call', () => {
+    let source = code => Object.values(compile(code).patterns)[0].source;
+    assert.equal(source('--near(): { h: .5; result: h * h[x - 1, y]; } background: @paint(fill: $near());'),
+        'near_1_h: .5; near_1_result: near_1_h * h[x - 1, y];\nfill: near_1_result');
+    assert.equal(source('--near: h[x - 1, y] + 1; background: @paint(fill: .5 * $near);'), 'fill: .5 * (h[x - 1,y] + 1)');
+    assert.equal(source('--right(): x + 1, y; background: @paint(fill: h[$right()]);'), 'fill: h[x + 1, y]');
+});
+
+test('brackets in a variable are characters unless they follow a name', () => {
+    assertContains('--c: [; content: "$c";', 'content:"[";');
+    assert.equal(cells('--c: /, [, |, ]; --h: @pn($c);', '4x1'), cells('--c: /, [, |, ]; --h: @pn(/, [, |, ]);', '4x1'));
+});
+
 test('several names set each variable as their own declarations would', () => {
     assertContains('--a, --b: 1, 2; width: $(a + b)px;', '--a:1;\n--b:2;\nwidth:3px;');
     assertContains('--x, --y: sin(0), cos(0); width: $(x + y)px;', 'width:1px;');
@@ -2295,5 +2358,7 @@ test('page elements as cells keep their order, and take rows, columns and center
     let { grid, styles } = generateCss(parseCss('--p: @i @x @y @X @Y; --d: @udx @udy;'), { cells: 3, at }, 1, 64, null, 'K');
     assert.deepEqual([grid.x, grid.y, grid.count], [2, 2, 3]);
     assert.match(styles.all, /#c-1-1-1 \{--p:1 2 1 2 2;\s*--d:calc\(40 - var\(--cssd-umousex\)\) calc\(10 - var\(--cssd-umousey\)\);/);
+    let look = generateCss(parseCss('--k: @i; --h: @i $(k[x, y - 1]);'), { cells: 3, at }, 1, 64, null, 'K').styles.all;
+    assert.deepEqual([...look.matchAll(/--h:\d+ ([^;]*);/g)].map(m => m[1]), ['0', '0', '2']);
     assert.match(styles.all, /#c-3-1-1 \{--p:3 1 2 2 2;\s*--d:calc\(10 - var\(--cssd-umousex\)\) calc\(40.5 - var\(--cssd-umousey\)\);/);
 });

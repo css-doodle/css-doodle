@@ -55,7 +55,7 @@ function lex(source, loose, spans) {
         t.power = -1;
         if (t.isNumber()) continue;
         t.value = spelling[t.value.toLowerCase()] ?? t.value;
-        t.power = operators[t.value] ?? ((loose ? ',:'.includes(t.value) : t.isSymbol() && t.value !== 'π') ? 0 : -1);
+        t.power = operators[t.value] ?? ((loose ? ',:[]'.includes(t.value) : t.isSymbol() && t.value !== 'π') ? 0 : -1);
     }
     return tokens;
 }
@@ -89,6 +89,7 @@ export default function parseMath(source, make, spans, lists) {
             return inner;
         }
         if (t.isNumber()) return make.number(t.value);
+        if (t.isWord() && open?.value === '[' && !open.spaced) return call(t.value, ']');
         if (!t.isWord() || open?.value !== '(' || open.spaced && !loose) return make.name(t.value, t.glued, calls);
         if (make.raw.test(t.value)) {
             const end = closing(tokens, i), node = make.text(t.value, source.slice(t.index, tokens[end] && tokens[end].index + 1));
@@ -133,25 +134,26 @@ export default function parseMath(source, make, spans, lists) {
         return items;
     }
 
-    function call(name) {
+    function call(name, end = ')') {
         const args = [];
         let colons = false, other = -1;
         calls.push(name);
         i++;
-        while (tokens[i] && tokens[i].value !== ')') {
+        while (tokens[i] && tokens[i].value !== end) {
             const from = i, isTest = name === 'match' ? !(args.length % 2) : name === 'pick' && !args.length;
             if (isTest && tokens[i].value === 'else' && tokens[i + 1]?.value === ':') {
                 other = args.push([make.number('0')]) - 1;
                 i += 2;
                 continue;
             }
-            const items = sequence(isTest ? ',:)' : ',)'), isColon = tokens[i]?.value === ':';
+            const items = sequence((isTest ? ',:' : ',') + end), isColon = tokens[i]?.value === ':';
             if (isColon) colons = true;
             if (!loose || isColon || i > from) args.push(items);
-            if (tokens[i]?.value !== ')') i++;
+            if (tokens[i]?.value !== end) i++;
         }
         i++;
         calls.pop();
+        if (end === ']') return make.at(name, args);
         const picks = colons && name === 'pick';
         if (colons && args.some((items, k) => items.length > 1 && !(k && picks))) make.report('unexpected :');
         if (other >= 0 && other === args.length - 2) args.splice(other, 1);
