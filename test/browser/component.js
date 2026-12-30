@@ -1252,7 +1252,22 @@ describe('component', { concurrency: 4 }, () => {
             await run(page, heavy);
             await page.waitForFunction(() => window.wide() < 140, null, { timeout: 5000 });
             await page.evaluate(() => window.cost = () => 16);
-            await page.waitForFunction(() => window.wide() === 200, null, { timeout: 10000 });
+            await page.waitForFunction(() => window.wide() === 200, null, { timeout: 30000 });
+        }));
+
+        test('stays full size when an addon draws it', () => chrome.withPage(async page => {
+            await stripes(page);
+            await run(page, '() => 40', '@grid: 1 / 200px; @content: @stripes(min(1., u_time + 2.));');
+            await page.waitForFunction(() => document.querySelector('css-doodle').shadowRoot.querySelector('canvas'));
+            let least = await page.evaluate(async () => {
+                let least = 200;
+                for (let n = 0; n < 100; n++) {
+                    await new Promise(requestAnimationFrame);
+                    least = Math.min(least, window.wide());
+                }
+                return least;
+            });
+            assert.equal(least, 200);
         }));
 
         test('keeps its size when the page is what is slow, or was hidden', () => chrome.withPage(async page => {

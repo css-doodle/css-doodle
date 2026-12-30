@@ -124,10 +124,10 @@ async function patternToImage(host, pattern) {
         batch = null;
         share(list);
     }
-    return shaderToImage(host, { ...pattern, source: parsed, generation });
+    return shaderToImage(host, { ...pattern, source: parsed, generation, addon: addon?.shader });
 }
 
-async function shaderToImage(host, { source: parsed, cell, id, arg, target, compiled, inside, generation }) {
+async function shaderToImage(host, { source: parsed, cell, id, arg, target, compiled, inside, generation, addon }) {
     let fixed = arg && parseGrid(arg, Infinity);
     let width = fixed?.x, height = fixed?.y, textures = [], filter = target.type === 'filter', props;
     const warn = message => host.report([{ message }]);
@@ -282,7 +282,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         redraw = drawing.redraw = () => frame(now)?.();
 
         if (drawing.animated) {
-            let size = 1, before = Infinity, wait = 4, rest = 0, calm = 0, spent = 0, most = 0, frames = 0;
+            let size = 1, before = Infinity, wait = 4, rest = addon ? Infinity : 0, calm = 0, spent = 0, most = 0, frames = 0;
             let animation = createAnimation((t, ms) => {
                 if (ms) {
                     spent += ms;
