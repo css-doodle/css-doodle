@@ -679,7 +679,7 @@ test('a redraw keeps the host variables of the images it draws again', () => {
 test('the click that ends a drag neither updates the doodle nor clicks a cell', () => {
     let updates = 0, events = [];
     let shadowRoot = {};
-    let cell = { tagName: 'CELL', id: 'c-1-2-1', getRootNode: () => shadowRoot };
+    let cell = { localName: 'cell', id: 'c-1-2-1', getRootNode: () => shadowRoot };
     let host = {
         shadowRoot,
         hasAttribute: name => name === 'click:update',
@@ -693,6 +693,20 @@ test('the click that ends a drag neither updates the doodle nor clicks a cell', 
     }
     assert.equal(updates, 1);
     assert.deepEqual(events, ['click:cell']);
+});
+
+test('a click in a cell element without a number updates the doodle and names no cell', () => {
+    let events = [], shadowRoot = {};
+    let host = {
+        shadowRoot,
+        hasAttribute: name => name === 'click:update',
+        update() { events.push('update'); },
+        triggerEvent(name) { events.push(name); },
+    };
+    let cell = { localName: 'cell', id: '', className: '', getRootNode: () => shadowRoot };
+    CSSDoodle.prototype.dispatchCellClick.call(host, { composedPath: () => [cell] });
+    CSSDoodle.prototype.dispatchCellClick.call(host, { composedPath: () => [] });
+    assert.deepEqual(events, ['update', 'update']);
 });
 
 test('use() adds a value addon that reads the cell and the seeded random', () => {

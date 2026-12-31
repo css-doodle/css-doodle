@@ -86,34 +86,17 @@ const WORDS = [
         vec3 d = abs(p) - 0.5 * size;
         return length(max(d, 0.0)) + min(max(d.x, max(d.y, d.z)), 0.0);
     }`],
-    [/\b(g_smin|g_op|g_union|g_intersect|g_subtract)\(/, glsl`
-    float g_smin(float a, float b, float k, float sa, float sb) {
+    [/\b(g_smin|g_op)\(/, glsl`
+    vec2 g_smin(float a, float b, float k, float sa, float sb) {
         a *= sa;
         b *= sb;
         k = max(k, 1e-6);
         float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-        return sa * (mix(b, a, h) - k * h * (1.0 - h));
+        return vec2(sa * (mix(b, a, h) - k * h * (1.0 - h)), h);
     }
     vec4 g_op(vec4 a, vec4 b, float k, float sa, float sb) {
-        return vec4(mix(b.rgb, a.rgb, clamp(0.5 + 0.5 * (b.w * sb - a.w * sa) / max(k, 1e-6), 0.0, 1.0)), g_smin(a.w, b.w, k, sa, sb));
-    }
-    float g_union(float a, float b, float k) {
-        return g_smin(a, b, k, 1.0, 1.0);
-    }
-    float g_intersect(float a, float b, float k) {
-        return g_smin(a, b, k, -1.0, -1.0);
-    }
-    float g_subtract(float a, float b, float k) {
-        return g_smin(a, b, k, -1.0, 1.0);
-    }
-    float g_union(float a, float b) {
-        return min(a, b);
-    }
-    float g_intersect(float a, float b) {
-        return max(a, b);
-    }
-    float g_subtract(float a, float b) {
-        return max(a, -b);
+        vec2 s = g_smin(a.w, b.w, k, sa, sb);
+        return vec4(mix(b.rgb, a.rgb, s.y), s.x);
     }`],
     [/\bg_seg\(/, glsl`
     float g_seg(float v, float a, float b) {
@@ -126,10 +109,9 @@ const WORDS = [
     }`],
     [/\bg_stroke\(/, glsl`
     float g_stroke(float d, float w, float s) {
-        float res = min(u_resolution.x, u_resolution.y);
+        w *= min(u_resolution.x, u_resolution.y);
         float e = abs(d) / max(length(vec2(dFdx(d), dFdy(d))), max(s, 1e-6));
-        float h = 0.5 * max(w * res, 1.0);
-        return clamp(h - e + 0.5, 0.0, 1.0) * (w > 0.0 ? min(w * res, 1.0) : 1.0);
+        return clamp(0.5 * max(w, 1.0) - e + 0.5, 0.0, 1.0) * (w > 0.0 ? min(w, 1.0) : 1.0);
     }`],
     [/\bg_over\(/, glsl`
     vec4 g_over(vec4 s, vec4 d) {
@@ -160,7 +142,7 @@ export const words = code => WORDS.map(([test, src]) => test.test(code) ? src : 
 
 export const HELPERS = glsl`
     float g_hash(vec2 p) {
-        vec3 p3 = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+        vec3 p3 = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
         p3 += dot(p3, p3.yzx + 33.33);
         return fract((p3.x + p3.y) * p3.z);
     }
@@ -191,16 +173,18 @@ export const HELPERS = glsl`
     float rand(vec3 p) {
         return rand(p, 0.0);
     }
-    float g_grad(vec2 ip, vec2 f) {
-        float a = 6.2831853 * g_hash(ip);
-        return dot(vec2(cos(a), sin(a)), f);
+    vec4 g_turns(vec2 ip) {
+        ip += u_seed.x * 71.0;
+        return 6.2831853 * vec4(g_hash(ip), g_hash(ip + vec2(1.0, 0.0)), g_hash(ip + vec2(0.0, 1.0)), g_hash(ip + 1.0));
+    }
+    float g_between(vec4 x, vec4 y, vec2 fp) {
+        vec2 u = fp * fp * fp * (fp * (fp * 6.0 - 15.0) + 10.0);
+        x = x * (fp.x - vec4(0.0, 1.0, 0.0, 1.0)) + y * (fp.y - vec4(0.0, 0.0, 1.0, 1.0));
+        return 0.5 + 0.7071 * mix(mix(x.x, x.y, u.x), mix(x.z, x.w, u.x), u.y);
     }
     float noise(vec2 p) {
-        vec2 ip = floor(p) + u_seed.x * 71.0, fp = fract(p);
-        vec2 u = fp * fp * fp * (fp * (fp * 6.0 - 15.0) + 10.0);
-        float r0 = mix(g_grad(ip, fp), g_grad(ip + vec2(1.0, 0.0), fp - vec2(1.0, 0.0)), u.x);
-        float r1 = mix(g_grad(ip + vec2(0.0, 1.0), fp - vec2(0.0, 1.0)), g_grad(ip + 1.0, fp - 1.0), u.x);
-        return 0.5 + 0.7071 * mix(r0, r1, u.y);
+        vec4 a = g_turns(floor(p));
+        return g_between(cos(a), sin(a), fract(p));
     }
     float noise(float n) {
         return noise(vec2(n, 0.5));
@@ -240,9 +224,7 @@ export const HELPERS = glsl`
         float md = 8.0;
         for (int j = -1; j <= 1; j++)
         for (int i = -1; i <= 1; i++) {
-            vec2 g = vec2(i, j);
-            vec2 o = vec2(g_hash(ip + g), g_hash(ip + g + 19.7));
-            vec2 r = g + o - fp;
+            vec2 g = vec2(i, j), r = g + vec2(g_hash(ip + g), g_hash(ip + g + 19.7)) - fp;
             md = min(md, dot(r, r));
         }
         return sqrt(md);
@@ -271,10 +253,9 @@ export const HELPERS = glsl`
     }
 
     float dither(vec2 f) {
-        int X = int(mod(f.x, 4.0));
-        int Y = int(mod(f.y, 4.0));
-        int i = X ^ Y;
-        return float((i & 1) * 8 + (Y & 1) * 4 + (i & 2) + ((Y >> 1) & 1)) / 16.0;
+        ivec2 c = ivec2(mod(f, 4.0));
+        int i = c.x ^ c.y;
+        return float((i & 1) * 8 + (c.y & 1) * 4 + (i & 2) + (c.y >> 1)) / 16.0;
     }
 
     float segment(vec2 p, vec2 a, vec2 b) {
@@ -574,27 +555,25 @@ function generateBody(tokens, scope, ctx, opts = {}) {
     return out;
 }
 
-function generateShader(grid, body, marks, textures, vars, state, sheets = 0) {
+function generateShader(grid, body, marks, textures, vars, state, sheets) {
     let usesTime = /(?<![\w.])t\b/.test(body);
-    let usesPx = /(?<![\w.])px\b/.test(body);
     let usesMouse = /(?<![\w.])mouse\b/.test(body);
     let masked = /\bg_masked\b/.test(body);
-    let line = /\bg_line\b/.test(body);
     let head = glsl`
-    precision highp int;
     const float PI = 3.1415927;
     vec2 g_hold(vec2 p) { return p; }
     vec3 g_hold(vec3 p) { return p; }
-    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform vec4 u_var[${vars.length}];` : ''}${sheets ? `uniform highp sampler2D u_state[${sheets}];` : ''}${state?.view || ''}
+    ${HELPERS}${words(body)}uniform float u_px;${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform vec4 u_var[${vars.length}];` : ''}${sheets ? `uniform highp sampler2D u_state[${sheets}];` : ''}${state?.view || ''}
     `;
     let dims = `float X = ${float(grid.x)}, Y = ${float(grid.y)}, I = X * Y, g_res = min(u_resolution.x, u_resolution.y);`;
     let run = glsl`
         float g_i = x + (y - 1.0) * X, i = g_i;${marks && /\bg_i\b/.test(body) ? ' g_i -= floor((g_i - 1.0) / 16384.0) * 16383.382;' : ''}
-        float t = ${usesTime ? 'u_time' : '0.0'};${usesPx ? ' float px = u_px;' : ''}${usesMouse ? ' vec2 mouse = (u_mouse - 0.5 * u_resolution) / g_res;' : ''}
+        float t = ${usesTime ? 'u_time' : '0.0'}; float px = u_px;${usesMouse ? ' vec2 mouse = (u_mouse - 0.5 * u_resolution) / g_res;' : ''}
         ${CELL_INDEX}
         vec4 g_color = vec4(0.0);
         float size = ${marks ? 'min(u_resolution.x / X, u_resolution.y / Y) / g_res' : '1.0'};
-        ${masked ? glsl`float g_dist = 0.0;\nbool g_masked = false, g_sized = true;` : ''}
+        float g_dist = 0.0;
+        bool g_masked = false, g_sized = true;
         ${body}
     `;
     if (!marks) return { fragment: glsl`
@@ -610,16 +589,9 @@ function generateShader(grid, body, marks, textures, vars, state, sheets = 0) {
         ${state ? '' : 'FragColor = g_color;'}
     }
   ` };
-    let vertex = glsl`#version 300 es
-    precision highp float;
-    #define fwidth(x) (0.0 * (x))
-    #define dFdx(x) (0.0 * (x))
-    #define dFdy(x) (0.0 * (x))
-    uniform vec2 u_resolution;
-    uniform float u_time;
-    uniform vec2 u_seed;
+    let vertex = NO_SLOPES + glsl`
     ${textures.map(t => `uniform highp sampler2D ${t.name};`).join('\n')}
-    ${MARKS.record.map(name => `out vec4 ${name};`).join('\n')}
+    out mat3x4 g_mark;
     ${head}
     void main() {
         float g_k = float(gl_VertexID);
@@ -628,13 +600,11 @@ function generateShader(grid, body, marks, textures, vars, state, sheets = 0) {
         float y = floor(g_k / X) + 1.0;
         vec2 uv = vec2((x - 0.5) / X, 1.0 - (y - 0.5) / Y);
         vec2 pos = (uv - 0.5) * u_resolution / g_res;
-        vec2 g_place = pos;
-        ${line ? 'vec2 g_to = pos;\nfloat g_line = 0.0;' : ''}
+        vec2 g_place = pos, g_to = pos;
+        float g_line = 0.0;
         ${run}
-        ${line ? 'if (g_line < 1.0) g_to = g_place;' : 'vec2 g_to = g_place;'}
-        g_ends = vec4(g_place, g_to);
-        g_fill = g_color;
-        g_mark = vec4(size, ${masked ? 'g_masked ? g_dist : 0.0' : '0.0'}, ${line ? 'g_line > 1.0 ? (x < X ? 1.0 : -1.0) : 0.0' : '0.0'}, 0.0);
+        if (g_line < 1.0) g_to = g_place;
+        g_mark = mat3x4(g_place, g_to, g_color, size, g_masked ? g_dist : 0.0, g_line > 1.0 ? (x < X ? 1.0 : -1.0) : 0.0, 0.0);
         gl_Position = vec4(0.0);
     }
   `;
@@ -642,68 +612,47 @@ function generateShader(grid, body, marks, textures, vars, state, sheets = 0) {
 }
 
 const MARKS = {
-    record: ['g_ends', 'g_fill', 'g_mark'],
-    vertex: glsl`#version 300 es
-    precision highp float;
-    layout(location = 0) in vec4 prev;
-    layout(location = 2) in vec4 prevMark;
-    layout(location = 3) in vec4 ends;
-    layout(location = 4) in vec4 fill;
-    layout(location = 5) in vec4 mark;
-    layout(location = 6) in vec4 next;
-    layout(location = 7) in vec4 nextFill;
-    layout(location = 8) in vec4 nextMark;
+    record: ['g_mark'],
+    vertex: glsl`
+    layout(location = 0) in mat3x4 prev;
+    layout(location = 3) in mat3x4 self;
+    layout(location = 6) in mat3x4 next;
     layout(location = 9) in vec4 after;
-    uniform vec2 u_resolution;
     out vec4 color;
     flat out vec2 kind;
-    out vec2 uv;
-    out float cover;
-    vec2 miter(vec2 a, vec2 b) {
-        vec2 n = vec2(-b.y, b.x), m = vec2(-a.y, a.x) + n;
-        float l = length(m);
-        return l < 1e-3 ? n : m / l / max(dot(m / l, n), 0.3);
-    }
+    out vec3 uv;
     void main() {
         vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) - 0.5;
         float res = min(u_resolution.x, u_resolution.y);
-        vec2 at;
-        bool hide;
-        if (mark.z > 0.0) {
-            vec2 a = ends.xy * res, b = next.xy * res, p = prev.xy * res, c = after.xy * res;
-            vec2 d = normalize(b - a);
-            vec2 d0 = prevMark.z > 0.0 && distance(a, p) > 1e-4 ? normalize(a - p) : d;
-            vec2 d2 = nextMark.z > 0.0 && distance(c, b) > 1e-4 ? normalize(c - b) : d;
-            bool end = corner.x > 0.0;
-            float w = (end ? nextMark.x : mark.x) * res;
-            at = (end ? b : a) + miter(end ? d : d0, end ? d2 : d) * (max(w, 1.0) + 1.0) * corner.y;
-            hide = distance(a, b) < 1e-4 || max(fill.a, nextFill.a) <= 0.0;
-            color = end ? nextFill : fill;
-            cover = w;
-            uv = vec2(0.0, -corner.y);
-            kind = vec2(2.0, 0.0);
+        bool line = self[2].z > 0.0, end = line && corner.x > 0.0;
+        mat3x4 to = line ? next : self, m = end ? next : self;
+        vec2 at = m[0].xy * res, axis = ((line ? next[0].xy : self[0].zw) - self[0].xy) * res, dir = vec2(1.0, 0.0);
+        float w = m[2].x * res, c = min(w, 1.0), len = length(axis), k = line || len > 0.0 && m[2].y < 0.5 ? 2.0 : m[2].y;
+        float side = max(w, 1.0) + step(0.5, k), along = 0.0;
+        if (len > 0.0) dir = axis / len;
+        if (line) {
+            vec2 turn = end ? after.xy * res - at : at - prev[0].xy * res;
+            if ((end ? next : prev)[2].z > 0.0 && length(turn) > 1e-4) {
+                turn = normalize(turn) + dir;
+                if (length(turn) > 1e-3) dir = turn / max(dot(turn, dir), 0.3 * length(turn));
+                else if (end) dir = -dir;
+            }
         } else {
-            float w = mark.x * res, c = min(w, 1.0);
-            vec2 axis = (ends.zw - ends.xy) * res;
-            float len = length(axis), k = len > 0.0 && mark.y < 0.5 ? 2.0 : mark.y;
-            float side = max(w, 1.0) + step(0.5, k);
-            vec2 dir = len > 0.0 ? axis / len : vec2(1.0, 0.0);
-            float along = (corner.x + 0.5) * (len + side) - 0.5 * side;
-            at = ends.xy * res + dir * along + vec2(-dir.y, dir.x) * corner.y * side;
-            hide = fill.a <= 0.0 || mark.z < 0.0;
-            color = fill;
-            cover = c * (len + c) / (len + 1.0);
-            uv = vec2((along - 0.5 * len) / side, -corner.y);
-            kind = vec2(k, 0.5 * len / side);
+            along = corner.x * (len + side);
+            at += dir * (along + 0.5 * len);
+            w = c * (len + c) / (len + 1.0);
         }
-        gl_Position = hide ? vec4(0.0) : vec4(2.0 * at / u_resolution, 0.0, 1.0);
+        at += vec2(-dir.y, dir.x) * corner.y * side;
+        color = m[1];
+        uv = vec3(along / side, -corner.y, w);
+        kind = vec2(k, 0.5 * len / side);
+        gl_Position = self[2].z < 0.0 || line && len < 1e-4 || max(self[1].a, to[1].a) <= 0.0 ? vec4(0.0) : vec4(2.0 * at / u_resolution, 0.0, 1.0);
     }
     `,
     fragment: glsl`
     in vec4 color;
     flat in vec2 kind;
-    in vec2 uv;
-    in float cover;
+    in vec3 uv;
     float e;
     float g_edge(float d) {
         return 1.0 - smoothstep(0.5 - e, 0.5, d);
@@ -712,7 +661,7 @@ const MARKS = {
         float du = max(abs(uv.x) - kind.y, 0.0), dv = abs(uv.y), k = kind.x;
         e = length(vec2(dFdx(uv.y), dFdy(uv.y)));
         float a = k < 0.5 ? 1.0 : k < 1.5 ? g_edge(length(vec2(du, dv))) : k < 2.5 ? g_edge(du) * g_edge(dv) : g_edge(du + dv);
-        FragColor = vec4(color.rgb, color.a * a * min(cover, 1.0));
+        FragColor = vec4(color.rgb, color.a * a * min(uv.z, 1.0));
     }
     `,
 };
@@ -748,6 +697,12 @@ function newContext(extra, warn, state) {
         unknown: colorReader(extra, vars, name => warn(name == 'grid' ? 'use X,Y' : `${name === 'shape' ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
     };
 }
+
+export const NO_SLOPES = `
+#define fwidth(x) (0.0 * (x))
+#define dFdx(x) (0.0 * (x))
+#define dFdy(x) (0.0 * (x))
+`;
 
 export default function drawPattern(code, extra, warn = () => {}, filter, state) {
     let tokens = parsePattern(code), states = tokens.filter(t => t.type === 'state'), past;

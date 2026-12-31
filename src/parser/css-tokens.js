@@ -31,7 +31,7 @@ function splitDollars(tokens) {
     let naming = false;
     for (let tok of tokens) {
         naming &&= adjacent(result.at(-1), tok) && (tok.isWord() || tok.isNumber() || tok.isSymbol('-', '_'));
-        let { value, pos, index } = tok;
+        let { value, index, source } = tok;
         if (!tok.isWord() || !naming && !value.includes('$')) {
             result.push(tok);
             continue;
@@ -46,7 +46,7 @@ function splitDollars(tokens) {
                 naming = k > 0;
                 if (!k) k = value.includes('$') ? value.indexOf('$') : value.length;
             }
-            result.push(new Token(type, value.slice(0, k), pos, index));
+            result.push(new Token(type, value.slice(0, k), index, source));
             value = value.slice(k);
             index += k;
         }

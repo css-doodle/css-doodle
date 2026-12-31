@@ -41,11 +41,12 @@ export declare namespace tokenizer {
     const NAME_CHAR: string;
 
     class Token {
-        constructor(type: Token['type'], value: string, pos: Token['pos'], index: number);
+        constructor(type: Token['type'], value: string, index: number, source: string);
         type: 'Word' | 'Number' | 'Symbol' | 'Space';
         value: string;
-        pos: [column: number, line: number];
         index: number;
+        source: string;
+        readonly pos: [column: number, line: number];
         /** On a quote: whether it opens a string or closes it. */
         opens?: boolean;
         /** Any symbol, or one of up to three values. */

@@ -1,4 +1,4 @@
-import { scan, iterator, textOf, itemsOf, Token } from './tokenizer.js';
+import { scan, Cursor, textOf, itemsOf, Token } from './tokenizer.js';
 import parseValueGroup from './parse-value-group.js';
 import { isStatement, parseBody, readRaw, namesOf, rowsOf, readMatch, armsOf } from './parse-body.js';
 
@@ -64,11 +64,11 @@ function readStatement(iter, token) {
     let fragment = [];
     let quote = false;
     let paren = 0;
-    let empty = iter.curr(1)?.isSymbol('}');
+    let empty = iter.peek()?.isSymbol('}');
     let text = token.name === 'content';
     while (!empty && iter.next()) {
-        let curr = iter.curr();
-        let next = iter.curr(1);
+        let curr = iter.peek(-1);
+        let next = iter.peek();
         if ((curr.isSymbol('(') || text && curr.isSymbol('{')) && !quote) {
             paren++;
         } else if ((curr.isSymbol(')') || text && curr.isSymbol('}')) && !quote && paren) {
@@ -79,7 +79,7 @@ function readStatement(iter, token) {
             if (!endsEntity(fragment)) break;
             if (next && !next.isSymbol('}') && next.index > curr.index + 1) {
                 fragment.push(curr);
-                curr = new Token('Space', ' ', next.pos, curr.index + 1);
+                curr = new Token('Space', ' ', curr.index + 1, iter.source);
             }
         }
         let isStatementBreak = !quote && (!paren || curr.isSymbol("'", '"')) && (!next || next.isSymbol('}'));
@@ -129,7 +129,7 @@ function readSvgBlocks(iter, head) {
 }
 
 function readSvgStatement(iter, head) {
-    if (/^(xlink|xml)$/i.test(iter.curr(-1)?.value)) return null;
+    if (/^(xlink|xml)$/i.test(iter.peek(-2)?.value)) return null;
     let names = namesOf(head), dashed = names.find(p => p.startsWith('--'));
     let statement = {
         type: 'statement',
@@ -211,7 +211,7 @@ function skipHeadSVG(block) {
 }
 
 function parse(source, root, warn = () => {}) {
-    let iter = Object.assign(iterator(scan(source)), { source, blocks: 0, warn });
+    let iter = Object.assign(new Cursor(scan(source)), { blocks: 0, warn });
     let tokens = parseBody(iter, root || makeBlock('svg'), svg);
     return root ? tokens : skipHeadSVG(tokens);
 }

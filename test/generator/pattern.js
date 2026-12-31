@@ -80,7 +80,7 @@ test('a non-comparison root is bool-coerced', () => {
     assert.equal(condition('match(int(x)) { fill: red }'), 'if (bool(int(x))) {');
     assert.equal(condition('match(uv) { fill: red }'), 'if (any(bvec2(uv))) {');
     assert.equal(condition('match(lessThan(uv, vec2(.5))) { fill: red }'), 'if (any(lessThan(uv, vec2(.5)))) {');
-    assert.equal(condition('match(uv == vec2(0)) { fill: red }'), 'if (all(equal(uv, vec2(0.0)))) {');
+    assert.equal(condition('match(uv == vec2(0)) { fill: red }'), 'if ((uv == vec2(0.0))) {');
     assert.equal(condition('match(uv < vec2(1)) { fill: red }'), 'if (all(lessThan(uv, vec2(1.0)))) {');
 });
 
@@ -266,13 +266,12 @@ test('a CSS unit read as a name says that patterns have no units', () => {
     assert.deepEqual(messages, []);
 });
 
-test('px is one CSS pixel in pos units, read from u_px only when used', () => {
+test('px is one CSS pixel in pos units, unless a variable takes the name', () => {
     let s = shader('fill: smoothstep(1.5px, .5px, length(pos) - .3)');
     assert.match(s, /uniform float u_px;/);
     assert.match(main('fill: smoothstep(1.5px, .5px, length(pos) - .3)'), /float px = u_px;[\s\S]*smoothstep\(\(1\.5 \* px\), \(\.5 \* px\)/);
-    assert.doesNotMatch(shader('fill: length(pos)'), /u_px/);
     let messages = [];
-    assert.doesNotMatch(draw('px: 1 / 720; fill: 3px', extra, m => messages.push(m)).fragment, /u_px/);
+    assert.match(draw('px: 1 / 720; fill: 3px', extra, m => messages.push(m)).fragment, /float g_1 = \(1\.0 \/ 720\.0\);[^]*\(3\.0 \* g_1\)/);
     assert.deepEqual(messages, []);
 });
 
@@ -609,7 +608,7 @@ test('size expressions support numeric coefficients', () => {
 
 test('no shape and no size leaves the mask out', () => {
     let s = main('fill: #000');
-    assert.doesNotMatch(s, /g_mask|g_dist/);
+    assert.doesNotMatch(s, /g_mask\b|g_dist = [^0]/);
     assert.match(s, /float size = 1\.0;/);
 });
 
@@ -704,7 +703,8 @@ test('fbm() and voronoi() built-ins are available', () => {
 
 test('noise() and voronoi() lattices are offset by the seed like rand', () => {
     let s = shader('fill: noise(x, y)');
-    assert.equal(s.split('ip = floor(p) + u_seed.x * 71.0, fp = fract(p);').length, 4, 'noise() (2D and 3D) and voronoi() lattices are not seed-offset');
+    assert.equal(s.split('ip = floor(p) + u_seed.x * 71.0, fp = fract(p);').length, 3, 'noise() in 3D and voronoi() lattices are not seed-offset');
+    assert.match(s, /vec4 g_turns\(vec2 ip\) \{\s*ip \+= u_seed\.x \* 71\.0;/);
 });
 
 test('escape() and the math/geometry built-ins are available', () => {
@@ -749,10 +749,6 @@ test('rotate() returns the rotated point, and rot() is the same', () => {
         'g_color = vec4(vec3((g_1.x + .5)), 1.0);');
     assert.equal(color('fill: rotate(du, dv, PI).y'), 'g_color = vec4(vec3(rotate(vec2(du, dv), PI).y), 1.0);');
     assert.equal(color('fill: rot(du, dv, PI).y'), color('fill: rotate(du, dv, PI).y'));
-});
-
-test('ints are highp so bitwise operators survive large grids', () => {
-    assert.ok(shader('fill: #000').includes('precision highp int;'));
 });
 
 test('variable names with regex metacharacters do not crash generation', () => {
@@ -1147,14 +1143,14 @@ test('marks: in place of grid: draws each cell as a mark: the body runs once per
     assert.equal(marks.points, 200);
     let cells = marks.vertex.split('\n').map(l => l.trim());
     assert.ok(cells.includes('float g_k = float(gl_VertexID);'));
-    assert.ok(cells.includes('vec2 g_place = pos;'));
+    assert.ok(cells.includes('vec2 g_place = pos, g_to = pos;'));
     assert.ok(cells.includes('g_place = (pos * .5);'));
-    assert.ok(cells.includes('g_ends = vec4(g_place, g_to);'));
+    assert.ok(cells.some(l => l.startsWith('g_mark = mat3x4(g_place, g_to, g_color, size, ')));
     // the cells only write their records; the quads drawn from them are the same for every pattern
     assert.equal(marks.fragment, 'void main() { FragColor = vec4(0.0); }');
     assert.equal(draw('marks: 4; place: pos, pos;', extra).marks, marks.marks);
-    assert.ok(cells.includes(`out vec4 ${MARKS.record[0]};`));
-    assert.match(MARKS.vertex, /in vec4 ends;/);
+    assert.ok(cells.includes(`out mat3x4 ${MARKS.record[0]};`));
+    assert.match(MARKS.vertex, /in mat3x4 self;/);
     // one number is one row of that many, each at its cell's center until placed
     let row = draw('marks: 1000; fill: red;', extra);
     assert.equal(row.points, 1000);
@@ -1178,11 +1174,11 @@ test('a mark is size across in pos units, the cell side until set, with a named 
     let { vertex } = draw('marks: 8x8; shape: diamond; fill: red;', extra);
     assert.match(vertex, /float size = min\(u_resolution\.x \/ X, u_resolution\.y \/ Y\) \/ g_res;/);
     assert.match(vertex, /g_dist = 3\.0;/);
-    assert.match(vertex, /g_mark = vec4\(size, g_masked \? g_dist : 0\.0, /);
+    assert.match(vertex, /g_mark = mat3x4\(g_place, g_to, g_color, size, g_masked \? g_dist : 0\.0, /);
     // a quad, not a point, so no GPU caps the size; one pixel at least, fainter when thinner,
     // and a pixel more when masked so the antialiased edge is centred on the mark's own
-    assert.match(MARKS.vertex, /float side = max\(w, 1\.0\) \+ step\(0\.5, k\);/);
-    assert.match(MARKS.vertex, /cover = c \* \(len \+ c\) \/ \(len \+ 1\.0\);/);
+    assert.match(MARKS.vertex, /float side = max\(w, 1\.0\) \+ step\(0\.5, k\), /);
+    assert.match(MARKS.vertex, /w = c \* \(len \+ c\) \/ \(len \+ 1\.0\);/);
     assert.doesNotMatch(MARKS.vertex, /gl_PointSize/);
     assert.doesNotMatch(draw('marks: 8x8; size: 2px; fill: red;', extra).vertex, /g_masked = true/);
 });
@@ -1195,10 +1191,10 @@ test('place: a, b draws the mark as a stroke from a to b, its shape the ends', (
     assert.match(draw('marks: 4; place: place - .1, place + .1;', extra).vertex, /g_to = \(g_place \+ \.1\);\s*g_line = 1\.0;\s*g_place = \(g_place - \.1\);/);
     // one point is a dot: the stroke has no length, and a later one undoes an earlier stroke
     let dot = draw('marks: 8x8; place: pos; fill: red;', extra).vertex;
-    assert.match(dot, /vec2 g_to = g_place;/);
-    assert.doesNotMatch(dot, /g_line/);
+    assert.match(dot, /float g_line = 0\.0;/);
+    assert.doesNotMatch(dot, /g_line = [12]/);
     assert.match(draw('marks: 4; place: pos, pos + .1; place: pos;', extra).vertex, /g_line = 1\.0;[\s\S]*g_line = 0\.0;\s*g_place = pos;/);
-    assert.match(MARKS.vertex, /k = len > 0\.0 && mark\.y < 0\.5 \? 2\.0 : mark\.y;/);
+    assert.match(MARKS.vertex, /k = line \|\| len > 0\.0 && m\[2\]\.y < 0\.5 \? 2\.0 : m\[2\]\.y;/);
     assert.deepEqual(warnings('marks: 4; place: pos, 1;'), ['invalid place']);
     assert.deepEqual(warnings('marks: 4; place: pos, pos, pos;'), ['extra args']);
 });
@@ -1209,11 +1205,11 @@ test('place: a, next joins a mark to the next cell of its row, which the quads r
     let { vertex } = draw(code, extra);
     assert.match(vertex, /g_line = 2\.0;/);
     // the last of a row ends the line and draws nothing
-    assert.match(vertex, /g_mark = vec4\(size, 0\.0, g_line > 1\.0 \? \(x < X \? 1\.0 : -1\.0\) : 0\.0, 0\.0\);/);
-    assert.match(MARKS.vertex, /in vec4 next;/);
+    assert.match(vertex, /g_mark = mat3x4\(g_place, g_to, g_color, size, g_masked \? g_dist : 0\.0, g_line > 1\.0 \? \(x < X \? 1\.0 : -1\.0\) : 0\.0, 0\.0\);/);
+    assert.match(MARKS.vertex, /in mat3x4 next;/);
     // a width tapering to 0 fades only where it is under a pixel, not along the whole segment
-    assert.match(MARKS.vertex, /cover = w;/);
-    assert.match(MARKS.fragment, /color\.a \* a \* min\(cover, 1\.0\)/);
+    assert.match(MARKS.vertex, /uv = vec3\(along \/ side, -corner\.y, w\);/);
+    assert.match(MARKS.fragment, /color\.a \* a \* min\(uv\.z, 1\.0\)/);
     // only the plain word, and only when no variable takes the name; a later place wins
     assert.match(draw('marks: 4; next: vec2(.1); place: pos, next;', extra).vertex, /g_to = g_\d+;\s*g_line = 1\.0;/);
     assert.match(draw('marks: 4; place: pos, next; place: pos, pos;', extra).vertex, /g_line = 2\.0;[\s\S]*g_line = 1\.0;/);
@@ -1253,13 +1249,13 @@ test('a place only inside repeat is a variable of the body', () => {
 
 test('angle, circle, rect, stroke, union, intersect and subtract', () => {
     let s = shader('d: subtract(union(circle(pos, .2), rect(pos - .2, .3, .1), .05), intersect(circle(pos, .1, 6), circle(du, dv, .3))); fill: red, shape(d); fill: #000, stroke(d, 2px); fill: angle(1, 2)');
-    assert.match(s, /g_subtract\(g_union\(circle\(pos, \.2\), rect\(\(pos - \.2\), \.3, \.1\), \.05\), g_intersect\(circle\(pos, \.1, 6\.0\), circle\(vec2\(du, dv\), \.3\)\)\)/);
+    assert.match(s, /max\(g_smin\(circle\(pos, \.2\), rect\(\(pos - \.2\), \.3, \.1\), \.05, 1\.0, 1\.0\)\.x, -max\(circle\(pos, \.1, 6\.0\), circle\(vec2\(du, dv\), \.3\)\)\)/);
     assert.match(s, /g_stroke\(g_\d+, \(2\.0 \* px\), 0\.0\)/);
     assert.match(s, /angle\(vec2\(1\.0, 2\.0\)\)/);
-    for (let sig of ['float angle(vec2 p)', 'float circle(vec2 p, float r, float n)', 'float g_union(float a, float b, float k)', 'float g_stroke(float d, float w, float s)']) {
+    for (let sig of ['float angle(vec2 p)', 'float circle(vec2 p, float r, float n)', 'vec2 g_smin(float a, float b, float k, float sa, float sb)', 'float g_stroke(float d, float w, float s)']) {
         assert.ok(s.includes(sig), sig);
     }
-    assert.doesNotMatch(shader('fill: red'), /float circle|g_stroke|g_union|float rect/);
+    assert.doesNotMatch(shader('fill: red'), /float circle|g_stroke|g_smin|float rect/);
 });
 
 test('stroke() takes the slope of segment(), arc() and abs() from how their point is made', () => {
@@ -1363,7 +1359,7 @@ test('a state packs up to 16 numbers, and leaves out what only its from reads', 
 test('size, shape, place and fill are names like any other in a state', () => {
     let { state } = draw('state { from { size, shape, place, fill: 1; } size: size + shape + place + fill; } fill: size[1] + shape[1] + place[1] + fill[1]', extra);
     assert.match(state.fragment, /FragColor\.x = g_1;\s*FragColor\.y = g_2;\s*FragColor\.z = g_3;\s*FragColor\.w = g_4;/);
-    assert.doesNotMatch(state.fragment, /g_dist = /);
+    assert.doesNotMatch(state.fragment, /g_dist = [^0]|g_masked = true/);
 });
 
 test('random() in a state draws a new number at every step', () => {

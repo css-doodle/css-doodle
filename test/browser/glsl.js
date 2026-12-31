@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { HELPERS, words } from '../../src/generator/pattern.js';
-import { generateFragment } from '../../src/generator/shaders.js';
+import { HEAD, generateFragment } from '../../src/generator/shaders.js';
 import { launch } from './chrome.js';
 
 let chrome, page;
@@ -13,8 +13,7 @@ before(async () => {
 after(() => chrome?.close());
 
 function passes(check) {
-    let fragment = generateFragment(`
-        precision highp int;
+    let fragment = HEAD + '\n' + generateFragment(`
         const float PI = 3.1415927;
         vec2 g_hold(vec2 p) { return p; }
         vec3 g_hold(vec3 p) { return p; }
@@ -168,7 +167,7 @@ test('smooth union, intersect and subtract stay within k / 4', async () => {
     assert.ok(await passes(`
         for (int i = 0; i < 4096; i++) {
             float a = g_hash(vec2(i, 7)) * 2.0 - 1.0, b = g_hash(vec2(i, 8)) * 2.0 - 1.0, k = 0.3, e = 1e-6;
-            float u = g_union(a, b, k), n = g_intersect(a, b, k), s = g_subtract(a, b, k);
+            float u = g_smin(a, b, k, 1.0, 1.0).x, n = g_smin(a, b, k, -1.0, -1.0).x, s = g_smin(a, b, k, -1.0, 1.0).x;
             if (u > min(a, b) + e || u < min(a, b) - k / 4.0 - e) return false;
             if (n < max(a, b) - e || n > max(a, b) + k / 4.0 + e) return false;
             if (s < max(a, -b) - e || s > max(a, -b) + k / 4.0 + e) return false;

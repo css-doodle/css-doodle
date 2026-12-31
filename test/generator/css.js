@@ -552,11 +552,11 @@ test('@tween(value) sets the variable and registers it once, with the type and t
     let { styles, warnings } = compile(':doodle { --n: @tween(.5); --a: @tween(30deg); --t: @tween(1s); --p: @tween(50%); --w: @tween(2px) }');
     assert.match(styles.main, /:host,\.host \{--n:\.5;\s*--a:30deg;/);
     assert.deepEqual(styles.property, ['number', 'angle', 'time', 'percentage', 'length'].map((type, i) =>
-        `@property --${'natpw'[i]}{syntax:'<${type}>';inherits:true;initial-value:${['.5', '30deg', '1s', '50%', '2px'][i]}}`));
+        `@property --${'natpw'[i]}{syntax:"<${type}>";initial-value:${['.5', '30deg', '1s', '50%', '2px'][i]};inherits:true}`));
     assert.deepEqual(warnings, []);
     ({ styles, warnings } = compile('--a: @tween(@i(*90deg));', '3x1'));
     assert.match(styles.cells, /#c-2-1-1 \{--a:180deg;/);
-    assert.deepEqual(styles.property, [`@property --a{syntax:'<angle>';inherits:true;initial-value:90deg}`]);
+    assert.deepEqual(styles.property, ['@property --a{syntax:"<angle>";initial-value:90deg;inherits:true}']);
     assert.deepEqual(warnings, []);
     assert.deepEqual(compile(':doodle { --n: @tween(wave) }').warnings, [{ message: 'invalid --n', index: 15 }]);
 });

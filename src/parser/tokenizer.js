@@ -39,12 +39,20 @@ function isHexCode(c) {
     return (ctype[c] & HEX) > 0;
 }
 
+function positionOf(source, index) {
+    let lines = source.slice(0, index).split('\n');
+    return [lines.at(-1).length, lines.length - 1];
+}
+
 class Token {
-    constructor(type, value, pos, index) {
+    constructor(type, value, index, source) {
         this.type = type;
         this.value = value;
-        this.pos = pos;
         this.index = index;
+        this.source = source;
+    }
+    get pos() {
+        return positionOf(this.source, this.index);
     }
     isSymbol(a, b, c) {
         if (a === undefined) return this.type == 'Symbol';
@@ -69,23 +77,18 @@ function textOf(tokens) {
 
 function itemsOf(tokens, keepEmpty) {
     let items = [];
-    let item = [];
-    let depth = 0, quote = false, end = -1;
-    for (let i = 0; i < tokens.length; i++) {
-        let token = tokens[i];
-        quote = token.opens ?? quote;
-        if (!quote && token.isSymbol('(')) depth++;
-        else if (!quote && token.isSymbol(')') && depth) depth--;
-        else if (!quote && i > end) end = lookupEnd(tokens, i);
-        if (!depth && !quote && i > end && token.isSymbol(',')) {
-            if (item.length || keepEmpty) items.push(item);
-            item = [];
-        } else {
-            item.push(token);
-        }
+    for (let i = 0, end; i <= tokens.length; i = end + 1) {
+        end = seek(tokens, i, ',');
+        if (end > i || keepEmpty && tokens.length) items.push(tokens.slice(i, end));
     }
-    if (item.length || keepEmpty && items.length) items.push(item);
     return items;
+}
+
+function seek(tokens, i, a, b, c) {
+    for (; i < tokens.length; i = groupEnd(tokens, i)) {
+        if (tokens[i].isSymbol(a, b, c)) return i;
+    }
+    return tokens.length;
 }
 
 function quoteEnd(tokens, i) {
@@ -104,8 +107,32 @@ function closing(tokens, i) {
     return -1;
 }
 
-function lookupEnd(tokens, i) {
-    return i && tokens[i].isSymbol('[') && RE_NAME_END.test(tokens[i - 1].value) ? closing(tokens, i) : -1;
+function groupEnd(tokens, i) {
+    let t = tokens[i];
+    return t.opens ? quoteEnd(tokens, i) + 1
+        : t.isSymbol('(') || i && t.isSymbol('[') && RE_NAME_END.test(tokens[i - 1].value) ? closing(tokens, i) + 1 || Infinity
+        : i + 1;
+}
+
+class Cursor {
+    constructor(tokens, ctx) {
+        this.source = tokens[0]?.source;
+        this.tokens = tokens;
+        this.ctx = ctx;
+        this.i = 0;
+    }
+    peek(n = 0) {
+        return this.tokens[this.i + n];
+    }
+    next() {
+        return this.tokens[this.i++];
+    }
+    end() {
+        return this.i >= this.tokens.length;
+    }
+    headIndex() {
+        return this.peek()?.index ?? this.source.length;
+    }
 }
 
 function iterator(input) {
@@ -164,37 +191,27 @@ function scan(source) {
     let len = input.length;
     let tokens = [];
     let quote = '';
-    let i = 0, row = 0, lineStart = 0;
+    let i = 0;
 
     while (i < len) {
         let curr = input.charCodeAt(i);
-        if (curr === 10) {
-            row++;
-            lineStart = i + 1;
-        }
-        let pos = [i - lineStart, row];
-        let index = i;
         let next = input.charCodeAt(i + 1);
         let lastToken = tokens.at(-1);
 
         if (!quote && curr === 47 && next === 42) {
             let found = input.indexOf('*/', i + 2);
             let end = found === -1 ? len : found + 2;
-            for (let n = input.indexOf('\n', i + 2); n !== -1 && n < end; n = input.indexOf('\n', n + 1)) {
-                row++;
-                lineStart = n + 1;
-            }
             let after = input[end];
             if (lastToken && !lastToken.isSpace() && after && !isSpaceCode(input.charCodeAt(end))
                     && !ignoreSpacingAround(lastToken.value, after)) {
-                tokens.push(new Token('Space', ' ', pos, index));
+                tokens.push(new Token('Space', ' ', i, input));
             }
             i = end;
         }
         else if (curr === 48 && (next === 120 || next === 88) && isHexCode(input.charCodeAt(i + 2))) {
             let end = i + 3;
             while (isHexCode(input.charCodeAt(end))) end++;
-            tokens.push(new Token('Number', input.slice(i, end), pos, index));
+            tokens.push(new Token('Number', input.slice(i, end), i, input));
             i = end;
         }
         else if (isDigitCode(curr) || (
@@ -202,28 +219,23 @@ function scan(source) {
             curr === 45 && (isDigitCode(next) || next === 46 && isDigitCode(input.charCodeAt(i + 2)))
             && !(lastToken && (lastToken.isNumber() || lastToken.isWord() || lastToken.isSymbol(')', ']'))))) {
             let end = readNumber(input, i);
-            tokens.push(new Token('Number', input.slice(i, end), pos, index));
+            tokens.push(new Token('Number', input.slice(i, end), i, input));
             i = end;
         }
         else if (quote && curr === 92) {
             let start = i + 1 + input.startsWith('\r\n', i + 1);
             let end = readWord(input, start, len);
-            if (input.charCodeAt(start) === 10) {
-                row++;
-                lineStart = start + 1;
-            }
             let word = input.slice(start, end).replace(/^[\r\n\f]+/, '');
             if (word.length === end - start) {
-                tokens.push(new Token('Word', input.slice(i, end), pos, index));
+                tokens.push(new Token('Word', input.slice(i, end), i, input));
             } else if (word) {
-                let at = end - word.length;
-                tokens.push(new Token('Word', word, [at - lineStart, row], at));
+                tokens.push(new Token('Word', word, end - word.length, input));
             }
             i = end;
         }
         else if (isSymbolCode(curr)) {
             let ch = input[i];
-            let token = new Token('Symbol', ch, pos, index);
+            let token = new Token('Symbol', ch, i, input);
             if (curr === 34 || curr === 39 || curr === 96) {
                 if (quote === ch) {
                     quote = '';
@@ -238,28 +250,20 @@ function scan(source) {
         }
         else if (isSpaceCode(curr)) {
             let end = i + 1;
-            while (end < len) {
-                let c = input.charCodeAt(end);
-                if (!isSpaceCode(c)) break;
-                if (c === 10) {
-                    row++;
-                    lineStart = end + 1;
-                }
-                end++;
-            }
+            while (end < len && isSpaceCode(input.charCodeAt(end))) end++;
             if (lastToken && end < len) {
                 if (quote) {
-                    tokens.push(new Token('Space', input.slice(i, end), pos, index));
+                    tokens.push(new Token('Space', input.slice(i, end), i, input));
                 }
                 else if (!lastToken.isSpace() && !ignoreSpacingAround(lastToken.value, input[end])) {
-                    tokens.push(new Token('Space', ' ', pos, index));
+                    tokens.push(new Token('Space', ' ', i, input));
                 }
             }
             i = end;
         }
         else {
             let end = readWord(input, i, len);
-            tokens.push(new Token('Word', input.slice(i, end), pos, index));
+            tokens.push(new Token('Word', input.slice(i, end), i, input));
             i = end;
         }
     }
@@ -275,6 +279,9 @@ export {
     itemsOf,
     quoteEnd,
     closing,
-    lookupEnd,
-    Token
+    groupEnd,
+    seek,
+    positionOf,
+    Token,
+    Cursor
 }

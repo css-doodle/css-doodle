@@ -7,7 +7,7 @@ import { NAME_CHAR } from '../parser/tokenizer.js';
 
 import createRandom from '../core/random.js';
 import seedrandom from '../lib/seedrandom.js';
-import { timePrefix, timeKeyframes, timeProperties } from '../core/uniforms.js';
+import { timePrefix, timeKeyframes, timeProperties, propertyRule } from '../core/uniforms.js';
 
 import { cellId, isTreeGrid, cellVariables } from '../lib/cell.js';
 import { placeholder, hasPlaceholder, placeholderId, RE_PLACEHOLDER } from '../lib/placeholder.js';
@@ -212,8 +212,7 @@ function compileFunc(node) {
         };
         let constantInput = !fn.lazy && args.every(arg => arg.constant) ? collect() : null;
         compiled = (frame, extra, inArgument) => {
-            let { cell, env } = frame;
-            let { rules } = env;
+            let { rules } = frame.env;
             for (let key of uniformKeys) {
                 rules.uniforms[key] = true;
             }
@@ -442,7 +441,7 @@ class Rules {
         this.suffix = '';
         this.cellPrefix = '#';
         this.uniforms = {};
-        this.skips = new WeakSet();
+        this.skips = new Set();
         this.ruleMemo = new WeakMap();
         this.condMemo = new WeakMap();
         this.warned = new Set();
@@ -729,7 +728,7 @@ class Rules {
         if (isTween(token.value) && !this.tweens.has(prop)) {
             let type = cssType(value);
             if (!type) this.warn(`invalid ${prop}`, token.value[0][0]);
-            else this.tweens.add(prop), this.addRaw(`@property ${prop}{syntax:'<${type}>';inherits:true;initial-value:${value}}`);
+            else this.tweens.add(prop), this.addRaw(propertyRule(prop, type, value));
         }
         this.composeVars(cell.uid, selector, token, value, live);
         return /^--\d/.test(prop) || value === `var(${prop})` ? '' : `${prop}:${value};`;

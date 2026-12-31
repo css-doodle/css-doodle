@@ -3,6 +3,7 @@ import parseCss from '../parser/parse-css.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { units } from '../parser/parse-direction.js';
 import { reads } from '../parser/parse-body.js';
+import { positionOf } from '../parser/tokenizer.js';
 
 import Func, { MathFunc } from '../core/function.js';
 import createRandom from '../core/random.js';
@@ -154,12 +155,13 @@ function span(kind, text = '') {
 
 function splitText(el, unit) {
     for (let copy of el.querySelectorAll(`[${SPLIT}=text]`)) {
-        if (copy.previousSibling !== copy.source || copy.source.data) copy.nextSibling?.remove(), copy.remove();
+        if (copy.source.nextSibling !== copy || copy.source.data) copy.nextSibling?.remove(), copy.remove();
     }
-    let walker = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node =>
-        node.hasAttribute?.(SPLIT) ? NodeFilter.FILTER_REJECT : node.data?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
-    ), nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
+    let nodes = [], visit = node => {
+        if (node.nodeType === 3) node.data.trim() && nodes.push(node);
+        else if (!node.hasAttribute?.(SPLIT)) node.childNodes.forEach(visit);
+    };
+    el.childNodes.forEach(visit);
     for (let node of nodes) {
         let copy = span('text', node.data), run = span('run'), word, wordLike;
         copy.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;user-select:none';
@@ -173,7 +175,7 @@ function splitText(el, unit) {
             }
             if (!word || (isWordLike && wordLike)) {
                 run.append(word = span('word'));
-                word.style.whiteSpace = 'nowrap';
+                word.style.cssText = 'white-space:nowrap';
                 wordLike = false;
             }
             for (let { segment: letter } of segments(segment, 'grapheme')) word.append(span('letter', letter));
@@ -250,7 +252,7 @@ if (typeof HTMLElement !== 'undefined') {
                     split, words, warn,
                 }), warn);
             };
-            if (!arrived.size) queueMicrotask(() => {
+            if (!arrived.size) Promise.resolve().then(() => {
                 let names = [...arrived];
                 arrived.clear();
                 for (let el of [...live]) {
@@ -491,12 +493,15 @@ if (typeof HTMLElement !== 'undefined') {
 
         dispatchCellClick(event) {
             if (this._dragged) return;
-            let cell = event.composedPath().find(el => el.tagName === 'CELL' && el.getRootNode() === this.shadowRoot);
-            let match = /^c-(\d+)-(\d+)-(\d+)$/.exec(cell?.id || cell?.className);
-            if (match) {
-                let [, x, y, z] = match.map(Number);
-                this.triggerEvent('click:cell', { x, y, z, element: cell, originalEvent: event });
+            let mark = 'cssd-' + this._instance, x, y, z = 1;
+            let cell = event.composedPath().find(el => this._cells ? el.hasAttribute?.(mark) : el.localName === 'cell' && el.getRootNode() === this.shadowRoot);
+            if (this._cells) {
+                if (!cell) return;
+                ({ x, y } = this.gridSize.at[cell.getAttribute(mark) - 1]);
+            } else {
+                [, x, y, z] = /^c-(\d+)-(\d+)-(\d+)$/.exec(cell?.id || cell?.className)?.map(Number) || [];
             }
+            if (x) this.triggerEvent('click:cell', { x, y, z, element: cell, originalEvent: event });
             if (this.hasAttribute('click-to-update') || this.hasAttribute('click:update')) this.update();
         }
 
@@ -540,10 +545,7 @@ if (typeof HTMLElement !== 'undefined') {
                 if (!this.triggerEvent('warn', warning)) continue;
                 if (this._warned.has(message)) continue;
                 this._warned.add(message);
-                if (!pos && source && index >= 0) {
-                    let lines = source.slice(0, index).split('\n');
-                    pos = [lines.at(-1).length, lines.length - 1];
-                }
+                if (!pos && source && index >= 0) pos = positionOf(source, index);
                 let where = pos ? ` (${pos[1] + 1}:${pos[0] + 1})` : '';
                 console.warn(message + where, this);
             }
@@ -645,13 +647,7 @@ if (typeof HTMLElement !== 'undefined') {
                 });
                 observer.observe(root, { childList: true, subtree: true, characterData: true });
                 this.observers.set('cells', observer);
-                let click = e => {
-                    let el = e.composedPath().find(el => el.hasAttribute?.(mark));
-                    if (!el || this._dragged) return;
-                    let { x, y } = this.gridSize.at[el.getAttribute(mark) - 1];
-                    this.triggerEvent('click:cell', { x, y, z: 1, element: el, originalEvent: e });
-                    if (this.hasAttribute('click-to-update') || this.hasAttribute('click:update')) this.update();
-                };
+                let click = e => this.dispatchCellClick(e);
                 root.addEventListener('click', click);
                 this.observers.set('click', { disconnect: () => root.removeEventListener('click', click) });
             } else {
@@ -682,7 +678,7 @@ if (typeof HTMLElement !== 'undefined') {
             let rebuild = this.shouldRebuild(compiled, old, grid);
             this.gridSize = grid;
             if (cells) {
-                this.shadowRoot.replaceChildren();
+                this.shadowRoot.innerHTML = '<slot name="ft"></slot>';
                 if (hasEntries(compiled.content)) warn('@content unsupported');
                 if (compiled.props.hasFilter) warn('filter unsupported');
                 this.mount(compiled);
@@ -726,11 +722,11 @@ if (typeof HTMLElement !== 'undefined') {
             let sheet = hasTransition || !hasPlaceholder(styles.all)
                 ? getBasicStyles(grid) + styles.main
                 : (styles.top + getBasicStyles(grid) + styles.all).replace(RE_PLACEHOLDER, '');
-            let filter = compiled.props.hasFilter && CanvasRenderingContext2D.prototype.drawElementImage;
+            let filter = compiled.props.hasFilter && document.createElement('canvas').requestPaint;
             let cells = (styles.cells || styles.container || hasEntries(content)) ? createGrid(grid, compiled) : '';
             this.shadowRoot.innerHTML = css`
                 <style>${sheet.replace(/<\/(style)/gi, '<\\/$1')}</style>
-                ${filter ? `<canvas content="drawable">${cells}</canvas>` : cells}
+                ${filter ? `<canvas content="drawable">${cells}</canvas>` : cells}<slot name="ft"></slot>
             `;
             if (filter) {
                 let canvas = this.shadowRoot.querySelector('canvas');
@@ -798,14 +794,6 @@ if (typeof HTMLElement !== 'undefined') {
 
         mountFilters(filters) {
             let markup = Object.values(filters).join('');
-            let slot = this.shadowRoot.querySelector('slot[name="ft"]');
-            if (!markup) {
-                slot?.remove();
-            } else if (!slot) {
-                slot = document.createElement('slot');
-                slot.setAttribute('name', 'ft');
-                this.shadowRoot.append(slot);
-            }
             let holders = [
                 mountFilterDefs(this.shadowRoot, markup),
                 mountFilterDefs(this, markup, 'ft'),

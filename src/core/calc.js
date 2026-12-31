@@ -41,8 +41,11 @@ export function randomOf(next) {
         : next();
 }
 
+export const CELL_AT = Symbol();
+
 export const defaultContext = {
     __proto__: MATH,
+    [CELL_AT]: null,
 
     'π': Math.PI,
     random: randomOf(() => draw()),
@@ -57,8 +60,6 @@ export const defaultContext = {
         return args.length % 2 ? args.at(-1) : 0;
     }
 };
-
-export const CELL_AT = Symbol();
 
 export function isBuiltin(name) {
     return name in defaultContext || name === 'pick';
@@ -208,6 +209,19 @@ function compileVariable(name) {
 function compileFunction(full, argFns, picks) {
     const chain = (full == 'rand' ? 'random' : full).split('.').filter(Boolean);
     const name = chain.join('.');
+    const run = (ctx, history) => {
+        let output = argFns.map(f => f(ctx, history));
+        for (let i = chain.length - 1; i >= 0; i--) {
+            const fn = ctx[chain[i]];
+            if (typeof fn !== 'function') {
+                output = miss(history);
+                continue;
+            }
+            const args = [].concat(output);
+            output = args.some(live) ? lower(chain[i], args, history, fn) : fn(...args);
+        }
+        return output;
+    };
 
     if (name === 'match' && argFns.length >= 2) {
         const choose = (i, ctx, history) => {
@@ -217,13 +231,7 @@ function compileFunction(full, argFns, picks) {
                 ? `(${text(argFns[i + 1](ctx, history))} * ${truthy(cond)} + ${text(choose(i + 2, ctx, history))} * ${not(truthy(cond))})`
                 : cond ? argFns[i + 1](ctx, history) : choose(i + 2, ctx, history);
         };
-        return (ctx, history) => {
-            const fn = ctx[name];
-            if (fn === defaultContext.match) {
-                return choose(0, ctx, history);
-            }
-            return typeof fn === 'function' ? fn(...argFns.map(f => f(ctx, history))) : miss(history);
-        };
+        return (ctx, history) => ctx[name] === defaultContext.match ? choose(0, ctx, history) : run(ctx, history);
     }
 
     if (picks) {
@@ -266,19 +274,7 @@ function compileFunction(full, argFns, picks) {
         };
     }
 
-    return (ctx, history) => {
-        let output = argFns.map(f => f(ctx, history));
-        for (let i = chain.length - 1; i >= 0; i--) {
-            const fn = ctx[chain[i]];
-            if (typeof fn !== 'function') {
-                output = miss(history);
-                continue;
-            }
-            const args = [].concat(output);
-            output = args.some(live) ? lower(chain[i], args, history, fn) : fn(...args);
-        }
-        return output;
-    };
+    return run;
 }
 
 function compare(ops, terms) {
@@ -507,7 +503,7 @@ export function compileTemplate(segments) {
 }
 
 function scope(context) {
-    return context && Object.prototype.isPrototypeOf.call(defaultContext, context)
+    return context && CELL_AT in context
         ? context
         : Object.assign(Object.create(defaultContext), context);
 }

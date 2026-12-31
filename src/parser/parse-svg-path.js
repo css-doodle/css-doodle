@@ -1,4 +1,4 @@
-import { scan, iterator } from './tokenizer.js';
+import { scan, Cursor } from './tokenizer.js';
 import { memo } from '../lib/cache.js';
 
 const RE_COMMANDS = /^[mlhvcsqtaz]+$/i;
@@ -13,7 +13,7 @@ function wellFormed({ name, value }) {
 }
 
 function parse(input) {
-    let iter = iterator(scan(input));
+    let iter = new Cursor(scan(input));
     let temp = {};
     let result = {
         commands: [],
@@ -49,7 +49,7 @@ function parse(input) {
             }
         } else if (temp.value) {
             let text = curr.value;
-            if (curr.isSymbol('-', '+') && iter.curr(1)?.isNumber()) {
+            if (curr.isSymbol('-', '+') && iter.peek()?.isNumber()) {
                 text += iter.next().value;
             } else if (!curr.isNumber()) {
                 temp.value.push(text);

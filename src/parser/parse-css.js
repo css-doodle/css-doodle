@@ -1,4 +1,4 @@
-import { scan, textOf, itemsOf, Token } from './tokenizer.js';
+import { scan, textOf, itemsOf, closing, seek, Token, Cursor } from './tokenizer.js';
 import { namesOf, rowsOf } from './parse-body.js';
 import { RE_NAME_TOKEN, tokenEnd, adjacent, isNamePart, isNameStart, tokensOf } from './css-tokens.js';
 import expandFunctions, { warn, solidAt } from './expand-functions.js';
@@ -13,27 +13,6 @@ const RE_KEYED = /^@(p|pick|r|ri|rand|random)$/;
 const RE_FUNC_START = /[-\w(%]/;
 const RE_HOST_COMPOUND = /^:host(?:\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\))?((?:[.#][\w-]+|\[[^\]]*\]|:(?!before\b|after\b|first-l)[\w-]+(?:\((?:[^()]|\([^()]*\))*\))?)+)(?![^\s>+~,:])/;
 
-class Cursor {
-    constructor(source, ctx, tokens = tokensOf(source)) {
-        this.source = source;
-        this.tokens = tokens;
-        this.ctx = ctx;
-        this.i = 0;
-    }
-    peek(n = 0) {
-        return this.tokens[this.i + n];
-    }
-    next() {
-        return this.tokens[this.i++];
-    }
-    end() {
-        return this.i >= this.tokens.length;
-    }
-    headIndex() {
-        return this.peek()?.index ?? this.source.length;
-    }
-}
-
 const PAIRS = { '"': '"', "'": "'", '(': ')' };
 
 function composable(name) {
@@ -44,8 +23,8 @@ function readsShape(name) {
     return /^@(shape|plot|tile|svg-polygon)\b/i.test(name);
 }
 
-function substitutePi(source, from, to = from + 1, quoted) {
-    return source.slice(from, to).replace(/π/g, (c, i) => quoted?.has(from + i) || /\w/.test(source[from + i - 1]) || /\d/.test(source[from + i + 1]) ? c : PI);
+function substitutePi(source, i) {
+    return /\w/.test(source[i - 1]) || /\d/.test(source[i + 1]) ? source[i] : PI;
 }
 
 const Node = {
@@ -65,19 +44,6 @@ const ARMS = /(^|[;{}])\s*match\s*$/;
 
 function repeat(count, values) {
     return { type: 'func', name: '@M', arguments: [Node.argument([Node.text(count)]), Node.argument(values)] };
-}
-
-function probe(cur, a, b, c) {
-    let paren = 0, quote = false;
-    for (let i = cur.i; i < cur.tokens.length; ++i) {
-        let t = cur.tokens[i];
-        quote = t.opens ?? quote;
-        if (quote) continue;
-        if (t.isSymbol('(')) paren++;
-        else if (t.isSymbol(')')) paren = Math.max(0, paren - 1);
-        else if (!paren && t.isSymbol(a, b, c)) return i;
-    }
-    return -1;
 }
 
 function atRuleName(cur) {
@@ -151,10 +117,10 @@ function parseValue(cur, breakOn, custom) {
 
     flush();
     if (paren) {
-        warn(cur.ctx, 'unclosed (', head?.pos);
+        warn(cur.ctx, 'unclosed (', head);
     }
     if (quote) {
-        warn(cur.ctx, 'unclosed quote', head?.pos);
+        warn(cur.ctx, 'unclosed quote', head);
     }
     groups.hasFunc = hasFunc;
     return groups;
@@ -205,8 +171,8 @@ function parseFunc(cur) {
     if (!bare && dots && name.length - dots > 1 && !(next?.index === end && next.isSymbol('@', '$', '('))) {
         let keep = last.value.length - dots;
         cur.tokens.splice(--cur.i, 1, ...[
-            new Token(last.type, last.value.slice(0, keep), last.pos, last.index),
-            new Token('Symbol', last.value.slice(keep), last.pos, last.index + keep),
+            new Token(last.type, last.value.slice(0, keep), last.index, cur.source),
+            new Token('Symbol', last.value.slice(keep), last.index + keep, cur.source),
         ].filter(t => t.value));
         if (keep) cur.i++;
         name = name.slice(0, -dots);
@@ -214,7 +180,7 @@ function parseFunc(cur) {
     }
     let func = finishFunc(cur, name, end, isCalc, tok.index);
     if (func.name[0] !== '$') return func;
-    warn(cur.ctx, `unknown ${func.name}()`, tok.pos);
+    warn(cur.ctx, `unknown ${func.name}()`, tok);
     return Node.text(func.name);
 }
 
@@ -398,7 +364,7 @@ function parseArguments(cur, copying, whole, name, scene) {
         buf += (v === 'π' && !quote) ? substitutePi(cur.source, tok.index) : v;
         last = tok;
     }
-    warn(cur.ctx, 'unclosed (', head?.pos);
+    warn(cur.ctx, 'unclosed (', head);
     if (scene) {
         flush();
         pushArgument();
@@ -438,28 +404,11 @@ function wrapsWhole(values, open) {
 }
 
 function parseDoodleBody(cur, start, name) {
-    let paren = 0;
-    let quote = false;
-    let end = cur.source.length;
-    let head = cur.peek();
-    let quoted = new Set();
-    while (!cur.end()) {
-        let tok = cur.next();
-        quote = tok.opens ?? quote;
-        if (quote) {
-            if (tok.isSymbol('π')) quoted.add(tok.index);
-        } else if (tok.isSymbol('(')) {
-            paren++;
-        } else if (tok.isSymbol(')') && !paren--) {
-            end = tok.index;
-            break;
-        }
-    }
-    if (end === cur.source.length) {
-        warn(cur.ctx, 'unclosed (', head?.pos);
-    }
-    let body = cur.source.slice(start, end);
-    if (!name.startsWith('@doodle')) body = substitutePi(cur.source, start, end, quoted);
+    let { tokens, i } = cur, close = closing(tokens, i - 1);
+    if (close < 0) warn(cur.ctx, 'unclosed (', tokens[i]);
+    cur.i = close < 0 ? tokens.length : close + 1;
+    let body = cur.source.slice(start, tokens[close]?.index);
+    if (!name.startsWith('@doodle')) body = body.replace(/"[^"]*"|'[^']*'|(?<!\w)π(?!\d)/g, m => m === 'π' ? PI : m);
     return [normalizeArgument([Node.text(body.trim() || body)])];
 }
 
@@ -476,16 +425,14 @@ function expandSvg(cur, raw, args) {
     }
     if (dropped || rewrites(parsedSvg)) {
         let svg = svgSourceOf(parsedSvg) + ')';
-        return parseArguments(new Cursor(svg, cur.ctx), false, true).args;
+        return parseArguments(new Cursor(tokensOf(svg), cur.ctx), false, true).args;
     }
     return args;
 }
 
 function parseRule(cur) {
     let source = cur.source;
-    let pos = cur.peek().pos;
-    let stop = probe(cur, ':', ';', '}');
-    if (stop < 0) stop = cur.tokens.length;
+    let stop = seek(cur.tokens, cur.i, ':', ';', '}');
     let tok = cur.tokens[stop];
     let tokens = cur.tokens.slice(cur.i, stop);
     let head = textOf(tokens).trim();
@@ -499,7 +446,7 @@ function parseRule(cur) {
             let { ctx } = cur, count = ctx.warnings.length;
             let rules = rowsOf(names, cur.tokens.slice(stop + 1, cur.i), t => itemsOf(t, true)).map(({ name, value }) => {
                 let raw = value.length ? source.slice(value[0].index, tokenEnd(value.at(-1))).trim() : '';
-                let parsed = parseRuleValue(new Cursor(source, ctx, value), name);
+                let parsed = parseRuleValue(new Cursor(value, ctx), name);
                 return { type: 'rule', property: name, value: parsed, rawValue: () => raw };
             });
             ctx.warnings.length = count;
@@ -510,7 +457,7 @@ function parseRule(cur) {
     if (tok?.isSymbol(';') && head.startsWith('@')) {
         return [{ type: 'at-rule', value: head + ';' }];
     }
-    warn(cur.ctx, tok || !/[("'`]/.test(head) ? 'missing :' : 'unbalanced paren/quote', pos);
+    warn(cur.ctx, tok || !/[("'`]/.test(head) ? 'missing :' : 'unbalanced paren/quote', tokens[0]);
     return [];
 }
 
@@ -520,7 +467,6 @@ function parseRuleValue(cur, property) {
 
 function parseUse(cur) {
     let head = cur.peek();
-    let pos = head?.pos;
     let ctx = cur.ctx;
     let extra = ctx.extra;
     let read = name => extra?.getVariable?.(name);
@@ -536,17 +482,17 @@ function parseUse(cur) {
         let name = names.find(read) ?? names.at(-1);
         let rule = read(name);
         if (!rule) {
-            if (rule === '') warn(ctx, 'empty ' + name, pos);
+            if (rule === '') warn(ctx, 'empty ' + name, head);
             continue;
         }
         if (ctx.using.includes(name)) {
-            warn(ctx, 'recursive ' + name, pos);
+            warn(ctx, 'recursive ' + name, head);
             continue;
         }
         ctx.using.push(name);
         let defs = ctx.defs;
         try {
-            statements.push(...parseBlockBody(new Cursor(expandFunctions(rule, ctx), ctx), true));
+            statements.push(...parseBlockBody(new Cursor(tokensOf(expandFunctions(rule, ctx)), ctx), true));
         } catch (e) {}
         ctx.defs = defs;
         ctx.using.pop();
@@ -569,7 +515,7 @@ function parseBlockBody(cur, top) {
             continue;
         }
         let name = tok.isSymbol('@') ? atRuleName(cur) : '';
-        let brace = probe(cur, '{', ';', '}');
+        let brace = seek(cur.tokens, cur.i, '{', ';', '}');
         if (!cur.tokens[brace]?.isSymbol('{')) {
             for (let rule of parseRule(cur)) {
                 if (rule.property === '@use') {
@@ -589,7 +535,7 @@ function parseBlockBody(cur, top) {
         }
     }
     if (!top) {
-        warn(cur.ctx, 'unclosed {', open.pos);
+        warn(cur.ctx, 'unclosed {', open);
     }
     return styles;
 }
@@ -604,12 +550,12 @@ function parsePseudo(cur, brace) {
     let outer = ctx.selectors;
     let selectors = nestSelectors(selector, outer);
     if (selectors.length > 1000 || selectors.some(s => s.length > 1e4)) {
-        warn(ctx, 'selector limit', open.pos);
+        warn(ctx, 'selector limit', open);
         selectors = [];
     }
     let call = selector.match(/:\s*(@[\w-]+)$/);
     if (call) {
-        warn(ctx, `use ${call[1]}()`, open.pos);
+        warn(ctx, `use ${call[1]}()`, open);
         selectors = [];
     }
     ctx.selectors = selectors;
@@ -658,7 +604,7 @@ function parseCondSelector(cur, brace) {
     let keyword = '';
     let spaced = false;
     let segments = [];
-    let alts = [], from = -1, depth = 0;
+    let alts = [], from = 0;
 
     const flush = () => {
         if (keyword) {
@@ -674,22 +620,18 @@ function parseCondSelector(cur, brace) {
 
     const end = at => {
         flush();
-        alts.push({ name, segments, pseudo: from < 0 ? '' : cur.source.slice(from, at).trim() });
+        alts.push({ name, segments, pseudo: from ? cur.source.slice(from, at).trim() : '' });
         name = '';
         segments = [];
-        from = -1;
+        from = 0;
     };
 
     while (cur.i < brace) {
         let tok = cur.next();
         let cell = Selector[(name || keyword).slice(1)];
-        if (from >= 0 || cell && tok.isSymbol(':')) {
-            if (from < 0) {
-                flush();
-                from = tok.index;
-            }
-            depth += tok.isSymbol('(') - tok.isSymbol(')');
-            if (!depth && tok.isSymbol(',')) end(tok.index);
+        if (cell && tok.isSymbol(':')) {
+            from = tok.index;
+            cur.i = seek(cur.tokens, cur.i, ',', '{');
         } else if (cell && tok.isSymbol(',')) {
             end(tok.index);
         } else if (tok.isSymbol('(')) {
@@ -712,7 +654,7 @@ function parseKeyframes(cur, brace) {
     let [name] = textOf(cur.tokens.slice(cur.i + 2, brace)).trim().split(/\s/);
     let keyframes = { type: 'keyframes', name, steps: [] };
     if (!name) {
-        warn(cur.ctx, 'unnamed @keyframes', solidAt(cur.tokens, cur.i + 2).pos);
+        warn(cur.ctx, 'unnamed @keyframes', solidAt(cur.tokens, cur.i + 2));
     }
     cur.i = brace + 1;
 
@@ -744,18 +686,18 @@ function skipTag(cur) {
         cur.next();
     }
     if (cur.end()) {
-        warn(cur.ctx, 'unclosed tag', head.pos);
+        warn(cur.ctx, 'unclosed tag', head);
     }
     cur.next();
 }
 
 export default function parse(input, extra) {
     let ctx = { extra, position: 0, warnings: [], selectors: ['&'], using: [], expanded: 0, calls: 0, addons: [] };
-    let cur = new Cursor(expandFunctions(String(input ?? ''), ctx), ctx), prev;
+    let cur = new Cursor(tokensOf(expandFunctions(String(input ?? ''), ctx)), ctx), prev;
     for (let [k, t] of cur.tokens.entries()) {
         if (t.isSymbol('/') && cur.tokens[k + 1]?.isSymbol('/')
                 && (!prev || prev.pos[1] < t.pos[1] || prev.isSymbol(';', '{', '}'))) {
-            warn(ctx, 'no //', t.pos);
+            warn(ctx, 'no //', t);
         }
         if (!t.isSpace()) prev = t;
     }

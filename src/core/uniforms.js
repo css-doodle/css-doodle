@@ -12,7 +12,8 @@ const delay = -sinceMidnight();
 export const u = 'cssd-u-ani';
 export const U = 'cssd-U-ani';
 
-export const timeProperties = [utime, UTime].map(name => `@property ${name}{syntax:"<integer>";initial-value:0;inherits:true}`);
+export const propertyRule = (name, type, value) => `@property ${name}{syntax:"<${type}>";initial-value:${value};inherits:true}`;
+export const timeProperties = [utime, UTime].map(name => propertyRule(name, 'integer', 0));
 
 export const timeKeyframes =
     `@keyframes ${u} {from {${utime}:0} to {${utime}:${ticks}}}` +

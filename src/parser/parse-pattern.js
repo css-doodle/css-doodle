@@ -1,4 +1,4 @@
-import { scan, iterator, textOf, itemsOf } from './tokenizer.js';
+import { scan, Cursor, textOf, itemsOf } from './tokenizer.js';
 import { RE_TEXTURE_HEAD } from './css-tokens.js';
 import { stateOf, parseBody, readRaw, readValue, still, namesOf, rowsOf, callOf, readMatch } from './parse-body.js';
 
@@ -85,7 +85,7 @@ const pattern = {
 
 function parse(source) {
     inline = new Map();
-    let rules = parseBody(iterator(scan(source)), null, pattern);
+    let rules = parseBody(new Cursor(scan(source)), null, pattern);
     return [...inline].map(([value, name]) => ({ type: 'texture', name, value })).concat(rules);
 }
 

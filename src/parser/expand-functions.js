@@ -1,22 +1,16 @@
-import { textOf, itemsOf, quoteEnd, closing } from './tokenizer.js';
+import { textOf, itemsOf, quoteEnd, closing, seek } from './tokenizer.js';
 import { RE_IDENT, RE_DASHED_IDENT, RE_TEXTURE_HEAD, RE_NAME_TOKEN, tokenEnd, adjacent, nameLength, isNamePart, isNameStart, tokensOf } from './css-tokens.js';
 import { loopHeads } from './parse-pattern.js';
 import { isBuiltin } from '../core/calc.js';
 
-export function warn(ctx, msg, pos) {
-    ctx.warnings.push({ message: msg, pos });
+export function warn(ctx, msg, token) {
+    ctx.warnings.push({ message: msg, pos: token?.pos });
 }
 
 function statementEnd(tokens, i) {
-    for (let depth = 0; i < tokens.length; i++) {
-        let t = tokens[i];
-        if (t.opens) i = quoteEnd(tokens, i);
-        else if (t.isSymbol('(', '{')) depth++;
-        else if (t.isSymbol(')')) depth--;
-        else if (t.isSymbol('}') && --depth <= 0) return depth ? i - 1 : i;
-        else if (t.isSymbol(';') && !depth) return i;
-    }
-    return tokens.length - 1;
+    let end = seek(tokens, i, ';', '{', '}'), t = tokens[end];
+    if (t?.isSymbol('{')) end = closing(tokens, end);
+    return t && end >= 0 ? end - t.isSymbol('}') : tokens.length - 1;
 }
 
 function nameEnd(tokens, i, dash) {
@@ -73,12 +67,9 @@ export default function expandFunctions(source, ctx, chain = []) {
     let defs = ctx.defs = Object.create(ctx.defs ?? null);
     let tokens = /\)\s*:/.test(source) ? tokensOf(source) : [];
     let rest = '', from = 0;
-    for (let i = 0, depth = 0; i < tokens.length; i++) {
+    for (let i = 0; (i = seek(tokens, i, '-')) < tokens.length; i++) {
         let t = tokens[i], prev = tokens[i - 1];
-        if (t.opens) i = quoteEnd(tokens, i);
-        else if (t.isSymbol('(')) depth++;
-        else if (t.isSymbol(')')) depth--;
-        else if (!depth && t.isSymbol('-') && (!prev || prev.isSymbol(';', '{', '}') || afterTag(tokens, i))) {
+        if (!prev || prev.isSymbol(';', '{', '}') || afterTag(tokens, i)) {
             let dash = tokens[i + 1], word = tokens[i + 2];
             if (!dash?.isSymbol('-') || !isNameStart(word) || !adjacent(t, dash) || !adjacent(dash, word)) {
                 continue;
@@ -105,7 +96,7 @@ export default function expandFunctions(source, ctx, chain = []) {
                     defaults.push(textOf(item.slice(at + 1)).trim());
                 }
                 if (!params.every(p => RE_IDENT.test(p))) {
-                    warn(ctx, `invalid --${name}()`, t.pos);
+                    warn(ctx, `invalid --${name}()`, t);
                 }
                 let body = braced ? source.slice(tokens[open].index + 1, last.index)
                     : source.slice(tokens[open].index, last.isSymbol(';') ? last.index : tokenEnd(last));
@@ -114,7 +105,7 @@ export default function expandFunctions(source, ctx, chain = []) {
                     let after = textOf(tokens.slice(end + 1, statementEnd(tokens, end + 1) + 1));
                     let unset = params.filter(p => !source.includes(`--${p}:`));
                     if (!/^\s*--[\w-]+\(/.test(after) && !after.includes(`$${name}(`) && bindParams(after, unset, unset.map(() => '\0'), defs).includes('\0')) {
-                        warn(ctx, 'missing {}', t.pos);
+                        warn(ctx, 'missing {}', t);
                     }
                 }
                 rest += source.slice(from, t.index) + source.slice(t.index, tokenEnd(last)).replace(/[^\n]/g, ' ');
@@ -328,14 +319,7 @@ function hexEnd(tokens, i) {
 
 function isStatements(text) {
     let tokens = tokensOf(text);
-    for (let i = 0, depth = 0; i < tokens.length; i++) {
-        let t = tokens[i];
-        if (t.opens) i = quoteEnd(tokens, i);
-        else if (t.isSymbol('(')) depth++;
-        else if (t.isSymbol(')')) depth--;
-        else if (!depth && t.isSymbol(';', '{', ':')) return true;
-    }
-    return false;
+    return seek(tokens, 0, ';', '{', ':') < tokens.length;
 }
 
 function callsBody(text, defs, depth = 8) {
@@ -494,11 +478,7 @@ function renameLocals(text, prefix) {
 }
 
 function loopNames(tokens, i) {
-    let j = i;
-    for (let depth = 0; j < tokens.length; j++) {
-        depth += tokens[j].isSymbol('(') - tokens[j].isSymbol(')');
-        if (!depth && tokens[j].isSymbol(';', '{', '}')) break;
-    }
+    let j = seek(tokens, i, ';', '{', '}');
     if (!tokens[j]?.isSymbol('{')) return [];
     let head = tokens.slice(i, j), as = textOf(head).match(/\bas\s+(\w+)/);
     return as ? [as[1]] : loopHeads(head).map(([word]) => word);

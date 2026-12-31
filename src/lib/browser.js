@@ -1,14 +1,15 @@
 export function isSafari() {
-    return /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+    return /^Apple/.test(navigator.vendor);
 }
 
-export function drawInto(canvas, image) {
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+export function drawInto(canvas, image, rect = []) {
+    let paper = canvas.getContext('2d'), { width, height } = canvas;
+    paper.clearRect(0, 0, width, height);
+    paper.drawImage(image, ...rect, 0, 0, width, height);
     return canvas;
 }
 
 export function cacheImage(src) {
     let img = new Image();
-    img.crossOrigin = '';
     img.src = src;
 }

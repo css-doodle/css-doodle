@@ -125,7 +125,7 @@ function makeSequence(c) {
                 sequence(count, run);
                 return '';
             }
-            evaluated = Math.ceil(evaluated.toPrecision(12));
+            evaluated = Math.ceil(tidyNumber(evaluated) || evaluated);
         }
         let seen = new Set();
         let outer = 1;

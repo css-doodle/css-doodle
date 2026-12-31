@@ -50,10 +50,10 @@ function glslTrim(line, isStart) {
     return isStart ? text.slice(1) : text;
 }
 
-function glslCollapse(s, first, last, afterDirective) {
+function glslCollapse(s, first, last, afterDirective, alone) {
     const leadWs = s.match(/^\s+/)?.[0];
     const trailWs = s.match(/\s+$/)?.[0];
-    let leading = first ? '' : !leadWs ? '' : afterDirective && leadWs.includes('\n') ? '\n' : ' ';
+    let leading = first || alone ? '' : !leadWs ? '' : afterDirective && leadWs.includes('\n') ? '\n' : ' ';
     let trailing = last ? '' : !trailWs ? '' : ' ';
     const kept = s.split('\n').map(l => l.replace(/\/\/.*$/, '').trim()).filter(Boolean);
     let out = kept[0] ?? '';
@@ -129,9 +129,10 @@ export function stripTaggedTemplates(src) {
         for (let i = 0; i < qs.length; i++) {
             const quasi = qs[i];
             const first = i === 0, last = i === qs.length - 1;
+            const alone = i && /(^|\n) *$/.test(qs[i - 1].value.raw) && /^ *\n/.test(quasi.value.raw);
             const text = isGlsl
-                ? glslCollapse(quasi.value.raw, first, last, afterDirective)
-                : cssCollapse(quasi.value.raw, first, last);
+                ? glslCollapse(quasi.value.raw, first, last, afterDirective, alone)
+                : cssCollapse(quasi.value.raw, first || alone, last);
             edits.push({ start: quasi.start, end: quasi.end, text });
             if (isGlsl) {
                 const lines = quasi.value.raw.split('\n').map(l => l.replace(/\/\/.*$/, '').trim()).filter(Boolean);

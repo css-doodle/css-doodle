@@ -54,16 +54,10 @@ const WEB_CONSTANTS = {
     COMPLETION_STATUS_KHR: 0x91B1,
     UNPACK_FLIP_Y_WEBGL: 0x9240,
     INVALID_INDEX: 0xFFFFFFFF,
-
-    FILTER_ACCEPT: 1,
-    FILTER_REJECT: 2,
-    FILTER_SKIP: 3,
-    SHOW_ELEMENT: 1,
-    SHOW_TEXT: 4,
 };
 
 export function inlineWebConstants(source) {
-    return source.replace(/\b(?:gl|parallel|NodeFilter)\.([A-Z][A-Z0-9_]+)\b/g, (text, name) => {
+    return source.replace(/\b(?:gl|parallel)\.([A-Z][A-Z0-9_]+)\b/g, (text, name) => {
         if (!(name in WEB_CONSTANTS)) throw new Error(`add ${name} to WEB_CONSTANTS`);
         return WEB_CONSTANTS[name];
     });

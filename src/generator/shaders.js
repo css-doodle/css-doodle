@@ -2,16 +2,19 @@ import { drawInto } from '../lib/browser.js';
 import { hash, lerp } from '../lib/math.js';
 import { glsl } from '../lib/tagged-template.js';
 
-const DEFAULT_VERTEX_SHADER = glsl`#version 300 es
-    in vec4 position;
-    void main() {
-        gl_Position = position;
-    }
+export const HEAD = glsl`#version 300 es
+    precision highp float;
+    precision highp int;
+    uniform vec2 u_resolution;
+    uniform float u_time;
+    uniform vec2 u_seed;
 `;
 
-const SCREEN_QUAD_VERTICES = new Float32Array([
-    -1, -1, 1, -1, -1, 1, 1, 1
-]);
+const DEFAULT_VERTEX_SHADER = glsl`
+    void main() {
+        gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0, 0.0, 1.0);
+    }
+`;
 
 const MAX_TEXTURE_SIZE = 4096;
 const BAND_PIXELS = 1 << 20;
@@ -46,12 +49,11 @@ function fence(gl) {
 
 // The GLSL rand(vec2(x, y) * vec2(0.7548, 0.5698)), with the multiply-adds fused as the GPU does
 function rand(x, y, seed) {
-    const f = Math.fround, fma = (a, b, c) => f(a * b + c), fract = v => f(v - Math.floor(v)), k = f(33.33), s = f(f(seed) * 71);
+    const f = Math.fround, fma = (a, b, c) => f(a * b + c), fract = v => (v = f(v)) - Math.floor(v), k = f(33.33), s = f(f(seed) * 71);
     const p = fma(x, f(0.7548), s), q = fma(y, f(0.5698), s);
-    let a = fract(f(p * f(0.1031))), b = fract(f(q * f(0.1030))), c = fract(f(p * f(0.0973)));
+    const a = fract(p * f(0.1031)), b = fract(q * f(0.1030)), c = fract(p * f(0.0973));
     const d = fma(c, f(a + k), fma(b, f(c + k), f(a * f(b + k))));
-    a = f(a + d), b = f(b + d), c = f(c + d);
-    return fract(f(f(a + b) * c));
+    return fract(f(f(a + d) + f(b + d)) * f(c + d));
 }
 
 async function finish(surface, sync) {
@@ -83,18 +85,12 @@ export function shaderError(log) {
 }
 
 export function generateFragment(fragment, textures) {
-    return [
-        '#version 300 es',
-        'precision highp float;',
-        'layout(location = 0) out vec4 FragColor;',
-        'uniform vec2 u_resolution;',
-        'uniform float u_time;',
-        'uniform vec2 u_seed;',
-        'uniform vec2 u_slot;',
-        '#define gl_FragCoord (gl_FragCoord - vec4(u_slot, 0.0, 0.0))',
-        ...textures.map(t => `uniform highp sampler2D ${t.name};`),
-        fragment,
-    ].join('\n');
+    return glsl`
+    #define gl_FragCoord (gl_FragCoord - vec4(u_slot, 0.0, 0.0))
+    layout(location = 0) out vec4 FragColor;
+    uniform vec2 u_slot;
+    ${textures.map(t => `uniform highp sampler2D ${t.name};`).join('\n')}
+    ${fragment}`;
 }
 
 function loadTexture(gl, { name, value: image }, i) {
@@ -116,7 +112,7 @@ function uploadTexture(gl, image) {
         return;
     }
 
-    if (image.data instanceof Float32Array) {
+    if (image.data) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, image.width, image.height, 0, gl.RED, gl.FLOAT, image.data);
         return;
     }
@@ -155,11 +151,6 @@ function createSurface(key, width, height, kind) {
     gl.getExtension('EXT_color_buffer_float');
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     const surface = { canvas, gl, kind, parallel, users: new Set(), waiting: new Set(), programs: new Map(), disposed: false };
-    surface.buffer = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, surface.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, SCREEN_QUAD_VERTICES, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -180,7 +171,6 @@ function sweep() {
         if (!surface.users.size) {
             surfaces.delete(key);
             surface.disposed = true;
-            surface.gl.deleteBuffer(surface.buffer);
             surface.gl.getExtension('WEBGL_lose_context')?.loseContext();
         }
         for (const [source, entry] of surface.programs) {
@@ -200,12 +190,11 @@ function acquireProgram(surface, vertex, fragment, outputs) {
         const program = gl.createProgram();
         const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, text]) => {
             const shader = gl.createShader(type);
-            gl.shaderSource(shader, text);
+            gl.shaderSource(shader, `${HEAD}\n${text}`);
             gl.compileShader(shader);
             gl.attachShader(program, shader);
             return shader;
         });
-        gl.bindAttribLocation(program, 0, 'position');
         if (outputs) gl.transformFeedbackVaryings(program, outputs, gl.INTERLEAVED_ATTRIBS);
         gl.linkProgram(program);
         surface.programs.set(source, entry = { program, shaders, users: 0 });
@@ -268,9 +257,9 @@ export default function drawShader(shaders, seed, onLost) {
     const { textures, points, transfer, marks, reaches, cells, split, table, state } = shaders;
     const kind = transfer ? 't' : points ? 'p' : '';
     const seeds = [hash(seed) / 1e16, hash(seed, 1) / 1e16];
-    const vertex = shaders.vertex?.trim() || DEFAULT_VERTEX_SHADER;
+    const vertex = shaders.vertex || DEFAULT_VERTEX_SHADER;
     const fragment = generateFragment(shaders.fragment, textures);
-    const stride = marks && marks.record.length * 16;
+    const stride = 48;
     const uploaded = [...textures];
     const raster = size => Math.min(size * dpr, MAX_TEXTURE_SIZE) | 0;
     const atlas = transfer && !state && raster(shaders.width) * raster(shaders.height) <= 3e6;
@@ -295,13 +284,13 @@ export default function drawShader(shaders, seed, onLost) {
             gl.bufferData(gl.ARRAY_BUFFER, (points + 3) * stride, gl.DYNAMIC_COPY);
             quads = gl.createVertexArray();
             gl.bindVertexArray(quads);
-            for (let i = 0; i < 4 * marks.record.length; i++) {
+            for (let i = 0; i < 12; i++) {
                 gl.enableVertexAttribArray(i);
                 gl.vertexAttribPointer(i, 4, gl.FLOAT, false, stride, i * 16);
                 gl.vertexAttribDivisor(i, 1);
             }
             gl.bindVertexArray(null);
-            gl.bindBuffer(gl.ARRAY_BUFFER, surface.buffer);
+            gl.bindBuffer(gl.ARRAY_BUFFER, null);
         }
         if (table?.length) {
             const step = table.length > MAX_SLOTS ? 1 : 4, data = new Float32Array(Math.ceil(table.length * step / 4) * 4);

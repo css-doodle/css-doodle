@@ -5,7 +5,6 @@ export default async function svgToPng(svg, width, height, scale) {
     if (isSafari()) svg = decodeInside(svg);
     let source = `data:image/svg+xml;utf8,${ encodeURIComponent(svg) }`;
     let img = new Image();
-    img.crossOrigin = '';
     img.src = source;
     await img.decode();
 

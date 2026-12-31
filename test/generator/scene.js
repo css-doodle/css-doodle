@@ -441,7 +441,7 @@ test('place puts a copy at each point on the ground, found through bins', () => 
     // the distance never passes the points it did not look at: the 3x3 bins around, the corner table, the world box
     assert.match(kept, /if \((g_\d+) == 4 && (g_\d+) <= (g_\d+)\.x\) break;[\s\S]*\2 = min\(\2, \3\.y\);/);
     assert.match(kept, /length\(max\(max\(g_wlo - p, p - g_whi\), 0\.0\)\)/);
-    assert.match(vertex, /flat out vec3 g_whi, g_wlo;[\s\S]*g_whi = max\(g_whi, g_read\(0, i\)\);/);
+    assert.match(vertex, /flat out vec3 g_vhi, g_vlo, g_whi, g_wlo;[\s\S]*g_whi = max\(g_whi, g_read\(0, i\)\);/);
     assert.doesNotMatch(vertex, /const float g_c/);
     assert.match(scene('view: 30 20; sphere { r: .1; place: 0 0, 1 0, 0 1 }').vertex, /g_whi = max\(g_whi, g_read\(6, i\)\);/);
     // inside a scale the world box is divided by it, as the distance is multiplied after
@@ -720,7 +720,7 @@ test('shade is the color where no light falls, flat; it reads color, the fill, a
     // a fill that reads light lights itself, unless the shape has a shade of its own
     assert.equal(shades('union { shade: red; sphere { fill: red * light } }'), 1);
     assert.equal(shades('sphere { fill: red * light; shade: red }'), 1);
-    assert.doesNotMatch(scene('sphere { fill: red }').fragment, /g_day/);
+    assert.doesNotMatch(scene('sphere { fill: red }').body, /g_day/);
     assert.match(scene('light: none; sphere { shade: red }').fragment, /float g_day = 1\.0;/);
     assert.deepEqual(scene('sphere { shade: mix(color, red, normal.y) }').warnings, []);
     assert.deepEqual(scene('sphere { shade: 3 }').warnings, ['invalid shade']);
@@ -732,7 +732,7 @@ test('shade is the color where no light falls, flat; it reads color, the fill, a
     let own = scene('sphere { shade: .5; fill: red * shade }');
     assert.deepEqual(own.warnings, []);
     assert.match(own.body, /float (g_\d+) = \.5;\nvec3 g_\d+ = \(vec3\(1\.0, 0\.0, 0\.0\) \* \1\);/);
-    assert.doesNotMatch(own.fragment, /g_day/);
+    assert.doesNotMatch(own.body, /g_day/);
 });
 
 test('shine adds the lights\' highlight on top of the lit fill, shapes taking their group\'s', () => {
@@ -764,7 +764,7 @@ test('the model is measured in a pass of its own, one probe per pixel, and the v
     assert.deepEqual([reaches.width, reaches.height], [6, 1]);
     assert.equal(scene('view: 30 20; orbit: turn tilt; sphere').reaches.width, 6);
     assert.equal(scene('view: 30 20; sphere { r: .1; place: 0 0, 1 0 }').reaches.width, 12);
-    assert.match(fragment, /flat in vec3 g_vhi, g_vlo;/);
+    assert.match(fragment, /flat in vec3 g_vhi, g_vlo, g_whi, g_wlo;/);
     assert.doesNotMatch(fragment, /g_reach/);
 });
 
@@ -772,7 +772,7 @@ test('a probe that walks placed copies reads a world box with no bounds', () => 
     let { probe, fragment } = scene('sdf { d: length(p) - .2; place: 0 0, 1 0, 0 1 }');
     assert.match(probe, /g_wlo - p/);
     assert.match(probe, /const vec3 g_whi = vec3\(1e9\), g_wlo = -g_whi;/);
-    assert.match(fragment, /flat in vec3 g_whi, g_wlo;/);
+    assert.match(fragment, /flat in vec3 g_vhi, g_vlo, g_whi, g_wlo;/);
 });
 
 test('the fit probes three distances, so a shape off the probe line keeps its full reach', () => {
@@ -794,10 +794,10 @@ test('orbit lets the pointer turn the view from where it starts without orbit, a
     assert.match(fragment, /radians\(20\.0\) \+ u_drag\.y/);
     assert.equal(vertex, scene('view: 30 20; sphere').vertex);
     // it starts framed as the view is without orbit, and the box only bounds the rays
-    assert.match(fragment, /g_st = g_view\(radians\(30\.0\), radians\(20\.0\)\);/);
+    assert.match(fragment, /g_st = g_view\(radians\(30\.0\), radians\(20\.0\)\), g_v = g_view\(radians\(30\.0\) \+ u_drag\.x, radians\(20\.0\)/);
     assert.match(fragment, /vec3 g_c = 0\.5 \* \(g_hi \+ g_lo\),[^]*g_ro = g_st \* g_c \+ g_v \* \(g_o - g_c\), g_rd = g_v \* g_r;\s*g_o = g_ro \* g_st;\s*g_r = g_rd \* g_st;/);
     assert.match(scene('orbit: turn; shadow: 1; plane {} sphere').fragment, /g_slab\(g_h \* g_st, g_l \* g_st,/);
-    assert.doesNotMatch(scene('view: 30 20; sphere').fragment, /g_st/);
+    assert.doesNotMatch(scene('view: 30 20; sphere').fragment, /\* g_st|g_st \*/);
     // the pointer turns only the angles named, and its tilt stops straight up or down from the view's
     assert.doesNotMatch(scene('orbit: turn; sphere').fragment, /u_drag\.y/);
     assert.deepEqual(draw('view: 30 20; orbit: turn; sphere', extra).drag, [20 * Math.PI / 180, false]);
@@ -1168,7 +1168,7 @@ test('hsl() without percentages is the shader function, not a CSS color', () => 
 test('the 2D words of @paint join distances here too, but stroke() is for @paint', () => {
     let { fragment, warnings } = scene('sdf { d: union(length(p) - .3, polygon(p.xy, .2, 6), .05) }');
     assert.deepEqual(warnings, []);
-    assert.match(fragment, /float g_union\(float a, float b, float k\)/);
+    assert.match(fragment, /vec2 g_smin\(float a, float b, float k, float sa, float sb\)/);
     assert.match(fragment, /float polygon\(vec2 p, float r, float n\)/);
     assert.deepEqual(scene('sdf { d: stroke(length(p) - .3, .1) }').warnings, ['unknown stroke']);
 });
@@ -1283,7 +1283,7 @@ test('a state in a scene reads the pointer from its eye, and its copies read it 
     assert.match(state.fragment, /vec2 g_q = mouse \/ [^]*vec3 eye = g_ro, ray = g_rd;/);
     let gaze = rows => draw(`state { from { at: vec3(0); } at: eye - ray; } eye: 0 5 9; ${rows} sphere { r: at[1].x }`, extra).state.fragment;
     assert.match(gaze('view: 30 20;'), /g_v = g_view\(radians\(30\.0\), radians\(20\.0\)\);[^]*g_ro = g_v \* g_o, g_rd = g_v \* g_r;/);
-    assert.match(gaze('look: 1 0 0; orbit: turn zoom;'), /uniform vec3 u_drag;[^]*g_st = g_view\(0\.0, 0\.0\);[^]*g_c = vec3\(1\.0, 0\.0, 0\.0\),[^]*g_ro = g_st \* g_c \+ g_v \* \(g_o - g_c\),/);
+    assert.match(gaze('look: 1 0 0; orbit: turn zoom;'), /uniform vec3 u_drag;[^]*g_st = g_view\(0\.0, 0\.0\)[^]*g_c = vec3\(1\.0, 0\.0, 0\.0\),[^]*g_ro = g_st \* g_c \+ g_v \* \(g_o - g_c\),/);
     assert.match(gaze('view: random() * 40 0;'), /float g_seeded\(int i\)/);
     assert.doesNotMatch(draw('state { from { h: 0; } h: h + .1; } eye: 0 5 9; orbit: turn; sphere { r: h[1] }', extra).state.fragment, /u_mouse|u_drag/);
     assert.deepEqual(vars, ['--y']);

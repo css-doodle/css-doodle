@@ -1,11 +1,11 @@
-import { readShapes, degrees, partsOf } from '../parser/parse-shape-commands.js';
+import { copyNumbers, readShapes, degrees, partsOf } from '../parser/parse-shape-commands.js';
 import { scan, textOf, itemsOf } from '../parser/tokenizer.js';
 import { RE_IDENT } from '../parser/css-tokens.js';
-import { compile as parse, float } from './glsl-math-transformer.js';
+import { compile as parse, float, merge, GROUPS } from './glsl-math-transformer.js';
 import { outline } from './shapes.js';
 import { away, segments } from './tiling.js';
 import { bounds, lists, hull, insideTest } from './polygon.js';
-import drawPattern, { remember, HELPERS, DERIVATIVES, cssColor, colorReader, compileValue, words } from './pattern.js';
+import drawPattern, { remember, HELPERS, NO_SLOPES, DERIVATIVES, cssColor, colorReader, compileValue, words } from './pattern.js';
 import { reads, used, still } from '../parser/parse-body.js';
 import { glsl } from '../lib/tagged-template.js';
 import { memo } from '../lib/cache.js';
@@ -26,7 +26,6 @@ const SHAPES = {
     sdf: ['d'],
 };
 
-const GROUPS = { __proto__: null, union: '1.0, 1.0', subtract: '-1.0, 1.0', intersect: '-1.0, -1.0' };
 const MIRRORED = { __proto__: null, sphere: 7, ellipsoid: 7, box: 7, torus: 2, cylinder: 7, cone: 5, polygon: 4 };
 const COMMANDS = new Set(['move', 'rotate', 'scale', 'mirror', 'repeat', 'place', 'twist', 'grow', 'frame']);
 const AXES = { __proto__: null, x: glsl`1.0, 0.0, 0.0`, y: glsl`0.0, 1.0, 0.0`, z: glsl`0.0, 0.0, 1.0` };
@@ -171,26 +170,20 @@ const NOISE_CALL = new RegExp(`\\bnoise\\((?=((?:[^(),]|\\(${NESTED}\\))+)\\))`,
 const STATEMENT = /\bfor ?\([^{]*\{|[{}]|[^\s;{}][^;{}]*/g, WRITTEN = /g_\d+(?=(?:\[\d\])? ?=[^=])/g;
 
 const NOISE = glsl`
-    struct g_Lattice {
-        vec2 at;
-        vec4 x, y;
-    };
-    float g_noise(inout g_Lattice g, vec2 p) {
-        vec2 ip = floor(p), fp = fract(p), u = fp * fp * fp * (fp * (fp * 6.0 - 15.0) + 10.0);
-        if (ip != g.at) {
-            g.at = ip;
-            ip += u_seed.x * 71.0;
-            vec4 a = 6.2831853 * vec4(g_hash(ip), g_hash(ip + vec2(1.0, 0.0)), g_hash(ip + vec2(0.0, 1.0)), g_hash(ip + 1.0));
-            g.x = cos(a);
-            g.y = sin(a);
+    float g_noise(inout mat3x4 g, vec2 p) {
+        vec2 ip = floor(p);
+        if (ip != g[0].xy) {
+            vec4 a = g_turns(ip);
+            g[0].xy = ip;
+            g[1] = cos(a);
+            g[2] = sin(a);
         }
-        vec4 d = g.x * (fp.x - vec4(0.0, 1.0, 0.0, 1.0)) + g.y * (fp.y - vec4(0.0, 0.0, 1.0, 1.0));
-        return 0.5 + 0.7071 * mix(mix(d.x, d.y, u.x), mix(d.z, d.w, u.x), u.y);
+        return g_between(g[1], g[2], fract(p));
     }
-    float g_noise(inout g_Lattice g, float n) {
+    float g_noise(inout mat3x4 g, float n) {
         return g_noise(g, vec2(n, 0.5));
     }
-    float g_noise(inout g_Lattice g, vec3 p) {
+    float g_noise(inout mat3x4 g, vec3 p) {
         return noise(p);
     }
 `;
@@ -236,7 +229,7 @@ function checkAll(node, warn, unread, code, shades, copy) {
             warn('traced once');
             at = [0];
         }
-        let all = at.map(i => outline(node, warn, { n: i + 1, N: X * Y, nx: i % X + 1, ny: (i / X | 0) + 1 }).map(ring => ring.map(xy => xy.map(float))));
+        let all = at.map(i => outline(node, warn, copyNumbers(i, X, Y)).map(ring => ring.map(xy => xy.map(float))));
         node.children = [];
         if (new Set(all.map(rings => JSON.stringify(rings))).size > 1) node.copies = all.map(rings => ({ ...node, rings }));
         node.rings = all[0];
@@ -263,7 +256,7 @@ export default function drawScene(code, extra, report = () => {}) {
     if (!root.children.length) warn('no shapes');
     if (/\bcalc\(/.test(code)) warn('no calc()');
 
-    let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny, flat, large, parts;
+    let turn, tilt, depth, zoom, shadow, wide, eye, look, lights, ambient, sky, finish, self, shiny, large, parts;
     let arrays = new Map(), constant = array => arrays.get(array) || arrays.set(array, `g_c${arrays.size}`).get(array);
     let fields = new Map(), table = [], spots = new Map(), cells = { width: 0, height: 256, code: '', aim: '', put: '' }, split, solo, grid, kinds, halo, steady = '';
     let seeded = (site, lanes) => {
@@ -355,9 +348,7 @@ export default function drawScene(code, extra, report = () => {}) {
         let T = dist ? 'float' : 'vec4', W = dist ? '' : '.w';
         let declare = (r, v = none) => out += `${T} ${r} = ${v};\n`;
         if (!dist) out += `vec3 ${base} = vec3(0.9)${SHADE};\n`;
-        let join = (a, b, k, signs = '1.0, 1.0') => `${a} = ${dist && k === '0.0'
-            ? signs === '1.0, 1.0' ? `min(${a}, ${b})` : `max(${a}, ${signs === '-1.0, 1.0' ? '-' : ''}${b})`
-            : `${dist ? 'g_smin' : 'g_op'}(${a}, ${b}, ${k}, ${signs})`};\n`;
+        let join = (a, b, k, name = 'union') => `${a} = ${dist ? merge(a, b, k !== '0.0' && k, name) : `g_op(${a}, ${b}, ${k}, ${GROUPS[name]})`};\n`;
         let first = (tokens, p, angle) => numbers(tokens, p, angle)[0] || '0.0';
         let below = a => cap ? `min(${cap}, ${a}${W})` : a + W;
         let within = (bound, f, s = scaled) => {
@@ -664,7 +655,7 @@ export default function drawScene(code, extra, report = () => {}) {
                 fill = next();
                 halo ||= !plain && (!shade || selfLit(c + shade));
                 if (shade && !plain && (s.length || !selfLit(c))) {
-                    flat = self = 1;
+                    self = 1;
                     out += `color = ${c};\nvec3 ${fill} = mix(${shade}, color, g_day);\n`;
                 } else out += `vec3 ${fill} = ${c}${plain || selfLit(c) ? (self = 1, '') : SHADE};\n`;
             }
@@ -706,7 +697,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     if (bound && (child.count || child.children.length > 1) && skippable(ball, mark)) b = skip(mark, next(), reach(p, ball), bound, b);
                     all &= sym;
                     balls.push(ball);
-                    if (a) out += join(a, b, k, GROUPS[name]);
+                    if (a) out += join(a, b, k, name);
                     a ??= b;
                 }
                 cut = outerCut;
@@ -905,6 +896,7 @@ export default function drawScene(code, extra, report = () => {}) {
     let common = glsl`
     const float PI = 3.1415927;
     float t;
+    int g_want = -1;
     vec3 normal = vec3(0.0, 0.0, 1.0);
     float light = 1.0;
     float dist = 0.0;
@@ -915,19 +907,19 @@ export default function drawScene(code, extra, report = () => {}) {
     vec3 color = vec3(0.0);
     ${live.length ? `uniform vec4 u_var[${live.length}];` : ''}${stored.sheets ? `uniform highp sampler2D u_state[${stored.sheets}];` : ''}${HOLD}${HELPERS}${words(emitted)}
     ${view}${SCENE_HELPERS}
+    bool g_fine = false;
     ${fields.size ? glsl`
-        bool g_fine = false;
         float g_sdf(vec2 q, vec3 b, int i) {
             vec2 o = q - clamp(q, b.xy, b.xy + b.z), uv = clamp((q - b.xy) / b.z, ${float(.5 / TILE)}, ${float(1 - .5 / TILE)}), t = vec2(i % ${cols}, i / ${cols}), k = vec2(${cols}, ${rows});
             float d = textureLod(u_sdf, (uv + t) / k, 0.0).r;
             if (g_fine) {
                 vec2 x = clamp(uv * ${float(TILE)} - 0.5, 1.0, ${float(TILE - 3)}), f = fract(x), c = x - f, s = 1.0 - f;
-                vec2 w0 = s * s * s / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
-                vec2 g0 = w0 + w1, g1 = w2 + w3, h0 = c - 0.5 + w1 / g0, h1 = c + 1.5 + w3 / g1;
+                vec2 w = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, u = s * s * s / 6.0 + w;
+                mat2 g = mat2(u, 1.0 - u), h = mat2(c - 0.5 + w / u, c + 1.5 + f * f * f / 6.0 / (1.0 - u));
                 t *= ${float(TILE)};
                 k *= ${float(TILE)};
-                d = g0.y * (g0.x * textureLod(u_sdf, (t + h0) / k, 0.0).r + g1.x * textureLod(u_sdf, (t + vec2(h1.x, h0.y)) / k, 0.0).r)
-                    + g1.y * (g0.x * textureLod(u_sdf, (t + vec2(h0.x, h1.y)) / k, 0.0).r + g1.x * textureLod(u_sdf, (t + h1) / k, 0.0).r);
+                d = 0.0;
+                for (int j = 0; j < 4; j++) d += g[j & 1].x * g[j >> 1].y * textureLod(u_sdf, (t + vec2(h[j & 1].x, h[j >> 1].y)) / k, 0.0).r;
             }
             return sign(d) * length(vec3(o, d));
         }
@@ -937,7 +929,6 @@ export default function drawScene(code, extra, report = () => {}) {
             vec3 g_ez = ${eye} - ${look}, g_ex = normalize(cross(vec3(0.0, 1.0, -1e-5), g_ez));
             mat3 g_ev = mat3(g_ex, normalize(cross(g_ez, g_ex)), normalize(g_ez));`;
     if (split || cells.width) common += glsl`
-        int g_want = -1;
         bool g_new = true;
         vec3 g_cell(int i, vec3 s) {
             ${gaze || ''}
@@ -949,7 +940,7 @@ export default function drawScene(code, extra, report = () => {}) {
             return c;
         }
     `;
-    let turned = glsl`mat3 g_v = g_view(${drag.includes('turn') ? turn + ' + u_drag.x' : turn}, ${drag.includes('tilt') ? tilt + ' + u_drag.y' : tilt});${drags ? glsl` mat3 g_st = g_view(${turn}, ${tilt});` : ''}`;
+    let turned = glsl`mat3 g_st = g_view(${turn}, ${tilt}), g_v = g_view(${drag.includes('turn') ? turn + ' + u_drag.x' : turn}, ${drag.includes('tilt') ? tilt + ' + u_drag.y' : tilt});`;
     let aim = eye && gaze + glsl`
         vec3 g_c = ${look}, g_o = ${eye} + g_ev * vec3(g_d > 0.0 ? vec2(0.0) : g_q * length(g_ez), 0.0);
         vec3 g_r = g_ev * normalize(vec3(g_d > 0.0 ? g_q : vec2(0.0), -(g_d > 0.0 ? g_d : 1.0)));
@@ -970,15 +961,8 @@ export default function drawScene(code, extra, report = () => {}) {
     let now = `t = ${usesTime ? 'u_time' : '0.0'};`;
     let fin = c => finish ? `(color = ${c}, g_finish())` : c;
     let miss = sky ? `vec4(${fin('sky')}, 1.0)` : 'vec4(0.0)', lit = self || shiny ? '' : SHADE;
-    let head = glsl`#version 300 es
-    precision highp float;
-    precision highp int;
-    #define fwidth(x) (0.0 * (x))
-    #define dFdx(x) (0.0 * (x))
-    #define dFdy(x) (0.0 * (x))
-    uniform float u_time;
-    uniform vec2 u_seed;
-    ${fields.size ? 'uniform highp sampler2D u_sdf;' : ''}
+    let head = NO_SLOPES + glsl`
+    uniform highp sampler2D u_sdf;
     ${common}
     `;
     let moves = timed([fit.out, walk.out, ...split ? [bare.out, ...lens, ...lights.flat()] : [turn, tilt]]), reaches = split ? { width: 256, height: Math.ceil(parts / 256), timed: moves } : { width: views + parts, parts, height: moves ? 33 : 1, timed: moves };
@@ -987,7 +971,6 @@ export default function drawScene(code, extra, report = () => {}) {
     ${consts(fit.out + (fit.loose ? walk.out : '') + turn + tilt)}
     out uvec4 g_put;
     ${parts ? glsl`
-        ${split || cells.width ? '' : 'int g_want = -1;'}
         float g_span;
         float g_part(int i, vec3 p) {
             return g_want < 0 || g_want == i ? -1e9 : 1e5;
@@ -998,7 +981,7 @@ export default function drawScene(code, extra, report = () => {}) {
         return ${fit.result};
     }
     ${fit.loose ? glsl`
-        ${ranged ? 'const vec3 g_whi = vec3(1e9), g_wlo = -g_whi;' : ''}
+        const vec3 g_whi = vec3(1e9), g_wlo = -g_whi;
         ${steady}
         float g_dist(vec3 p) {
             ${walk.out}
@@ -1083,39 +1066,31 @@ export default function drawScene(code, extra, report = () => {}) {
             return line;
         });
     }
-    let vertex = glsl`#version 300 es
-    precision highp float;
-    in vec4 position;
-    flat out vec3 g_vhi, g_vlo;
-    ${ranged ? 'flat out vec3 g_whi, g_wlo;' : ''}
+    let vertex = glsl`
+    flat out vec3 g_vhi, g_vlo, g_whi, g_wlo;
     uniform highp usampler2D u_fit;
     vec3 g_read(int k, int i) {
         return uintBitsToFloat(uvec3(texelFetch(u_fit, ivec2(k, i), 0).r, texelFetch(u_fit, ivec2(k + 1, i), 0).r, texelFetch(u_fit, ivec2(k + 2, i), 0).r));
     }
     void main() {
-        gl_Position = position;
-        g_vhi = vec3(-1e9);
-        g_vlo = vec3(1e9);
-        ${ranged ? glsl`g_whi = g_vhi;\ng_wlo = g_vlo;` : ''}
+        gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0, 0.0, 1.0);
+        g_vhi = g_whi = vec3(-1e9);
+        g_vlo = g_wlo = vec3(1e9);
         for (int i = 0; i < ${reaches.height}; i++) {
             g_vhi = max(g_vhi, g_read(0, i));
             g_vlo = min(g_vlo, -g_read(3, i));
-            ${ranged ? glsl`
-                g_whi = max(g_whi, g_read(${views - 6}, i));
-                g_wlo = min(g_wlo, -g_read(${views - 3}, i));
-            ` : ''}
+            g_whi = max(g_whi, g_read(${views - 6}, i));
+            g_wlo = min(g_wlo, -g_read(${views - 3}, i));
         }
     }
     `;
     let fragment = pass => glsl`
-    precision highp int;
     ${split ? glsl`
         const vec3 g_vhi = vec3(1e9), g_vlo = -g_vhi, g_whi = g_vhi, g_wlo = g_vlo;
         uniform highp sampler2D u_hit, u_dark;
         ${pass >> 1 == 1 ? 'uniform int u_light;\nflat in vec4 g_ball;\nflat in int g_id;' : ''}
     ` : glsl`
-        flat in vec3 g_vhi, g_vlo;
-        ${ranged ? 'flat in vec3 g_whi, g_wlo;' : ''}
+        flat in vec3 g_vhi, g_vlo, g_whi, g_wlo;
     `}
     ${common}
     ${consts(shown)}
@@ -1128,7 +1103,7 @@ export default function drawScene(code, extra, report = () => {}) {
         }
     ` : ''}
     ${cells.width ? glsl`uniform highp usampler2D u_hit;` + cells.code : ''}
-    ${kept.length ? NOISE + kept.map((_, i) => glsl`g_Lattice g_kept${i} = g_Lattice(vec2(1e9), vec4(0.0), vec4(0.0));`).join('\n') : ''}
+    ${kept.length ? NOISE + kept.map((_, i) => glsl`mat3x4 g_kept${i} = mat3x4(1e9);`).join('\n') : ''}
     ${steady}
     float g_dist(vec3 p) {
         ${marched}
@@ -1144,8 +1119,8 @@ export default function drawScene(code, extra, report = () => {}) {
         return g;
     }
     ${shadow ? shadows(narrow) : ''}
-    vec3 g_L = vec3(1.0);${flat ? glsl`
-    float g_day = ${lights.length ? '0.0' : '1.0'};` : ''}${shiny ? glsl`
+    vec3 g_L = vec3(1.0);
+    float g_day = ${lights.length ? '0.0' : '1.0'};${shiny ? glsl`
         vec3 g_hc[${Math.max(lights.length, 1)}];
         float g_hd[${Math.max(lights.length, 1)}];
         vec3 g_shine(float s) {
@@ -1235,9 +1210,9 @@ export default function drawScene(code, extra, report = () => {}) {
         `}
         vec3 g_h = g_ro + g_rd * g_tn;
         float g_u = (g_d > 0.0 ? g_tn * g_f : g_k) / ${zoom};
-        ${fields.size ? 'g_fine = true;' : ''}
+        g_fine = true;
         vec3 n = ${pass > 2 ? 'g_got.xyz' : '0.5773 * g_slope(g_h, 2.8865e-4 * g_u)'};
-        ${fields.size ? 'g_fine = false;' : ''}
+        g_fine = false;
         if (g_near >= 0.1) g_near /= clamp(length(n) * 1500.0 / g_u, 1e-3, 1.0);
         n = normalize(n);
         ${pass && pass < 3 ? glsl`
@@ -1274,7 +1249,7 @@ export default function drawScene(code, extra, report = () => {}) {
                     ${split ? 'g_free = g_dark[i] = min(g_free, g_dark[i]);' : ''}
                 ` : ''}
                 g_lit += g_lc[i] * g_c * g_free;
-                ${flat ? 'g_day = max(g_day, g_free * smoothstep(0.0, 0.02, g_c * dot(g_lc[i], vec3(1.0))));' : ''}
+                g_day = max(g_day, g_free * smoothstep(0.0, 0.02, g_c * dot(g_lc[i], vec3(1.0))));
                 ${shiny ? glsl`
                     g_hc[i] = g_lc[i] * g_free;
                     g_hd[i] = max(dot(n, normalize(g_l - g_rd)), 0.0);
@@ -1292,7 +1267,6 @@ export default function drawScene(code, extra, report = () => {}) {
   `;
     let cards = split && glsl`
     ${head}
-    uniform vec2 u_resolution;
     uniform highp usampler2D u_fit;
     uniform int u_light;
     flat out vec4 g_ball;

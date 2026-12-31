@@ -25,19 +25,18 @@ export function getBasicStyles(grid) {
     :host([cssd-offscreen]) {
         content-visibility: auto
     }
-    :host([cssd-paused]),
-    :host([cssd-paused])::before,
-    :host([cssd-paused])::after,
-    :host([cssd-paused]) *,
-    :host([cssd-paused]) *::before,
-    :host([cssd-paused]) *::after {
-        animation-play-state: paused !important
+    :host([cssd-paused]) {
+        &, * {
+            &, &::before, &::after {
+                animation-play-state: paused !important
+            }
+        }
     }
     grid, cell {
         display: grid;
         position: relative
     }
-    grid {
+    grid${isTreeGrid(grid) ? ',cell:has(>cell)' : ''} {
         gap: inherit;
         grid-template: repeat(${y},1fr)/repeat(${x},1fr)
     }
@@ -51,11 +50,10 @@ export function getBasicStyles(grid) {
         min-height: 0;
         min-width: 0
     }
-    ${isTreeGrid(grid) ? treeStyles(grid) : ''}
     svg, canvas {
         position: absolute;
     }
-    grid, svg, canvas {
+    grid, cell > cell, svg, canvas {
         width: 100%;
         height: 100%
     }
@@ -63,19 +61,6 @@ export function getBasicStyles(grid) {
         object-fit: cover
     }
   `;
-}
-
-function treeStyles({ x, y }) {
-    return css`
-    cell > cell {
-        width: 100%;
-        height: 100%
-    }
-    cell:has(>cell) {
-        gap: inherit;
-        grid-template: repeat(${y},1fr)/repeat(${x},1fr)
-    }
-    `;
 }
 
 export function createGrid(gridObj, compiled) {

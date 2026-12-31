@@ -123,6 +123,11 @@ test('the scene generator writes the same shaders once the build has squeezed it
     }
 });
 
+test('the head every shader shares keeps its line break in the build', () => {
+    let source = fs.readFileSync(new URL('../../src/generator/shaders.js', import.meta.url), 'utf8');
+    assert.match(squeezeGlslTemplates(stripTaggedTemplates(source)), /shaderSource\(shader, `\$\{HEAD\}\\n\$\{text\}`\)/);
+});
+
 test('shader locals get one letter, across the holes of a template too', () => {
     let wrap = body => `let f=(a,k)=>\`${body}\`,g=\`_Z\`;`;
     for (let [body, short] of [
@@ -150,6 +155,15 @@ test('unifySpelling keeps what the code does', () => {
     assert.equal(unifySpelling('b();++a["\\""];c()'), 'b();a[`"`]++;c()');
     assert.equal(unifySpelling('0>function f(x){return x}(a)&&b()'), '0>function f(x){return x}(a)&&b()');
     assert.equal(unifySpelling('a/9007199254740992-65536'), 'a/2**53-65536');
+});
+
+test('a var left by inlining becomes a let and joins its neighbours', () => {
+    let body = text => `(()=>{var f=e=>{${text}};f(1)})()`;
+    assert.equal(unifySpelling(body('let t=1;var n;let r=e;return n=t+r,n')), body('let t=1,n,r=e;return n=t+r,n'));
+    assert.equal(unifySpelling(body('if(e){var n;n=e,g(n)}')), body('if(e){let n;n=e,g(n)}'));
+    for (let kept of ['n=1;var n;return n', 'if(e){var n=1}return n', 'var n=1;var n=2;return n', 'var e;return e']) {
+        assert.equal(unifySpelling(body(kept)), body(kept));
+    }
 });
 
 test('every spelling of a statement does the same', () => {

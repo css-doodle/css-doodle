@@ -59,7 +59,7 @@ test('non-leaf tree cells subdivide through a grid template', () => {
     assert.ok(tree.includes('grid-template: repeat(3,1fr)/repeat(1,1fr)'), tree);
     // a parent cell centers its items, so nested cells size to the track
     // explicitly or the leaves collapse to 0x0
-    assert.match(tree, /cell > cell \{\s*width: 100%;\s*height: 100%\s*\}/);
+    assert.match(tree, /grid, cell > cell, svg, canvas \{\s*width: 100%;\s*height: 100%\s*\}/);
     // the gap of the root grid repeats at every level
     assert.match(tree, /cell:has\(>cell\) \{\s*gap: inherit;/);
     // flat grids and chains have no nested grids to lay out

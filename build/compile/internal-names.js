@@ -51,7 +51,7 @@ const INTERNAL_PROPS = [
     'liveText', 'composeVarRule', 'gridLike', 'bgImage',
     'aim', 'dots', 'idle', 'ids', 'lazy', 'parts', 'ranges', 'spec', 'timed',
     'value', 'name', 'type', 'position', 'key', 'body', 'url', 'out', 'where', 'cards', 'layers', 'lights', 'ball', 'entry',
-    'table', 'expand', 'put', 'row', 'flags', 'cache', 'ref', 'rest', 'tail', 'reads', 'sync', 'band', 'index', 'source', 'children',
+    'sharpen', 'sheets', 'gaze', 'work', 'table', 'expand', 'put', 'row', 'flags', 'cache', 'ref', 'rest', 'tail', 'reads', 'sync', 'band', 'index', 'source', 'children',
 ];
 export const MANGLE_PROPS = new RegExp(`^(_|(?:${INTERNAL_PROPS.join('|')})$)`);
 

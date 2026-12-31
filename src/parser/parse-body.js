@@ -1,11 +1,11 @@
-import { scan, textOf, itemsOf, closing } from './tokenizer.js';
+import { scan, textOf, itemsOf, closing, seek, groupEnd } from './tokenizer.js';
 import { guardParens } from '../lib/type.js';
 
 
 function parseBody(iter, parent, { readBlocks, readStatement, readTail }) {
     let rules = [];
     let head = [];
-    let depth = 0, quote = false;
+    let end = 0;
 
     const appendTail = () => {
         if (textOf(head).trim()) rules.push(...readTail(head, rules.at(-1)));
@@ -13,14 +13,9 @@ function parseBody(iter, parent, { readBlocks, readStatement, readTail }) {
     };
 
     for (let curr; (curr = iter.next());) {
-        let next = iter.curr(1);
-        quote = curr.opens ?? quote;
-        if (!quote && curr.isSymbol('(')) {
-            depth++;
-        } else if (!quote && curr.isSymbol(')') && depth) {
-            depth--;
-        }
-        let top = !depth && !quote;
+        let next = iter.peek();
+        if (iter.i > end) end = groupEnd(iter.tokens, iter.i - 1);
+        let top = end === iter.i;
         if (parent && (!next || curr.isSymbol('}') && top)) {
             if (!curr.isSymbol('}', ';')) {
                 head.push(curr);
@@ -60,36 +55,16 @@ function parseBody(iter, parent, { readBlocks, readStatement, readTail }) {
 }
 
 function readRaw(iter) {
-    let tokens = [];
-    let depth = 0;
-    let quote = false;
-    for (let curr; (curr = iter.next());) {
-        quote = curr.opens ?? quote;
-        if (!quote) {
-            if (curr.isSymbol('{')) depth++;
-            else if (curr.isSymbol('}')) {
-                if (!depth) break;
-                depth--;
-            }
-        }
-        tokens.push(curr);
-    }
-    return tokens;
+    let { tokens, i } = iter, end = closing(tokens, i - 1);
+    if (end < 0) end = tokens.length;
+    iter.i = end + 1;
+    return tokens.slice(i, end);
 }
 
 function readValue(iter) {
-    let value = [], depth = 0, quote = false;
-    while (iter.curr(1) && (quote || depth || !iter.curr(1).isSymbol('}')) && iter.next()) {
-        let curr = iter.curr();
-        quote = curr.opens ?? quote;
-        if (!quote) {
-            if (curr.isSymbol('(')) depth++;
-            else if (curr.isSymbol(')') && depth) depth--;
-            else if (curr.isSymbol(';') && !depth) break;
-        }
-        value.push(curr);
-    }
-    return value;
+    let { tokens, i } = iter, end = iter.i = seek(tokens, i, ';', '}');
+    if (tokens[end]?.isSymbol(';')) iter.i++;
+    return tokens.slice(i, end);
 }
 
 const reads = (code, name) => new RegExp(`(?<![a-zA-Z_]\\w*\\.?|[)\\]]\\.)${name}\\b(?!\\s*:)|\\b(?:pick|match)\\([^;{}]*?(?<![a-zA-Z_]\\w*\\.?|[)\\]]\\.)${name}\\s*:`).test(code);

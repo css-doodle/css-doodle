@@ -1,4 +1,5 @@
 import * as acorn from 'acorn';
+import { analyze } from 'eslint-scope';
 import { walk, applyEdits } from '../ast.js';
 
 const FLIPPED = {
@@ -7,7 +8,9 @@ const FLIPPED = {
 };
 
 export function unifySpelling(code) {
-    const ast = acorn.parse(code, { ecmaVersion: 'latest' });
+    const ast = acorn.parse(code, { ecmaVersion: 'latest', ranges: true });
+    const main = ast.body[0].expression?.callee?.body;
+    const variables = analyze(ast, { ecmaVersion: 2022 }).scopes.flatMap(scope => scope.variables);
     const skip = new Set();
     const edits = [];
 
@@ -27,7 +30,19 @@ export function unifySpelling(code) {
         edits.push({ start: node.end, end: node.end, text: node.operator });
     };
 
+    const staysIn = (block, id) => variables.some(({ identifiers, references }) => identifiers.length < 2 && identifiers[0] === id
+        && references.every(({ identifier: { start, end } }) => id.start <= start && end <= block.end));
+
+    const joinLets = block => block.body.forEach((node, i, all) => {
+        const before = all[i - 1], isInlined = node.kind === 'var' && node.declarations.every(({ id }) => staysIn(block, id));
+        if (isInlined) node.kind = 'let';
+        if (node.kind !== 'let') return;
+        if (before?.kind === 'let') edits.push({ start: before.end - 1, end: node.declarations[0].start, text: ',' });
+        else if (isInlined) edits.push({ start: node.start, end: node.start + 3, text: 'let' });
+    });
+
     walk(ast, node => {
+        if (node.type === 'BlockStatement' && node !== main) joinLets(node);
         if (node.type === 'ExpressionStatement') countUp(node.expression);
         if (node.type === 'ForStatement') (node.update?.expressions ?? [node.update]).forEach(countUp);
         if (node.key && !node.computed) skip.add(node.key);

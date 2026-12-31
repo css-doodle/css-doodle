@@ -640,6 +640,7 @@ test('unbalanced parens, quotes and braces warn instead of silently dropping the
     assert.deepEqual(messages(`:a { :b { x: y`), ['unclosed {', 'unclosed {']);
     assert.deepEqual(messages(`content: "oops; color: red;`), ['unclosed quote']);
     assert.deepEqual(messages(`background: @pattern(fill: red`), ['unclosed (']);
+    assert.deepEqual(messages(`@nth(1) { background: @paint(fill: red; }`), ['unclosed (', 'unclosed {']);
 });
 
 test('$px() warns as unknown, unless a function --px() is defined', () => {

@@ -7,6 +7,7 @@ import Func from '../core/function.js';
 
 import createAnimation from './animation.js';
 import { cacheImage, drawInto, isSafari } from '../lib/browser.js';
+import { isTreeGrid } from '../lib/cell.js';
 import { clamp } from '../lib/math.js';
 import { decodeInside, NSXHtml } from '../lib/svg.js';
 import { doodleToImage, svgUrl } from './doodle-image.js';
@@ -63,7 +64,7 @@ function share(list) {
         }).replaceAll('\x01', HELPERS).split('\0');
         if (fixed || !slots.size || slots.size > 64) continue;
         let decl = `uniform highp float u_vary[${slots.size}];\n`;
-        [vertex, fragment, probe] = [vertex, fragment, probe].map(s => s.includes('u_vary') ? s.replace(/^(#version.*\n)?/, '$1' + decl) : s);
+        [vertex, fragment, probe] = [vertex, fragment, probe].map(s => s.includes('u_vary') ? decl + s : s);
         let columns = [...slots.keys()].map(c => c.split(','));
         group.forEach(([parsed], k) => Object.assign(parsed, { vertex, fragment, probe, values: new Float32Array(columns.map(c => c[k])) }));
     }
@@ -199,8 +200,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     } else if (host._cells) {
         elements = [host._cells[cell.split('-')[1] - 1]];
     } else {
-        let byId = host.shadowRoot.getElementById(cell);
-        elements = byId ? [byId] : [...host.shadowRoot.querySelectorAll('.' + cell)];
+        elements = [...host.shadowRoot.querySelectorAll((isTreeGrid(host.gridSize) ? '.' : '#') + cell)];
     }
     let element = elements[0];
     if (!element) return;
@@ -234,12 +234,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     const tick = drawing => {
         let present, live = drawing.animated || parsed.drag || drawing.mouse || filter || parsed.vars?.length;
         if (filter) {
-            let paper = element.getContext('2d');
-            present = () => {
-                let { canvas, rect: [x, y, w, h] } = drawing;
-                paper.clearRect(0, 0, element.width, element.height);
-                paper.drawImage(canvas, x, y, w, h, 0, 0, element.width, element.height);
-            }
+            present = () => drawInto(element, drawing.canvas, drawing.rect);
         } else if (content) {
             let views, out;
             present = () => {
@@ -251,7 +246,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                     });
                     out = live && !drawing.atlas && views[0].getContext('bitmaprenderer');
                 }
-                let { canvas, rect: [x, y, w, h] } = drawing;
+                let { canvas, rect } = drawing, [, , w, h] = rect;
                 for (let view of views) {
                     if (view.width !== w || view.height !== h) {
                         view.width = w;
@@ -259,11 +254,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                     }
                 }
                 if (out) out.transferFromImageBitmap(canvas.transferToImageBitmap());
-                for (let view of out ? views.slice(1) : views) {
-                    let ctx = view.getContext('2d');
-                    ctx.globalCompositeOperation = 'copy';
-                    ctx.drawImage(out ? views[0] : canvas, x, y, w, h, 0, 0, w, h);
-                }
+                for (let view of out ? views.slice(1) : views) drawInto(view, out ? views[0] : canvas, rect);
             }
         } else {
             let urls = stills.get(compiled) || stills.set(compiled, new Map()).get(compiled);
@@ -371,15 +362,20 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         }, 150);
     }
 
+    const listenAs = (key, end) => {
+        let controller = new AbortController();
+        host.observers.set(id + key, { disconnect: () => (controller.abort(), end?.()) });
+        return { signal: controller.signal };
+    }
+
     const follow = () => {
-        let controller = new AbortController(), { signal } = controller;
-        host.observers.set(id + '-mouse', { disconnect: () => controller.abort() });
+        let until = listenAs('-mouse');
         const point = e => {
             let box = element.getBoundingClientRect();
             pointer = [e.clientX - box.left, e.clientY - box.top];
             queue();
         };
-        for (let type of ['pointermove', 'pointerdown']) host.frame.addEventListener(type, point, { signal });
+        for (let type of ['pointermove', 'pointerdown']) host.frame.addEventListener(type, point, until);
     }
 
     const listen = () => {
@@ -395,25 +391,20 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
         };
         probe.style.cssText = `position:absolute;visibility:hidden;transition:1ms allow-discrete;transition-property:${parsed.vars.join().match(/--[^\s,()]+/g)}`;
         probe.ontransitionrun = wake;
-        let controller = new AbortController();
+        let until = listenAs('-var', () => (probe.remove(), checks.delete(check)));
         for (let type of ['animationstart', 'animationend', 'transitionstart', 'transitionend']) {
-            host.addEventListener(type, wake, { signal: controller.signal });
-            element.addEventListener(type, wake, { signal: controller.signal });
+            host.addEventListener(type, wake, until);
+            element.addEventListener(type, wake, until);
         }
-        host.observers.set(id + '-var', { disconnect: () => (probe.remove(), checks.delete(check), controller.abort()) });
         host._styleReady.then(wake);
     }
 
     const grab = () => {
-        let [base, zooms] = parsed.drag, controller = new AbortController(), { signal } = controller;
-        host.observers.set(id + '-drag', {
-            disconnect() {
-                controller.abort();
-                elements.forEach(el => el.style.touchAction = '');
-                host._dragged = false;
-            }
+        let [base, zooms] = parsed.drag, until = listenAs('-drag', () => {
+            elements.forEach(el => el.style.touchAction = '');
+            host._dragged = false;
         });
-        host.addEventListener('pointerdown', () => host._dragged = false, { signal, capture: true });
+        host.addEventListener('pointerdown', () => host._dragged = false, { ...until, capture: true });
         for (let el of elements) {
             let from, start;
             el.style.touchAction = 'none';
@@ -422,7 +413,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                 e.preventDefault();
                 el.setPointerCapture(e.pointerId);
                 from = start = e;
-            }, { signal });
+            }, until);
             el.addEventListener('pointermove', e => {
                 if (!el.hasPointerCapture(e.pointerId)) return;
                 if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 3) host._dragged = true;
@@ -432,14 +423,14 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
                 from = e;
                 quick = true;
                 queue();
-            }, { signal });
+            }, until);
             if (zooms) el.addEventListener('wheel', e => {
                 if (!e.ctrlKey && !e.metaKey) return;
                 e.preventDefault();
                 turned[2] = clamp(turned[2] * .99 ** clamp(e.deltaY, -25, 25), .5, 8);
                 quick = true;
                 queue();
-            }, { signal });
+            }, until);
         }
     }
 

@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { generateFragment, shaderError } from '../../src/generator/shaders.js';
+import { HEAD, generateFragment, shaderError } from '../../src/generator/shaders.js';
 
-test('a fragment gets the version, FragColor, the uniforms and its samplers, and is left as written', () => {
+test('a fragment gets the version, highp numbers, FragColor, the uniforms and its samplers, and is left as written', () => {
     let fragment = 'precision mediump float; void main() { gl_FragColor = vec4(pos, 0.0, 1.0); }';
-    let source = generateFragment(fragment, [{ name: 'tex' }]);
+    let source = HEAD + '\n' + generateFragment(fragment, [{ name: 'tex' }]);
     assert.ok(source.startsWith('#version 300 es\n'));
-    for (let line of ['layout(location = 0) out vec4 FragColor;', 'uniform vec2 u_resolution;', 'uniform float u_time;', 'uniform vec2 u_seed;', 'uniform highp sampler2D tex;']) {
-        assert.ok(source.includes('\n' + line + '\n'), line);
+    for (let line of ['precision highp float;', 'precision highp int;', 'layout(location = 0) out vec4 FragColor;', 'uniform vec2 u_resolution;', 'uniform float u_time;', 'uniform vec2 u_seed;', 'uniform highp sampler2D tex;']) {
+        assert.ok(source.split('\n').some(l => l.trim() === line), line);
     }
-    assert.ok(source.endsWith('\n' + fragment));
+    assert.ok(source.endsWith(fragment));
     assert.doesNotMatch(source, /#define (pos|gl_FragColor|texture2D)/);
 });
 

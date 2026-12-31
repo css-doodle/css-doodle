@@ -476,11 +476,23 @@ test('a bool from a vector or bvec uses any()', () => {
     assert.equal(transform('isnan(uv) and isinf(uv)', { expect: 'bool' }), '(any(isnan(uv)) && any(isinf(uv)))');
 });
 
-test('vector comparisons rewrite to equal/lessThan', () => {
-    assert.equal(transform('uv == vec2(0)', { expect: 'bool' }), 'all(equal(uv, vec2(0.0)))');
-    assert.equal(transform('uv != vec2(0)', { expect: 'bool' }), 'any(notEqual(uv, vec2(0.0)))');
+test('union, intersect and subtract are min and max until a third argument rounds them', () => {
+    assert.equal(transform('union(a, b)'), 'min(a, b)');
+    assert.equal(transform('intersect(a, b)'), 'max(a, b)');
+    assert.equal(transform('subtract(a, b)'), 'max(a, -b)');
+    assert.equal(transform('subtract(a, -1)'), 'max(a, - -1.0)');
+    assert.equal(transform('subtract(a, x + 1, .1)'), 'g_smin(a, (x + 1.0), .1, -1.0, 1.0).x');
+    assert.equal(transform('smin(a, b, k)'), 'g_smin(a, b, k, 1.0, 1.0).x');
+    assert.equal(transform('union(box(uv), box(uv))', { type: true }), 'float');
+});
+
+test('vector comparisons rewrite to lessThan and the like, == and != compare whole vectors', () => {
+    assert.equal(transform('uv == vec2(0)', { expect: 'bool' }), '(uv == vec2(0.0))');
+    assert.equal(transform('uv != vec2(0)', { expect: 'bool' }), '(uv != vec2(0.0))');
     assert.equal(transform('uv < vec2(1)', { expect: 'bool' }), 'all(lessThan(uv, vec2(1.0)))');
     assert.equal(transform('uv <= .5', { expect: 'bool' }), 'all(lessThanEqual(uv, vec2(.5)))');
+    assert.equal(transform('.5 > uv', { expect: 'bool' }), 'all(greaterThan(vec2(.5), uv))');
+    assert.equal(transform('uv >= 0', { expect: 'bool' }), 'all(greaterThanEqual(uv, vec2(0.0)))');
     assert.equal(transform('0 < uv < 1', { expect: 'bool' }), '(all(lessThan(vec2(0.0), uv)) && all(lessThan(uv, vec2(1.0))))');
 });
 

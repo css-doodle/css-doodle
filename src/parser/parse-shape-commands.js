@@ -1,4 +1,4 @@
-import { scan, iterator, textOf } from './tokenizer.js';
+import { scan, Cursor, textOf, closing, seek } from './tokenizer.js';
 import { stateOf, parseBody, readRaw, readValue, still, namesOf, rowsOf, readMatch, armsOf, armIndex } from './parse-body.js';
 import parseValueGroup from './parse-value-group.js';
 import { ANGLE_TAKERS } from '../core/calc.js';
@@ -67,18 +67,19 @@ function heads(text, last) {
 }
 
 function groupsOf(head) {
-    let groups = [], depth = 0, from = 0, quote = false;
-    for (let [i, t] of head.entries()) {
-        if (!depth && t.isSpace()) continue;
-        if (!depth && !t.isSymbol('(')) {
+    let groups = [];
+    for (let i = 0; i < head.length; i++) {
+        if (head[i].isSpace()) continue;
+        if (!head[i].isSymbol('(')) {
             groups.count = groups.length && still(textOf(head.slice(i))).match(/^\*\s*\d+(\s*x\s*\d+)?\s*$/)?.[0];
             return groups.count && groups;
         }
-        quote = t.opens ?? quote;
-        if (!quote && t.isSymbol('(') && !depth++) from = i + 1;
-        else if (!quote && t.isSymbol(')') && !--depth) groups.push(head.slice(from, i));
+        let end = closing(head, i);
+        if (end < 0) return;
+        groups.push(head.slice(i + 1, end));
+        i = end;
     }
-    return !depth && groups.length && groups;
+    return groups.length && groups;
 }
 
 function readShapes(input, warn = () => {}, options) {
@@ -112,7 +113,7 @@ function readShapes(input, warn = () => {}, options) {
     };
     let held = (groups, value) => groups.map((g, i) => {
         let end = i == groups.length - 1;
-        return shapeOf('union' + (end && groups.count || ''), [...parseBody(iterator(g), null, reader), ...end ? value : []], lower);
+        return shapeOf('union' + (end && groups.count || ''), [...parseBody(new Cursor(g), null, reader), ...end ? value : []], lower);
     });
     let reader = {
         readBlocks(iter, head) {
@@ -127,15 +128,8 @@ function readShapes(input, warn = () => {}, options) {
             return nodes;
         },
         readStatement(iter, head) {
-            let value = readValue(iter), depth = 0, quote = false;
-            for (let t of value) {
-                quote = t.opens ?? quote;
-                if (!quote) depth += t.isSymbol('(') - t.isSymbol(')');
-                if (!quote && !depth && t.isSymbol(':', '{')) {
-                    warn('missing ;');
-                    break;
-                }
-            }
+            let value = readValue(iter);
+            if (value[seek(value, 0, ':', '{')]) warn('missing ;');
             return rowsOf(namesOf(head), value, v => partsOf(textOf(v)).map(p => scan(p))).map(({ name, value }) => {
                 if (options?.parens && /^-?rotate$/.test(name)) {
                     value = mapParts(value, (v, i, parts) => i && parts[i + 1] && AXIS.test(v) && !AXIS.test(parts[i - 1]) ? ', ' + v : v);
@@ -159,7 +153,7 @@ function readShapes(input, warn = () => {}, options) {
             return [];
         },
     };
-    let root = shapeOf('', parseBody(iterator(scan(input)), null, reader), lower);
+    let root = shapeOf('', parseBody(new Cursor(scan(input)), null, reader), lower);
 
     let defs = {}, used = new Set();
     let define = nodes => nodes.filter(n => {
@@ -197,6 +191,8 @@ function readShapes(input, warn = () => {}, options) {
     return root;
 }
 
+const copyNumbers = (i, X, Y) => ({ n: String(i + 1), N: String(X * Y), nx: String(i % X + 1), ny: String((i / X | 0) + 1) });
+
 function commandsOf(node) {
     let commands = {};
     for (let { name, value } of node.rows) {
@@ -219,7 +215,7 @@ function member(node) {
     if (!node.count) return [body(node)];
     let [X, Y] = node.count, list = node.copies || Array(X * Y).fill(node);
     return list.slice(0, X * Y).map((c, i) => {
-        let v = { n: String(i + 1), N: String(X * Y), nx: String(i % X + 1), ny: String((i / X | 0) + 1) }, b = body(c);
+        let v = copyNumbers(i, X, Y), b = body(c);
         return typeof b == 'string' ? b + ';' + Object.entries(v).map(e => e.join(':')).join(';') : { ...b, ...v };
     });
 }
@@ -230,5 +226,5 @@ function parse(input) {
     return commandsOf(root);
 }
 
-export { readShapes, commandsOf, spaced, partsOf, degrees, GROUPS };
+export { copyNumbers, readShapes, commandsOf, spaced, partsOf, degrees, GROUPS };
 export default parse;
