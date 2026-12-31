@@ -38,11 +38,13 @@ function trackMouse(host, frame) {
         host.vars.setProperty(umousex, box ? e.clientX - box.left : e.offsetX);
         host.vars.setProperty(umousey, box ? e.clientY - box.top : e.offsetY);
     };
+    frame.addEventListener('pointerenter', move);
     frame.addEventListener('pointermove', move);
     move({ offsetX: 0, offsetY: 0 });
     return () => {
         host.vars.removeProperty(umousex);
         host.vars.removeProperty(umousey);
+        frame.removeEventListener('pointerenter', move);
         frame.removeEventListener('pointermove', move);
     };
 }

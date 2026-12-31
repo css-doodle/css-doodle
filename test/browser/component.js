@@ -1046,6 +1046,22 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await el.evaluate(el => [...new Set(el.warnings)]), ['invalid --c', 'invalid --a', 'invalid --p']);
     }));
 
+    test('@mouse is where a still pointer is when the page scrolls under it, or it taps', () => chrome.withPage(async page => {
+        let el = await mount(page, '@grid: 4 / 200px; --m: @mouse;');
+        await el.evaluate(el => el.style.margin = '600px 0');
+        let at = (x, y) => page.waitForFunction(([el, x, y]) => {
+            let [left, top] = ['x', 'y'].map(n => el.vars.getPropertyValue('--cssd-umouse' + n));
+            return left == x && top == y;
+        }, [el, x, y], { timeout: 5000 });
+        await at(0, 0);
+        await page.mouse.move(130, 80);
+        await page.mouse.wheel(0, 540);
+        await at(130, 20);
+        await page.evaluate(() => scrollTo(0, 600));
+        await page.touchscreen.tap(30, 170);
+        await at(30, 170);
+    }, { hasTouch: true }));
+
     test('a pointer move just before an update does not bring the old pattern back', () => chrome.withPage(async page => {
         let el = await mount(page, '@grid: 1 / 60px; background: @pattern(fill: step(.5, mouse.x), 0, 0);');
         await shot(page, el);
