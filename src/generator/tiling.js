@@ -1,5 +1,5 @@
 import seedrandom from '../lib/seedrandom.js';
-import { clamp, map2d, cos, sin, tan, asin, atan2, sqrt, hypot, log, ceil, floor, round, abs, min, max, PI } from '../lib/math.js';
+import { clamp, map2d, cos, sin, tan, asin, atan2, sqrt, hypot, log, ceil, floor, round, abs, min, max, PI, tidyNumber } from '../lib/math.js';
 import createPerlin from '../lib/noise.js';
 import { memo } from '../lib/cache.js';
 import calc, { defaultContext, randomOf } from '../core/calc.js';
@@ -698,8 +698,9 @@ function edges(props, odd, seed, n = 256) {
     let reads = text => /\b[xy]\b|random|noise/.test(text) || (String(text).match(/[\w$-]+/g) || []).some(name =>
         !seen.has(name) && Object.hasOwn(props, name) && seen.add(name) && reads(props[name]));
     let local = reads(props.edge) || reads(props.slide || '');
+    let place = v => tidyNumber(v).toFixed(4);
     return (e, x, y) => {
-        let key = local ? e + ',' + x.toFixed(4) + ',' + y.toFixed(4) : e;
+        let key = local ? e + ',' + place(x) + ',' + place(y) : e;
         if (cache[key]) return cache[key];
         let rnd = seedrandom('edge:' + seed + ':' + key), draws = [], k;
         Object.assign(context, { e, x, y, random: randomOf(() => draws[k++] ??= rnd()) });
