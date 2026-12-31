@@ -8,7 +8,7 @@ export function lerp(t, a, b) {
 }
 
 export function map2d(value, min, max, amp = 1) {
-    let v = Math.sqrt(2 / 4) * amp;
+    let v = .6 * amp;
     let normalized = (value + v) / (2 * v);
     normalized = clamp(normalized, 0, 1);
     return lerp(normalized, min * amp, max * amp);

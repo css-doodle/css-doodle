@@ -253,9 +253,9 @@ test('@R: the seed draws the same noise field, so seeded art keeps its values', 
     let grid = { x: 4, y: 1, z: 1, count: 4 };
     let values = (...args) => [1, 2, 3, 4].map(x =>
         Function.R({ x, y: 1, grid }, { context: {}, extra: [], random: createRandom('1').random }, 1)(...args));
-    assert.deepEqual(values('10'), [7.42420629838, 7.51914414918, 6.82699963856, 6.63465359523]);
-    assert.deepEqual(values('10', 'frequency=3'), [5.01208346217, 2.96683390078, 3.65913583102, 2.30099750547]);
-    assert.deepEqual(values('10', 'octave=3'), [8.39556882278, 7.61375784642, 6.53815145475, 5.63397799023]);
+    assert.deepEqual(values('10'), [5.85126969237, 7.05207031219, 6.90389758329, 5.21714038804]);
+    assert.deepEqual(values('10', 'frequency=3'), [1.36688368541, 4.15837641601, 5.6195175957, 4.28963900267]);
+    assert.deepEqual(values('10', 'octave=3'), [5.89124540386, 7.45478707771, 7.77107686404, 3.23488021013]);
     // scale multiplies the result, bounds included
     assert.deepEqual(values('10', 'scale=2'), values('10').map(v => +(v * 2).toFixed(10)));
 });
