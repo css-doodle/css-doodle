@@ -815,14 +815,14 @@ for (let name of ['dx', 'dy']) {
     Function[name] = cell => calcWith(cellVariables(cell)[name]);
 }
 
-for (let [name, u] of Object.entries({ t: utime, T: UTime, uw: uwidth, uh: uheight })) {
-    Function[name] = () => calcWith(`var(${u})`);
-}
-
+Function.t = () => calcWith(`var(${utime})`);
+Function.T = () => calcWith(`var(${UTime})`);
 Function.ts = () => calcWith(`calc(var(${utime}) / 1000)`);
 Function.TS = () => calcWith(`calc(var(${UTime}) / 1000)`);
 
 Function.mouse = () => (...args) => Function.mouse.x()(...args) + ' ' + Function.mouse.y()(...args);
+Function.mouse.w = () => calcWith(`var(${uwidth})`);
+Function.mouse.h = () => calcWith(`var(${uheight})`);
 
 for (let [k, i, size, mouse] of [['x', 0, uwidth, umousex], ['y', 1, uheight, umousey]]) {
     Function.mouse[k] = () => calcWith(`var(${mouse})`);
@@ -861,7 +861,9 @@ export const alias = {
     'ux': 'mouse.x',
     'uy': 'mouse.y',
     'udx': 'mouse.dx',
-    'udy': 'mouse.dy'
+    'udy': 'mouse.dy',
+    'uw': 'mouse.w',
+    'uh': 'mouse.h'
 };
 
 export default addAlias(Function, alias);

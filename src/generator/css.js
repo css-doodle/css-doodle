@@ -74,8 +74,8 @@ const SEQ_READERS = new Map(Object.entries(SEQ_INDEX).map(([name, index]) => [Fu
 
 const UNIFORM_KEYS = new Map([
     [Func.t, ['time']], [Func.T, ['time']], [Func.ts, ['time']], [Func.TS, ['time']],
-    [Func.uw, ['size']], [Func.uh, ['size']],
     [Func.mouse, ['mouse']], [Func.mouse.x, ['mouse']], [Func.mouse.y, ['mouse']],
+    [Func.mouse.w, ['size']], [Func.mouse.h, ['size']],
     [Func.mouse.dx, ['mouse', 'size']], [Func.mouse.dy, ['mouse', 'size']],
 ]);
 
