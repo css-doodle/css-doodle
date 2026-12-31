@@ -1,6 +1,6 @@
 export function addAlias(obj, names) {
     for (let [alias, name] of Object.entries(names)) {
-        obj[alias] = obj[name];
+        obj[alias] = name.split('.').reduce((fn, key) => fn[key], obj);
     }
     return obj;
 }

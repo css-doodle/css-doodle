@@ -1938,6 +1938,21 @@ test('@udx/@udy bind pointer and size uniforms together', () => {
     assert.ok(styles.cells.includes('var(--cssd-umousey)'), styles.cells);
 });
 
+test('@mouse reads the pointer, and the names before it still do', () => {
+    let read = value => {
+        let { styles, uniforms, warnings } = compile(`--a: ${value};`, '8');
+        return { cells: styles.cells, uniforms, warnings };
+    };
+    let names = { ux: 'mouse.x', uy: 'mouse.y', udx: 'mouse.dx', udy: 'mouse.dy' };
+    for (let [old, name] of Object.entries(names)) {
+        assert.deepEqual(read(`@${old}(*1px) $(@abs.${old} / 2)`), read(`@${name}(*1px) $(@abs.${name} / 2)`));
+    }
+    assert.deepEqual(read('@mouse.x').uniforms, { mouse: true });
+    assert.deepEqual(read('@mouse.dx').uniforms, { mouse: true, size: true });
+    assert.deepEqual(read('@mouse(*1px)'), read('@mouse.x(*1px) @mouse.y(*1px)'));
+    assertContains('--mouse: 3; --a: $mouse $(mouse + 5);', '--a:3 8;');
+});
+
 test('a texture bound with $name draws the doodle as stored, and other textures see the variables', () => {
     let { patterns, warnings } = compile(`
         --texture: @doodle(@grid: 8; background: @p(red, blue););

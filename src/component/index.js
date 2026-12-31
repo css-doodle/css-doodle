@@ -623,7 +623,7 @@ if (typeof HTMLElement !== 'undefined') {
             hosts.forEach(el => el.setAttribute(mark + '-host', ''));
             this._cells = cells;
             this._hosts = hosts;
-            let aims = /@ud[xy]\b/.test(source);
+            let aims = /\b(ud|mouse\.d)[xy]\b/.test(source);
             let sign = (at = layout(cells, this.frame)) => JSON.stringify(at.map(p => [p.x, p.y, aims && p.center]));
             if (cells) {
                 this._layout = sign(this._at = layout(cells, this.frame));

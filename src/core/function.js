@@ -815,15 +815,18 @@ for (let name of ['dx', 'dy']) {
     Function[name] = cell => calcWith(cellVariables(cell)[name]);
 }
 
-for (let [name, u] of Object.entries({ t: utime, T: UTime, uw: uwidth, uh: uheight, ux: umousex, uy: umousey })) {
+for (let [name, u] of Object.entries({ t: utime, T: UTime, uw: uwidth, uh: uheight })) {
     Function[name] = () => calcWith(`var(${u})`);
 }
 
 Function.ts = () => calcWith(`calc(var(${utime}) / 1000)`);
 Function.TS = () => calcWith(`calc(var(${UTime}) / 1000)`);
 
+Function.mouse = () => (...args) => Function.mouse.x()(...args) + ' ' + Function.mouse.y()(...args);
+
 for (let [k, i, size, mouse] of [['x', 0, uwidth, umousex], ['y', 1, uheight, umousey]]) {
-    Function['ud' + k] = cell => calcWith(`calc(${cell.center ? tidyNumber(cell.center[i]) : `${tidyNumber((cell[k] - .5) / cell.grid[k])} * var(${size})`} - var(${mouse}))`);
+    Function.mouse[k] = () => calcWith(`var(${mouse})`);
+    Function.mouse['d' + k] = cell => calcWith(`calc(${cell.center ? tidyNumber(cell.center[i]) : `${tidyNumber((cell[k] - .5) / cell.grid[k])} * var(${size})`} - var(${mouse}))`);
 }
 
 export const MathFunc = Object.create(null);
@@ -853,7 +856,12 @@ export const alias = {
     'size': 'I',
     'pl': 'pn',
     'pr': 'pnr',
-    'pattern': 'paint'
+    'pattern': 'paint',
+
+    'ux': 'mouse.x',
+    'uy': 'mouse.y',
+    'udx': 'mouse.dx',
+    'udy': 'mouse.dy'
 };
 
 export default addAlias(Function, alias);

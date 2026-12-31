@@ -1595,6 +1595,7 @@ describe('component', { concurrency: 4 }, () => {
             '<div id="p" style="display:flex;justify-content:center;width:300px">' + '<i style="width:60px;height:40px"></i>'.repeat(3) + '</div>');
         let plain = await mount(page, '--r: @r(1000)', { seed: 1, cells: 'i' });
         await mount(page, '--d: @udx', { seed: 1, cells: 'i' });
+        await mount(page, '--e: @abs.mouse.dx', { seed: 1, cells: 'i' });
         await plain.evaluate(el => {
             el.renders = 0;
             let render = el.render;
@@ -1602,6 +1603,7 @@ describe('component', { concurrency: 4 }, () => {
         });
         await page.evaluate(() => document.getElementById('p').style.width = '240px');
         await page.waitForFunction(() => getComputedStyle(document.querySelector('i')).getPropertyValue('--d').includes('60'));
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('i')).getPropertyValue('--e').includes('60'));
         assert.equal(await plain.evaluate(el => el.renders), 0);
     }));
 

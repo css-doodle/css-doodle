@@ -72,12 +72,12 @@ function pushInput(input, value, whole) {
 
 const SEQ_READERS = new Map(Object.entries(SEQ_INDEX).map(([name, index]) => [Func[name], index]));
 
-const UNIFORM_KEYS = {
-    __proto__: null,
-    t: 'time', T: 'time', ts: 'time', TS: 'time',
-    ux: 'mouse', uy: 'mouse', uw: 'size', uh: 'size',
-    udx: ['mouse', 'size'], udy: ['mouse', 'size'],
-};
+const UNIFORM_KEYS = new Map([
+    [Func.t, ['time']], [Func.T, ['time']], [Func.ts, ['time']], [Func.TS, ['time']],
+    [Func.uw, ['size']], [Func.uh, ['size']],
+    [Func.mouse, ['mouse']], [Func.mouse.x, ['mouse']], [Func.mouse.y, ['mouse']],
+    [Func.mouse.dx, ['mouse', 'size']], [Func.mouse.dy, ['mouse', 'size']],
+]);
 
 const RE_UNIT_HEAD = /^([a-z]+|%)/i;
 const RE_POWER_HEAD = /^\s*(\^|\*\*)/;
@@ -190,7 +190,7 @@ function compileFunc(node) {
     } else {
         let args = node.arguments.map(arg => compileArgument(arg, node));
         let shared = /^(tile|plot|Plot)$/.test(fname);
-        let uniformKeys = [].concat(UNIFORM_KEYS[fname] ?? []);
+        let uniformKeys = UNIFORM_KEYS.get(fn) ?? [];
         let isMath = fn === MathFunc[fname];
         let calcTemplate = fname === 'calc' && args.length === 1 && args[0].calcTemplate;
         let collect = (frame, e) => {
