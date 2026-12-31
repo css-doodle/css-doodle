@@ -96,7 +96,9 @@ const reads = (code, name) => new RegExp(`(?<![a-zA-Z_]\\w*\\.?|[)\\]]\\.)${name
 
 const used = (code, name) => /^\w+_\d+_/.test(name) || reads(code, name);
 
-const still = text => text.replace(/var\(--[^():]+:\s*([^()]+)\)/g, (m, n, at) => guardParens(n, text.slice(0, at), text.slice(at + m.length)));
+const LIVE = /var\((--[^():]+):\s*((?:[^()]|\((?:[^()]|\([^()]*\))*\))+)\)/g;
+
+const still = (text, colors) => text.replace(LIVE, (m, name, now, at) => colors && isNaN(now) ? `var(${name})` : guardParens(now, text.slice(0, at), text.slice(at + m.length)));
 
 const stateOf = head => {
     let [found, x = 1, y = 1] = still(textOf(head)).match(/^\s*state(?:\s*\*\s*(\d+)(?:\s*x\s*(\d+))?)?\s*$/) || [];

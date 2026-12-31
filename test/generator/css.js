@@ -716,6 +716,25 @@ test('a stored value keeps the name of a number of :doodle for @paint and @scene
     assert.ok(styles.all.includes(`--a:(3 * ${drawn});`));
 });
 
+test('a color of the cell goes into @paint and @scene with its name, so var() reads a color', () => {
+    let source = code => Object.values(compile(code).patterns)[0].source;
+    globalThis.CSS = { supports: (_, value) => /^(#|hsl\(|var\()/.test(value) };
+    try {
+        assert.equal(source('--c: #f00; background: @paint(fill: var(--c));'), 'fill: var(--c: #f00)');
+        assert.equal(source('--c: #f00; background: @scene(sphere { fill: var(--c) });'), 'sphere { fill: var(--c: #f00) }');
+        assert.equal(source(':container { --c: #f00 } background: @paint(fill: var(--c));'), 'fill: var(--c: #f00)');
+        assert.equal(source(':doodle { --c: 1 } --c: #f00; background: @paint(fill: var(--c));'), 'fill: var(--c: #f00)');
+        assert.equal(source('--d: #f00; --c: var(--d); background: @paint(fill: var(--c));'), 'fill: var(--c: #f00)');
+        assert.equal(source('--d: #f00; --c: var(--d); background: @paint(fill: $c);'), 'fill: var(--d: #f00)');
+        assert.equal(source('--h: 9; --c: hsl(var(--h) 100% 50%); background: @paint(fill: var(--c));'), 'fill: var(--c: hsl(9 100% 50%))');
+        assert.equal(source('--k: 1; background: @paint(fill: var(--k));'), 'fill: var(--k)');
+        assert.equal(source(':doodle { --c: #f00 } background: @paint(fill: var(--c));'), 'fill: var(--c)');
+        assert.ok(source('--c: #f00; background: @paint(texture_0 { --c: #00f; background: var(--c) } fill: texture(texture_0, uv));').includes('background: var(--c) }'));
+    } finally {
+        delete globalThis.CSS;
+    }
+});
+
 test('a variable holding a body keeps its parentheses before a count or a block, as a call does', () => {
     let source = code => Object.values(compile(code).patterns)[0].source;
     assert.equal(source('--h: (box{size:1}); background: @scene($h { move: 1 0 0 } $h*2 { rotate: y 9n });'), '(box{size:1}) { move: 1 0 0 } (box{size:1})*2 { rotate: y 9n }');

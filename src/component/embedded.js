@@ -131,10 +131,16 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
     let fixed = arg && parseGrid(arg, Infinity);
     let width = fixed?.x, height = fixed?.y, textures = [], filter = target.type === 'filter', props;
     const warn = message => host.report([{ message }]);
-    const read = el => parsed.vars.map(name => {
-        let n = Number(getVariable(el, name, target.pseudo && '::' + target.pseudo));
+    const read = el => parsed.vars.flatMap(name => {
+        let get = name => getVariable(el, name, target.pseudo && '::' + target.pseudo);
+        if (name[0] !== '-') {
+            let rgba = host.extra.getRgbaColor(name.replace(/var\((--[^\s,()]+)\)/g, (m, id) => get(id)));
+            if (!rgba) warn('invalid color');
+            return rgba || [0, 0, 0, 1];
+        }
+        let n = Number(get(name));
         if (isNaN(n)) warn(`invalid ${name}`);
-        return n || 0;
+        return [n || 0, 0, 0, 0];
     });
     const loadTextures = () => {
         let dpr = devicePixelRatio;
@@ -387,7 +393,7 @@ async function shaderToImage(host, { source: parsed, cell, id, arg, target, comp
             checks.add(check);
             checking ||= requestAnimationFrame(checkAll);
         };
-        probe.style.cssText = `position:absolute;visibility:hidden;transition:1ms allow-discrete;transition-property:${parsed.vars}`;
+        probe.style.cssText = `position:absolute;visibility:hidden;transition:1ms allow-discrete;transition-property:${parsed.vars.join().match(/--[^\s,()]+/g)}`;
         probe.ontransitionrun = wake;
         let controller = new AbortController();
         for (let type of ['animationstart', 'animationend', 'transitionstart', 'transitionend']) {

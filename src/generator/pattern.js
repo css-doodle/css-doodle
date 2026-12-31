@@ -301,11 +301,11 @@ function newScope(parent) {
 }
 
 function compile(value, scope, ctx, expect) {
-    return compileValue(value, scope.ids[value], v => expr(v, scope, ctx), ctx.extra, ctx.warn, expect);
+    return compileValue(value, scope.ids[value], v => expr(v, scope, ctx), ctx.extra, ctx.vars, ctx.warn, expect);
 }
 
-export function compileValue(value, named, expr, extra, warn, expect) {
-    let rgba = !named && cssColor(extra, value);
+export function compileValue(value, named, expr, extra, vars, warn, expect) {
+    let rgba = !named && cssColor(extra, vars, value);
     if (rgba) {
         rgba = channels(rgba);
         return vector(rgba.length, rgba.map(float));
@@ -340,15 +340,18 @@ function channels(rgba) {
     return rgba[3] === 1 ? rgba.slice(0, 3) : rgba;
 }
 
-export function cssColor(extra, value) {
-    return /^hsl\([^%]*\)$/i.test(value) ? null : extra.getRgbaColor(still(value));
+export function cssColor(extra, vars, value) {
+    let rgba = /^hsl\([^%]*\)$/i.test(value) ? null : extra.getRgbaColor(still(value)), css = rgba && still(value, true);
+    if (!css?.includes('var(')) return rgba;
+    if (!vars.includes(css)) vars.push(css);
+    return rgba.map((v, i) => i === 3 && v === 1 ? v : `u_var[${vars.indexOf(css)}].${'rgba'[i]}`);
 }
 
-export function colorReader(extra, miss, names = []) {
+export function colorReader(extra, vars, miss, names = []) {
     let known = new Map(names.map(name => [name, null]));
     return name => {
         if (!known.has(name)) {
-            let rgba = cssColor(extra, name);
+            let rgba = cssColor(extra, vars, name);
             known.set(name, rgba ? channels(rgba) : name.includes('(') ? null : (miss(name), [0]));
         }
         return known.get(name);
@@ -582,7 +585,7 @@ function generateShader(grid, body, marks, textures, vars, state, sheets = 0) {
     const float PI = 3.1415927;
     vec2 g_hold(vec2 p) { return p; }
     vec3 g_hold(vec3 p) { return p; }
-    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform float u_var[${vars.length}];` : ''}${sheets ? `uniform highp sampler2D u_state[${sheets}];` : ''}${state?.view || ''}
+    ${HELPERS}${words(body)}${usesPx ? 'uniform float u_px;' : ''}${usesMouse ? 'uniform vec2 u_mouse;' : ''}${vars.length ? `uniform vec4 u_var[${vars.length}];` : ''}${sheets ? `uniform highp sampler2D u_state[${sheets}];` : ''}${state?.view || ''}
     `;
     let dims = `float X = ${float(grid.x)}, Y = ${float(grid.y)}, I = X * Y, g_res = min(u_resolution.x, u_resolution.y);`;
     let run = glsl`
@@ -739,9 +742,10 @@ export function remember(states, all, extra, types, warn) {
 }
 
 function newContext(extra, warn, state) {
+    let vars = state?.vars || [];
     return {
-        extra, warn, state, memory: state?.memory, id: 0, sites: 0, vars: state?.vars || [], types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2', ...state?.types }, counts: new Map(), readonly: new Set(['u_age']), declared: new Set(),
-        unknown: colorReader(extra, name => warn(name == 'grid' ? 'use X,Y' : `${name === 'shape' ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
+        extra, warn, state, memory: state?.memory, id: 0, sites: 0, vars, types: { __proto__: null, uv: 'vec2', pos: 'vec2', mouse: 'vec2', ...state?.types }, counts: new Map(), readonly: new Set(['u_age']), declared: new Set(),
+        unknown: colorReader(extra, vars, name => warn(name == 'grid' ? 'use X,Y' : `${name === 'shape' ? 'invalid' : 'unknown'} ${name}`), BUILTINS),
     };
 }
 

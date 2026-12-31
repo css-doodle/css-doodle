@@ -38,7 +38,7 @@ test('a live number is a count after a shape or a group, plain in place and a 2D
 test('var(--name) reads a live uniform that both passes declare', () => {
     let { vars, fragment, probe } = draw('sphere { r: var(--r); fill: vec3(var(--k), 0., 0.) }', extra);
     assert.deepEqual(vars.toSorted(), ['--k', '--r']);
-    for (let code of [fragment, probe]) assert.match(code, /uniform float u_var\[2\];/);
+    for (let code of [fragment, probe]) assert.match(code, /uniform vec4 u_var\[2\];/);
     assert.match(fragment, /u_var\[0\][^]*u_var\[1\]|u_var\[1\][^]*u_var\[0\]/);
     assert.deepEqual(scene('sphere { r: var(--r) }').warnings, []);
 });

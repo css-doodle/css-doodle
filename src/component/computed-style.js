@@ -14,10 +14,9 @@ export function getAllVariables(element) {
 
 export function getRgbaColor(root, value, space = 'srgb') {
     let element = root.querySelector('style') || root.appendChild(document.createElement('style'));
-    if (/var\(/i.test(value)) {
-        element.style.setProperty('--cssd-color', value);
-        value = getVariable(element, '--cssd-color');
-    }
+    let name = /^var\((--[^\s,()]+)\)$/.exec(value)?.[1];
+    if (!name && /var\(/i.test(value)) element.style.setProperty(name = '--cssd-color', value);
+    if (name) value = getVariable(element, name);
     if (!CSS.supports('color', value)) {
         return null;
     }

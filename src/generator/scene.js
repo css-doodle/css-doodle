@@ -282,7 +282,7 @@ export default function drawScene(code, extra, report = () => {}) {
         let counter = 0, sites = 0, slots = 0, scaled = '', key = '0.0', lanes = [], cap, fill, gloss, shade, cut, held, open, loose, vague, ball, sym, endless;
         let types = { __proto__: null, p: 'vec3', normal: 'vec3', light: 'float', dist: 'float', pos: 'vec2', ray: 'vec3', sun: 'vec3', sky: 'vec3', color: 'vec3', 'vec3(0.0)': 'vec3' };
         let names = { __proto__: null, age: stored && 'u_age', t: 't', n: '1.0', N: '1.0', nx: '1.0', ny: '1.0' };
-        let unknown = colorReader(extra, name => warn(`unknown ${name}`));
+        let unknown = colorReader(extra, live, name => warn(`unknown ${name}`));
         let next = () => `g_${++counter}`;
         let cell, keep = (type, code) => {
             if (!store || !split && !cell || !/\w\(/.test(code)) return code;
@@ -316,7 +316,7 @@ export default function drawScene(code, extra, report = () => {}) {
             });
         };
         let vec3 = (items, pad = '0.0') => `vec3(${items.length > 1 ? [0, 1, 2].map(i => items[i] || pad).join(', ') : items[0] || pad})`;
-        let value = (text, p) => compileValue(text = text.trim(), names[text], v => compile(v, p), extra, warn) || {};
+        let value = (text, p) => compileValue(text = text.trim(), names[text], v => compile(v, p), extra, live, warn) || {};
         let color = (text, p, name = 'fill') => {
             let { type, code } = value(text, p);
             if (!/^vec[34]$/.test(type)) {
@@ -839,7 +839,7 @@ export default function drawScene(code, extra, report = () => {}) {
         eye = camera.eye && vec3(numbers(camera.eye, 'p'));
         look = vec3(numbers(camera.look || [], 'p'));
         let paint = g => {
-            let parts = partsOf(textOf(g)), rgba = cssColor(extra, parts.at(-1) || '');
+            let parts = partsOf(textOf(g)), rgba = cssColor(extra, live, parts.at(-1) || '');
             return [numbers(rgba ? scan(parts.slice(0, -1).join(' ')) : g, 'p', false, true), rgba && `vec3(${rgba.slice(0, 3).map(float)})`];
         };
         lights = off(camera.light) ? [] : (camera.light ? itemsOf(camera.light) : [[]]).map(g => {
@@ -913,7 +913,7 @@ export default function drawScene(code, extra, report = () => {}) {
     vec3 sun = vec3(0.0, 1.0, 0.0);
     vec3 sky = vec3(0.0);
     vec3 color = vec3(0.0);
-    ${live.length ? `uniform float u_var[${live.length}];` : ''}${stored.sheets ? `uniform highp sampler2D u_state[${stored.sheets}];` : ''}${HOLD}${HELPERS}${words(emitted)}
+    ${live.length ? `uniform vec4 u_var[${live.length}];` : ''}${stored.sheets ? `uniform highp sampler2D u_state[${stored.sheets}];` : ''}${HOLD}${HELPERS}${words(emitted)}
     ${view}${SCENE_HELPERS}
     ${fields.size ? glsl`
         bool g_fine = false;

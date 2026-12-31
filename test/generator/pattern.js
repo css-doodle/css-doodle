@@ -473,7 +473,7 @@ test('a live number reads by name in math, and as its number where only a number
     }
     // a local holding one is live in math and counts its number
     let local = read('k: var(--n: 3); c: 0; repeat(k) { c+: k } fill: c');
-    assert.match(local.fragment, /float (g_\d+) = u_var\[0\];[^]*< 3\.0;[^]*\+ \1\)/);
+    assert.match(local.fragment, /float (g_\d+) = u_var\[0\]\.x;[^]*< 3\.0;[^]*\+ \1\)/);
     assert.deepEqual(local.said, []);
     // a stop's position is a number too, and one that has none is still reported
     let stop = read('fill: gradient(uv.y, #fff, #000 var(--s: .3), #f00)');
@@ -490,11 +490,29 @@ test('a live number reads by name in math, and as its number where only a number
 test('var(--name) reads a live uniform, one slot a name', () => {
     let { fragment, vars } = draw('a: var(--k) + var( --j ) * var(--k); fill: a, 0, 0', extra);
     assert.deepEqual(vars, ['--k', '--j']);
-    assert.match(fragment, /uniform float u_var\[2\];/);
-    assert.match(fragment, /\(u_var\[0\] \+ \(u_var\[1\] \* u_var\[0\]\)\)/);
+    assert.match(fragment, /uniform vec4 u_var\[2\];/);
+    assert.match(fragment, /\(u_var\[0\]\.x \+ \(u_var\[1\]\.x \* u_var\[0\]\.x\)\)/);
     assert.deepEqual(warnings('fill: var(--k), 0, 0'), []);
     assert.deepEqual(draw('fill: red', extra).vars, []);
     assert.doesNotMatch(shader('fill: red'), /u_var/);
+});
+
+test('a color with a live variable in it reads as one slot, and as its channels in the shader', () => {
+    let known = { getRgbaColor: v => /^(#f00|#f008|rgb\(255, ?0, ?0\)|var\(--c\)|oklch\(from (#f00|var\(--c\)) \.5 c h\))$/.test(v) ? [1, 0, 0, v === '#f008' ? .5 : 1] : null };
+    let read = code => draw(code, known);
+    for (let [code, css] of [
+        ['fill: var(--c: #f00)', 'var(--c)'], ['fill: var(--c: rgb(255, 0, 0))', 'var(--c)'], ['fill: var(--c)', 'var(--c)'],
+        ['fill: mix(var(--c: #f00), #000, .5)', 'var(--c)'], ['fill: gradient(uv.y, #fff, var(--c: #f00) .4, #000)', 'var(--c)'],
+        ['fill: oklch(from var(--c: #f00) .5 c h)', 'oklch(from var(--c) .5 c h)'], ['fill: mix(oklch(from var(--c: #f00) .5 c h), #000, .5)', 'oklch(from var(--c) .5 c h)'],
+    ]) {
+        let { fragment, vars } = read(code);
+        assert.deepEqual(vars, [css], code);
+        assert.ok(fragment.includes('vec3(u_var[0].r, u_var[0].g, u_var[0].b)') && fragment.includes('uniform vec4 u_var[1];'), code);
+    }
+    assert.ok(read('fill: var(--c: #f008)').fragment.includes('vec4(u_var[0].r, u_var[0].g, u_var[0].b, u_var[0].a)'));
+    let { fragment, vars } = read('a: var(--k: 2); fill: var(--c: #f00) * a + var(--c: #f00)');
+    assert.deepEqual(vars, ['--k', 'var(--c)']);
+    assert.ok(fragment.includes('vec3(u_var[1].r, u_var[1].g, u_var[1].b)'));
 });
 
 test('a name nothing reads is reported, as in @scene', () => {

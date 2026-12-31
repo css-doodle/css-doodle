@@ -575,17 +575,17 @@ whole image.
 - **Pasted.** The value's text goes in when the image is generated, so
   `--k: @i` gives each cell its own. `$()` and `@` functions in it have
   run by then: `--a: $(k * 2)` stays still.
-- **Live.** A number declared on `:doodle` is read as `var(--name)`,
-  also inside a stored value, `--a: ($k * 2)`. Where only a plain number
-  fits, it is the one declared: a count (`grid`, `marks`, `name*$n`), a
+- **Live.** A number or a `@tween()` color declared on `:doodle` is read
+  as `var(--name)`, also inside a stored value, `--a: ($k * 2)`. Where
+  only a plain number fits, it is the one declared: a count (`grid`, `marks`, `name*$n`), a
   `gradient()` stop's position, a CSS color such as `rgb($n 0 0)`, a
   texture body, and in `@scene` the points of `place` and a `@shape`
   body inside `polygon` or `lathe`.
 
-**`var(--name)`** is the number in the element's custom property, read
-again, and the image redrawn, whenever the doodle's or the cell's
-`--name` changes: `el.style.setProperty('--blur', .3)`, a class,
-`:doodle:hover { --blur: 1 }`, a transition or an animation.
+**`var(--name)`** is the number or the color in the element's custom
+property, read again, and the image redrawn, whenever the doodle's or
+the cell's `--name` changes: `el.style.setProperty('--blur', .3)`, a
+class, `:doodle:hover { --blur: 1 }`, a transition or an animation.
 
 - A `--name` set at the top of the doodle is each cell's own and hides
   the element's: `--blur: 0; &:hover { --blur: 1 }` redraws the cell
@@ -594,6 +594,8 @@ again, and the image redrawn, whenever the doodle's or the cell's
 - A transition or an animation jumps to the new value unless the default
   is a `@tween()`, which moves through the values between:
   `:doodle { --blur: @tween(0); transition: --blur .4s }`.
+- A color changes the ones made from it: `oklch(from $ink .3 c h)`. One
+  that starts opaque stays opaque.
 
 ### Functions
 

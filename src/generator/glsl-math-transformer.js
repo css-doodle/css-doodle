@@ -51,7 +51,8 @@ function cast(out, res, exp) {
 export const float = v => /^0x/i.test(v) ? Number(v) + '.0' : /[.e]/i.test(v) ? v : v + '.0';
 
 function hexColors(code) {
-    return code.replace(/(?<!\bfrom\s+)#([\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b/gi, (_, hex) => {
+    return code.replace(/\bvar\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|(?<!\bfrom\s+)#([\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b/gi, (m, hex) => {
+        if (!hex) return m;
         if (hex.length < 6) hex = hex.replace(/./g, '$&$&');
         const channels = hex.match(/../g).map(h => parseInt(h, 16) / 255);
         return `vec${channels.length}(${channels.join(', ')})`;
@@ -81,14 +82,14 @@ export function compile(code, { types = { __proto__: null }, names, unknown, war
             const [, stored, at] = inner.match(/^\s*(\w+)\s*,([^]*)$/) || [];
             return memory?.[stored] && recall('g_blend', memory[stored], parseMath(`vec2(${at})`, make, null, true)[0].args);
         }
+        const v = unknown?.(css);
+        if (v) return { type: 'Call', val: `vec${v.length}`, args: v.map(c => ({ type: 'Lit', val: String(c) })) };
         if (name === 'var') {
             const [id, now] = inner.split(':').map(v => v.trim());
             if (!vars || !/^--[^\s,()]+$/.test(id)) return;
             if (!vars.includes(id)) vars.push(id);
-            return { type: 'Var', val: `u_var[${vars.indexOf(id)}]`, now };
+            return { type: 'Var', val: `u_var[${vars.indexOf(id)}].x`, now };
         }
-        const v = unknown?.(css);
-        return v && { type: 'Call', val: `vec${v.length}`, args: v.map(c => ({ type: 'Lit', val: String(c) })) };
     }
 
     function recall(read, { sheet, part }, at) {

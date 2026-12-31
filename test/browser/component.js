@@ -885,6 +885,57 @@ describe('component', { concurrency: 4 }, () => {
         assertColor((await shot(page, el)).image, 30, 30, '#f00');
     }));
 
+    test('a color in a shader draws again when it changes: a @tween() by $name, any by var(), and inside other colors', () => chrome.withPage(async page => {
+        let D = ':doodle { --c: @tween(#f00) } @grid: 1 / 60px;', P = '@content: @pattern', S = '@content: @scene';
+        for (let [code, before, after] of [
+            [`${D} ${P}(fill: $c);`, '#f00', '#00f'],
+            [`${D} background: @pattern(fill: var(--c));`, '#f00', '#00f'],
+            [`:doodle { --c: #f00 } @grid: 1 / 60px; ${P}(fill: var(--c));`, '#f00', '#00f'],
+            [`:doodle { --c: #f00 } @grid: 1 / 60px; ${P}(fill: $c);`, '#f00', '#f00'],
+            [`@grid: 1 / 60px; ${P}(fill: mix($c, #000, .5)); :doodle { --c: @tween(rgb(255, 0, 0)) }`, '#800000', '#000080'],
+            [`${D} --a: mix($c, #000, .5); ${P}(fill: $a);`, '#800000', '#000080'],
+            [`${D} ${P}(fill: color-mix(in srgb, $c, #fff));`, '#ff8080', '#8080ff'],
+            [`${D} ${P}(fill: oklch(from $c .5 c h));`, '#cf0000', '#002eff'],
+            [`${D} ${P}(fill: #fff; fill: $c, .5);`, '#ff8080', '#8080ff'],
+            [`${D} ${S}(sphere { r: 3; fill: $c });`, '#b20000', '#0000b2'],
+            [`${D} ${S}(light: 1 1 1 $c; ambient: 0; sphere { r: 3; fill: #fff });`, '#930000', '#000093'],
+        ]) {
+            let el = await mount(page, code);
+            assertColor((await shot(page, el)).image, 30, 30, before);
+            await el.evaluate(el => el.style.setProperty('--c', '#00f'));
+            await page.waitForTimeout(200);
+            assertColor((await shot(page, el)).image, 30, 30, after);
+            assert.deepEqual(await el.evaluate(el => el.warnings), []);
+            await el.evaluate(el => el.remove());
+        }
+        let el = await mount(page, ':doodle { --c: @tween(#f00) } @grid: 2x1 / 120px 60px; &:hover { --c: #00f } @content: @pattern(fill: $c);');
+        await el.hover({ position: { x: 90, y: 30 } });
+        await page.waitForTimeout(200);
+        let { image } = await shot(page, el);
+        assertColor(image, 30, 30, '#f00');
+        assertColor(image, 90, 30, '#00f');
+        el = await mount(page, ':doodle { --c: @tween(#f00); animation: a 1s linear -.5s paused } @keyframes a { to { --c: #00f } } @grid: 1 / 60px; @content: @pattern(fill: $c);');
+        assertColor((await shot(page, el)).image, 30, 30, '#800080');
+    }));
+
+    test('a color set on the cell draws in its shader, and again when the cell changes it', () => chrome.withPage(async page => {
+        for (let code of [
+            '--c: #f00; &:hover { --c: #00f } @content: @pattern(fill: var(--c));',
+            '--c: #f00; &:hover { --c: #00f } ::after { content: ""; position: absolute; inset: 0; background: @pattern(fill: var(--c)) }',
+            '--h: 0; --c: hsl(var(--h) 100% 50%); &:hover { --h: 240 } background: @pattern(fill: var(--c));',
+        ]) {
+            let el = await mount(page, `@grid: 2x1 / 120px 60px; ${code}`);
+            await el.hover({ position: { x: 90, y: 30 } });
+            await page.waitForTimeout(300);
+            let { image } = await shot(page, el);
+            assertColor(image, 30, 30, '#f00');
+            assertColor(image, 90, 30, '#00f');
+            assert.deepEqual(await el.evaluate(el => el.warnings), []);
+            await el.evaluate(el => el.remove());
+            await page.mouse.move(399, 399);
+        }
+    }));
+
     test('@tween(0) moves a var() through the values between in an animation, on the doodle or on each cell', () => chrome.withPage(async page => {
         for (let code of [
             ':doodle { --k: @tween(0); animation: a 1s linear -.25s paused } @grid: 1 / 60px;',
@@ -990,7 +1041,7 @@ describe('component', { concurrency: 4 }, () => {
     }));
 
     test('var() holding something other than a number is reported', () => chrome.withPage(async page => {
-        let el = await mount(page, ':doodle { --c: red; --a: 30deg; --p: .5 .3 } @grid: 1 / 60px; background: @pattern(fill: var(--c), var(--a), var(--p));');
+        let el = await mount(page, ':doodle { --c: wave; --a: 30deg; --p: .5 .3 } @grid: 1 / 60px; background: @pattern(fill: var(--c), var(--a), var(--p));');
         await shot(page, el);
         assert.deepEqual(await el.evaluate(el => [...new Set(el.warnings)]), ['invalid --c', 'invalid --a', 'invalid --p']);
     }));

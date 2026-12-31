@@ -29,7 +29,8 @@ function shorthandSize(layer) {
 
 const CSS_TYPES = [['number', ''], ['angle', 'deg|grad|rad|turn'], ['time', 'm?s'], ['percentage', '%'], ['length', '[a-z]+']]
     .map(([type, unit]) => [type, new RegExp(`^[-+]?\\d*\\.?\\d+(e[-+]?\\d+)?(${unit})$`, 'i')]);
-const cssType = value => CSS_TYPES.find(([, type]) => type.test(value))?.[0];
+const cssType = value => CSS_TYPES.find(([, type]) => type.test(value))?.[0] ?? (globalThis.CSS?.supports('color', value) && 'color');
+const isTween = value => value.length === 1 && value[0].length === 1 && value[0][0].name === '@tween';
 
 const NO_SPACE = { noSpace: true };
 const COMPOSABLE = new Set(['doodle', 'paint', 'pattern', 'scene']);
@@ -80,6 +81,7 @@ const UNIFORM_KEYS = {
 
 const RE_UNIT_HEAD = /^([a-z]+|%)/i;
 const RE_POWER_HEAD = /^\s*(\^|\*\*)/;
+const RE_VAR = /var\((--[^\s,()]+)\)/g;
 const RE_PAINT_VAR = new RegExp(String.raw`/\*[\s\S]*?\*/|\$(${NAME_CHAR}+)`, 'g');
 const RE_TEXTURE_OPEN = new RegExp(String.raw`\btexture\w*\s*\{(?!\s*(\$${NAME_CHAR}+|url\([^)]*\));?\s*\})|\btexture\(\s*@doodle\(`, 'g');
 
@@ -510,7 +512,7 @@ class Rules {
 
     expand(value, group, depth = 8) {
         return depth && value?.includes('var(--')
-            ? value.replace(/var\((--[\w-]+)\)/g, (m, name) => this.isRef(name, group[name]) ? this.expand(group[name], group, depth - 1) : m)
+            ? value.replace(RE_VAR, (m, name) => this.isRef(name, group[name]) ? this.expand(group[name], group, depth - 1) : m)
             : value;
     }
 
@@ -608,8 +610,8 @@ class Rules {
             return placeholder(id);
         }
         let source = value.replace(RE_TEXTURE_OPEN, m => m + this.injectVariables('', cell.uid));
+        let group = this.scopedVars(cell.uid);
         if (source.includes('$')) {
-            let group = this.scopedVars(cell.uid);
             let missing = null;
             source = source.replace(RE_PAINT_VAR, (m, full, at) => {
                 if (!full || group['--' + full] === undefined && new RegExp(`--${full}\\s*:`).test(source)) return m;
@@ -633,6 +635,12 @@ class Rules {
                 return;
             }
         }
+        source = source.replace(RE_VAR, (m, name) => {
+            if (!COMPOSABLE.has(fname) || group[name] === this.vars.host[name] || new RegExp(`${name}\\s*:`).test(value)) return m;
+            let now = m;
+            for (let i = 0; i < 8; i++) now = now.replace(RE_VAR, (all, key) => group[key] ?? all);
+            return cssType(now) === 'color' ? `var(${name}: ${now})` : m;
+        });
         let special = isSpecialSelector(selector);
         let filter = property === 'filter' && /^(paint|pattern)$/.test(fname);
         if (filter && selector !== ':host') {
@@ -718,13 +726,12 @@ class Rules {
             value = startPaths(value);
             if (token.value.hasFunc === false) info.value = value;
         }
-        let [[tween] = []] = token.value;
-        if (tween?.name === '@tween' && token.value.length === 1 && token.value[0].length === 1 && !this.tweens.has(prop)) {
-            let type = cssType(value) ?? (globalThis.CSS?.supports('color', value) && 'color');
-            if (!type) this.warn(`invalid ${prop}`, tween);
+        if (isTween(token.value) && !this.tweens.has(prop)) {
+            let type = cssType(value);
+            if (!type) this.warn(`invalid ${prop}`, token.value[0][0]);
             else this.tweens.add(prop), this.addRaw(`@property ${prop}{syntax:'<${type}>';inherits:true;initial-value:${value}}`);
         }
-        this.composeVars(cell.uid, selector, prop, value, live);
+        this.composeVars(cell.uid, selector, token, value, live);
         return /^--\d/.test(prop) || value === `var(${prop})` ? '' : `${prop}:${value};`;
     }
 
@@ -875,14 +882,14 @@ class Rules {
         return rule;
     }
 
-    composeVars(uid, selector, prop, value, live) {
+    composeVars(uid, selector, { property: prop, value: source }, value, live) {
         let key = isHostSelector(selector) ? 'host'
             : isParentSelector(selector) ? 'container' : uid;
         let group = this.vars[key] ??= Object.create(this.vars.container), shared = this.shared;
         group[prop] = value;
         if (this.hasImage) {
-            let text = live && bareText(live);
-            if (key === 'host' && !this.nested && cssType(bareText(value)) === 'number') live = `var(${prop}: ${bareText(value)})`;
+            let text = live && bareText(live), type = key === 'host' && !this.nested && cssType(bareText(value));
+            if (type === 'number' || type === 'color' && isTween(source)) live = `var(${prop}: ${bareText(value)})`;
             else if (text && !/[,;{}]/.test(dropParens(text))) live = `(${text})`;
             group[Symbol.for(prop)] = live;
         }
@@ -924,7 +931,7 @@ class Rules {
             if (!isVar && prop !== '@grid') continue;
             let { value, live } = this.getComposedValue(token.value, cell, env, {}, selector);
             if (isVar && selector && selector !== ':host' && prop in this.vars.host) continue;
-            if (isVar) this.composeVars(cell.uid, selector, prop, value, live);
+            if (isVar) this.composeVars(cell.uid, selector, token, value, live);
             else ({ grid: this.grid, aspect: this.aspect } = Property.grid(value, { maxGrid: env.maxGrid }));
         }
     }

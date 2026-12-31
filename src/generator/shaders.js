@@ -446,7 +446,7 @@ export default function drawShader(shaders, seed, onLost) {
             gl.uniform1f(at.time, t * 0.001);
             gl.uniform1f(at.age, age - 1);
             if (at.vary) gl.uniform1fv(at.vary, shaders.values);
-            if (at.var) gl.uniform1fv(at.var, live);
+            if (at.var) gl.uniform4fv(at.var, live);
         };
         gl.disable(gl.SCISSOR_TEST);
         if (state || split) gl.disable(gl.BLEND);
