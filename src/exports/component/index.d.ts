@@ -102,8 +102,8 @@ export interface Addon {
 
 export declare class CSSDoodle extends HTMLElement {
     static observedAttributes: string[];
-    /** Tried before unpkg when `@use` loads an addon by name. */
-    static addonBase?: string;
+    /** Where `@use` loads addons from, tried in order; `null` loads none. */
+    static addonBase: string | string[] | null;
     /** Registers `@name()`, `@name.kind()` or `@doodle.name()`. */
     static use(name: string, addon: Addon): void;
 

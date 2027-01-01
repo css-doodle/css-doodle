@@ -110,6 +110,13 @@ test('filter defs go in the shadow root and a slotted light child', async () => 
     assert.notEqual(await withRule('red'), await withRule('blue'));
 });
 
+test('the use attribute takes the names of addons and keeps the code whole', async () => {
+    let read = async use => (await prerender('--a: 1; --b: 2;', { seed: 1, attributes: { use }, variables: { '--rule': '(--c: 3;)' } })).html.replace(/\n/g, '');
+    for (let use of ['vines', 'addon/vines', 'addon@2.0.0/vines', 'addon/vines, var(--rule)']) assert.match(await read(use), /[{;]--a:1;--b:2;/, use);
+    assert.match(await read('addon/vines, var(--rule)'), /{--c:3;--a:1;/);
+    assert.match(await read('--d: 4;'), /--d:4;--a:1;/);
+});
+
 test('needs lists what only the runtime can do', async () => {
     let needs = async (code, options = {}) => (await prerender(code, { seed: 1, ...options })).needs;
     assert.deepEqual(await needs('background: @pattern(grid: 2; fill: 1;);'), ['shader']);

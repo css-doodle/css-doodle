@@ -71,6 +71,7 @@ export async function doodleToImage(host, code, options) {
     let compiled = cache.composed.get(key);
     if (!compiled) {
         let parsed = parseCss(code, host.extra);
+        parsed.addons.unshift(...source.addons ?? []);
         compiled = generateCss(parsed, baseGrid, source.seed, host.getMaxGrid(), source.random, options.instance, host.extra, options.outer);
         cache.composed.set(key, compiled);
         host.report(compiled.warnings);

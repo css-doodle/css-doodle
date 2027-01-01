@@ -67,7 +67,7 @@ export default async function prerender(code = '', options = {}) {
     };
 
     let use = String(attributes.use ?? '').trim();
-    if (/^var\(/.test(use)) {
+    if (/^var\(|^[^:{]+$/.test(use)) {
         use = `@use:${use};`;
     }
     let source = use + code;

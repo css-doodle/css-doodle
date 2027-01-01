@@ -114,11 +114,12 @@ the counts match, else the whole value each: `--x, --y: 1, 2` ≡
 `--x: 1; --y: 2`.
 
 **`@use`** inserts the statements stored in a custom property,
-`@use: var(--rule)`; a name, `@use: gradient-2d`, first loads that addon
-from `@css-doodle/addons`. Inserted text calls the sheet's functions,
-and the ones it defines stay inside it. A property that reads empty is
-reported: a browser with CSS `@function` empties a page property that
-holds `--name(`, so define functions in the doodle.
+`@use: var(--rule)`; `@use: addon/vines` first loads that addon from
+`@css-doodle/addons`, and `@use: addon@2.0.0/vines` loads it from that
+release, with a version of one to three numbers. Inserted text calls the
+sheet's functions, and the ones it defines stay inside it. A property
+that reads empty is reported: a browser with CSS `@function` empties a
+page property that holds `--name(`, so define functions in the doodle.
 
 ### Function definitions
 

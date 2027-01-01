@@ -466,18 +466,18 @@ function parseRuleValue(cur, property) {
 }
 
 function parseUse(cur) {
-    let head = cur.peek();
+    let head = cur.peek(), start = cur.i;
     let ctx = cur.ctx;
     let extra = ctx.extra;
     let read = name => extra?.getVariable?.(name);
     let statements = [];
-    for (let [node] of parseValue(cur)) {
-        if (node?.type !== 'text') continue;
-        if (/^[a-z][\w-]*$/i.test(node.value)) {
-            ctx.addons.push(node.value);
+    parseValue(cur);
+    for (let text of namesOf(cur.tokens.slice(start, cur.i))) {
+        if (/^addon(@\d+(\.\d+){0,2})?\/[a-z][\w-]*$/i.test(text)) {
+            ctx.addons.push(text.replace(/^addon\//i, ''));
             continue;
         }
-        let names = /^var\(/.test(node.value) && node.value.match(/--[^\s,()]+/g);
+        let names = /^var\(/.test(text) && text.match(/--[^\s,()]+/g);
         if (!names) continue;
         let name = names.find(read) ?? names.at(-1);
         let rule = read(name);

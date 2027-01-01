@@ -30,8 +30,8 @@ const sweep = `customElements.whenDefined('css-doodle').then(() => {
 
 async function serveAddons(page, { down = [], hung = [] } = {}) {
     let asked = [];
-    await page.route(/\/@css-doodle\/addons@1\/[^/]+\.js$/, route => {
-        let [, host, name] = route.request().url().match(/\/\/([^/]+).*addons@1\/([^/]+)\.js$/);
+    await page.route(/\/@css-doodle\/addons@\d+\/[^/]+\.js$/, route => {
+        let [, host, name] = route.request().url().match(/\/\/([^/]+).*\/([^/]+)\.js$/);
         asked.push(`${host}/${name}`);
         if (hung.includes(host)) return;
         return ['sweep', 'sweeps'].includes(name) && !down.includes(host)
@@ -203,9 +203,9 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await el.evaluate(el => el.warnings), ['bad input']);
     }));
 
-    test('@use: name loads an addon once, before the first render', () => chrome.withPage(async page => {
+    test('@use: addon/name loads an addon once, before the first render', () => chrome.withPage(async page => {
         let asked = await serveAddons(page);
-        let code = '@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);';
+        let code = '@grid: 1 / 120px; @use: addon/sweep; background: @sweep(#f00, #00f);';
         let first = await mount(page, code);
         let second = await mount(page, code);
         for (let el of [first, second]) {
@@ -217,9 +217,9 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(asked, ['unpkg.com/sweep']);
     }));
 
-    test('@use: name loads a file whose functions have other names, once and without a warning', () => chrome.withPage(async page => {
+    test('@use: addon/name loads a file whose functions have other names, once and without a warning', () => chrome.withPage(async page => {
         let asked = await serveAddons(page);
-        let code = '@grid: 1 / 120px; @use: sweeps; background: @sweep(#f00, #00f);';
+        let code = '@grid: 1 / 120px; @use: addon/sweeps; background: @sweep(#f00, #00f);';
         for (let el of [await mount(page, code), await mount(page, code)]) {
             assert.deepEqual(await el.evaluate(el => el.warnings), []);
             assertColor((await shot(page, el)).image, 4, 60, '#f00');
@@ -232,7 +232,7 @@ describe('component', { concurrency: 4 }, () => {
         let el = await mount(page, '@grid: 1 / 120px; background: #0c0;', {});
         let seed = await el.evaluate(el => el.seed);
         await next(el, 'update');
-        await el.evaluate(el => el.update('@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);'));
+        await el.evaluate(el => el.update('@grid: 1 / 120px; @use: addon/sweep; background: @sweep(#f00, #00f);'));
         await arrived(el);
         assertColor((await shot(page, el)).image, 4, 60, '#f00');
         assert.notEqual(await el.evaluate(el => el.seed), seed);
@@ -247,18 +247,40 @@ describe('component', { concurrency: 4 }, () => {
         assertColor((await shot(page, el)).image, 60, 60, '#00f');
     }));
 
-    test('@use loads addons by name only, and warns about one it cannot load', () => chrome.withPage(async page => {
+    test('@use loads addons by addon/name only, and warns about one it cannot load', () => chrome.withPage(async page => {
         let asked = await serveAddons(page);
-        let el = await mount(page, '@grid: 1 / 120px; @use: gradient2d, ../x; background: #0c0;');
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon/gradient2d, sweep, ../x; background: #0c0;');
         assert.deepEqual(await el.evaluate(el => el.warnings), ['unknown @gradient2d']);
         assertColor((await shot(page, el)).image, 60, 60, '#0c0');
         assert.deepEqual(asked, ['unpkg.com/gradient2d', 'cdn.jsdelivr.net/gradient2d']);
         assert.deepEqual(page.errors.splice(0), ['Failed to load resource: the server responded with a status of 404 (Not Found)', 'Failed to load resource: the server responded with a status of 404 (Not Found)']);
     }));
 
+    test('the use attribute takes the names of addons, next to variables or alone, and still takes code', () => chrome.withPage(async page => {
+        let asked = await serveVersions(page, { 1: '#0000ff', '2.0.0': '#ff0000' });
+        await page.addStyleTag({ content: ':root { --rule: (--b: 1;) }' });
+        for (let [use, color, b] of [
+            ['addon/probe', '#0000ff', ''],
+            ['addon@2.0.0/probe', '#ff0000', ''],
+            ['addon/probe, var(--rule)', '#0000ff', '1'],
+            ['var(--rule), addon/probe;', '#0000ff', '1'],
+            ['@use: addon/probe;', '#0000ff', ''],
+            ['--b: 2; @use: addon/probe;', '#0000ff', '2'],
+        ]) {
+            let el = await mount(page, '--a: @probe(); @grid: 1 / 120px;', { seed: 1, use });
+            assert.deepEqual(await el.evaluate(el => {
+                let style = getComputedStyle(el.shadowRoot.querySelector('cell'));
+                return [style.getPropertyValue('--a'), style.getPropertyValue('--b'), ...el.warnings];
+            }), [color, b], use);
+        }
+        let el = await mount(page, '--a: @probe(); @grid: 1 / 120px;', { seed: 1, use: '../x' });
+        assert.deepEqual(await el.evaluate(el => [el.shadowRoot.querySelectorAll('cell').length, el.offsetWidth]), [1, 120]);
+        assert.deepEqual(asked, ['1', '2.0.0'].map(v => `unpkg.com/@css-doodle/addons@${v}/probe`));
+    }));
+
     test('@use falls back to the next host when one is down', () => chrome.withPage(async page => {
         let asked = await serveAddons(page, { down: ['unpkg.com'] });
-        let el = await mount(page, '@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);');
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon/sweep; background: @sweep(#f00, #00f);');
         assert.deepEqual(await el.evaluate(el => el.warnings), []);
         assertColor((await shot(page, el)).image, 4, 60, '#f00');
         assert.deepEqual(asked, ['unpkg.com/sweep', 'cdn.jsdelivr.net/sweep']);
@@ -267,28 +289,153 @@ describe('component', { concurrency: 4 }, () => {
 
     test('@use passes over a host that hangs', () => chrome.withPage(async page => {
         let asked = await serveAddons(page, { hung: ['unpkg.com'] });
-        let el = await mount(page, '@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);');
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon/sweep; background: @sweep(#f00, #00f);');
         assert.deepEqual(await el.evaluate(el => el.warnings), []);
         assertColor((await shot(page, el)).image, 4, 60, '#f00');
         assert.deepEqual(asked, ['unpkg.com/sweep', 'cdn.jsdelivr.net/sweep']);
     }));
 
-    test('CSSDoodle.addonBase is tried first', () => chrome.withPage(async page => {
+    test('CSSDoodle.addonBase takes the place of the CDNs', () => chrome.withPage(async page => {
         let asked = await serveAddons(page);
         await page.route('https://mirror.test/sweep.js', route => {
             asked.push('mirror.test/sweep');
             return route.fulfill({ body: sweep, contentType: 'text/javascript' });
         });
         await page.evaluate(() => { customElements.get('css-doodle').addonBase = 'https://mirror.test/'; });
-        let el = await mount(page, '@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);');
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon/sweep; background: @sweep(#f00, #00f);');
         assertColor((await shot(page, el)).image, 4, 60, '#f00');
         assert.deepEqual(asked, ['mirror.test/sweep']);
+    }));
+
+    test('an addon missing from CSSDoodle.addonBase is not asked of the CDNs', () => chrome.withPage(async page => {
+        let asked = await serveAddons(page);
+        await page.route('https://mirror.test/*.js', route => route.fulfill({ status: 404 }));
+        await page.evaluate(() => { customElements.get('css-doodle').addonBase = 'https://mirror.test/'; });
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon/sweep; background: #0c0;');
+        assert.deepEqual(await el.evaluate(el => el.warnings), ['unknown @sweep']);
+        assertColor((await shot(page, el)).image, 60, 60, '#0c0');
+        assert.deepEqual(asked, []);
+        assert.deepEqual(page.errors.splice(0), ['Failed to load resource: the server responded with a status of 404 (Not Found)']);
+    }));
+
+    test('CSSDoodle.addonBase = null loads no addon', () => chrome.withPage(async page => {
+        let asked = await serveAddons(page);
+        await page.evaluate(() => { customElements.get('css-doodle').addonBase = null; });
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon/sweep; background: #0c0;');
+        assert.deepEqual(await el.evaluate(el => el.warnings), ['unknown @sweep']);
+        assertColor((await shot(page, el)).image, 60, 60, '#0c0');
+        assert.deepEqual(asked, []);
+    }));
+
+    test('an addonBase on Object.prototype is not read', () => chrome.withPage(async page => {
+        let asked = await serveAddons(page);
+        await page.evaluate(() => { Object.prototype.addonBase = 'https://mirror.test/'; });
+        await mount(page, '@grid: 1 / 120px; @use: addon/sweep; background: @sweep(#f00, #00f);');
+        assert.deepEqual(asked, ['unpkg.com/sweep']);
+    }));
+
+    async function serveVersions(page, colors) {
+        let asked = [];
+        await page.route(/^https:\/\/[^/]+\/.*\.js$/, route => {
+            let [, at, version, name] = route.request().url().match(/^https:\/\/(.*?addons(?:@([\d.@]+))?)\/([^/]+)\.js$/);
+            asked.push(`${at}/${name}`);
+            let color = colors[version ?? ''];
+            return color ? route.fulfill({ contentType: 'text/javascript', body: `customElements.whenDefined('css-doodle').then(() => {
+                let CSSDoodle = customElements.get('css-doodle');
+                CSSDoodle.use('${name}', '${name}' == 'glow' ? { shader: () => 'void main() { FragColor = vec4(${hex(color).map(n => (n / 255).toFixed(3))}, 1); }' }
+                    : { value: (args, { stream, random }) => args[0] == 'random' ? stream('k')(9) + '-' + random(9) : '${color}' });
+                CSSDoodle.use('${name}.kind', { value: () => '${color}' });
+                CSSDoodle.use('doodle.${name}-tile', { doodle: () => '@grid: 1; background: ${color};' });
+            });` }) : route.fulfill({ status: 404 });
+        });
+        return asked;
+    }
+
+    async function assertDraws(page, code, color, warnings = []) {
+        let el = await mount(page, '@grid: 1 / 120px; ' + code);
+        if (/@doodle|glow/.test(code)) assertColor((await shot(page, el)).image, 60, 60, color);
+        else assert.equal(await el.evaluate(el => getComputedStyle(el.shadowRoot.querySelector('cell')).backgroundColor), `rgb(${hex(color).join(', ')})`, code);
+        assert.deepEqual(await el.evaluate(el => el.warnings), warnings);
+        await el.evaluate(el => el.remove());
+    }
+
+    test('@use: addon@2.0.0/name keeps each version apart on one page', () => chrome.withPage(async page => {
+        let asked = await serveVersions(page, { 1: '#0000ff', '2.0.0': '#ff0000', 3: '#00cc00' });
+        await assertDraws(page, '@use: addon/probe; background: @probe();', '#0000ff');
+        await assertDraws(page, '@use: addon@2.0.0/probe; background: @probe();', '#ff0000');
+        await assertDraws(page, '@use: addon@3/probe; background: @probe();', '#00cc00');
+        await assertDraws(page, '@use: addon/probe; background: @probe();', '#0000ff');
+        await assertDraws(page, 'background: @probe(); @use: addon@2.0.0/probe;', '#ff0000');
+        assert.deepEqual(asked, ['1', '2.0.0', '3'].map(v => `unpkg.com/@css-doodle/addons@${v}/probe`));
+    }));
+
+    test('@use: addon@2.0.0/name reaches variants, calls in calls, nested doodles, shaders and kinds of @doodle', () => chrome.withPage(async page => {
+        await serveVersions(page, { 1: '#0000ff', '2.0.0': '#ff0000' });
+        await page.addStyleTag({ content: ':root { --rule: (@use: addon@2.0.0/probe;) }' });
+        await assertDraws(page, '@use: addon/probe, addon/glow; background: @probe();', '#0000ff');
+        for (let code of [
+            'background: @probe.kind();',
+            'background: @p(@probe());',
+            'background: @p.probe();',
+            '--a: ±@probe(); background: @probe();',
+            '--f(): @probe(); background: $f();',
+            'background: @doodle(@grid: 1; background: @probe(););',
+            'background: @doodle(@grid: 1; background: @doodle(@grid: 1; background: @probe();););',
+            'background: @doodle.probe-tile(x);',
+        ]) await assertDraws(page, '@use: addon@2.0.0/probe; ' + code, '#ff0000');
+        await assertDraws(page, '@use: var(--rule); background: @probe();', '#ff0000');
+        await assertDraws(page, '@use: addon@2.0.0/glow; background: @glow(1);', '#ff0000');
+        await assertDraws(page, '@use: addon/glow; background: @glow(1);', '#0000ff');
+        await assertDraws(page, '@use: addon/probe; background: @doodle.probe-tile(x);', '#0000ff');
+    }));
+
+    test('an addon draws the same random numbers with its version written or not', () => chrome.withPage(async page => {
+        await serveVersions(page, { 1: '#0000ff', '1.1.0': '#0000ff' });
+        let read = async name => {
+            let el = await mount(page, `@grid: 1 / 120px; @use: ${name}; --a: @probe(random); --b: @r(9); --c: @p(a, b, c, d);`);
+            return el.evaluate(el => ['--a', '--b', '--c'].map(name => getComputedStyle(el.shadowRoot.querySelector('cell')).getPropertyValue(name)));
+        };
+        let [plain, pinned] = [await read('addon/probe'), await read('addon@1.1.0/probe')];
+        assert.match(plain[0], /^[\d.]+-[\d.]+$/);
+        assert.deepEqual(pinned, plain);
+    }));
+
+    test('CSSDoodle.addonBase has its other versions beside it, and one that names a version keeps to it', () => chrome.withPage(async page => {
+        let asked = await serveVersions(page, { '': '#0000ff', '2.0.0': '#ff0000', '1.1.0': '#00cc00' });
+        let base = url => page.evaluate(url => { customElements.get('css-doodle').addonBase = url; }, url);
+        await base('https://mirror.test/addons/');
+        await assertDraws(page, '@use: addon/probe; background: @probe();', '#0000ff');
+        await assertDraws(page, '@use: addon@2.0.0/probe; background: @probe();', '#ff0000');
+        await base('https://mirror.test/addons@1.1.0');
+        await assertDraws(page, '@use: addon@1.1.0/probe; background: @probe();', '#00cc00');
+        await assertDraws(page, '@use: addon@2.0.1/probe; background: #0c0;', '#00cc00', ['unknown @addon@2.0.1/probe']);
+        assert.deepEqual(asked, ['addons', 'addons@2.0.0', 'addons@1.1.0', 'addons@1.1.0@2.0.1'].map(at => `mirror.test/${at}/probe`));
+        page.errors.length = 0;
+    }));
+
+    test('the version of an addon stays out of the host name of a CSSDoodle.addonBase', () => chrome.withPage(async page => {
+        let asked = [];
+        await page.route('**/*.js', route => {
+            asked.push(route.request().url());
+            return route.fulfill({ contentType: 'text/javascript', body: '' });
+        });
+        for (let [i, base] of ['https://mirror.test', 'https://mirror.test/', 'https://mirror.test/lib', 'https://mirror.test/lib/'].entries()) {
+            await page.evaluate(base => { customElements.get('css-doodle').addonBase = base; }, base);
+            await mount(page, `@grid: 1 / 120px; @use: addon/a${i}, addon@16843009/b${i};`);
+        }
+        assert.deepEqual(asked, ['', '', '/lib', '/lib'].flatMap((at, i) => [`https://mirror.test${at}/a${i}.js`, `https://mirror.test${at || '/'}@16843009/b${i}.js`]));
+    }));
+
+    test('an addon of a set version cannot take the name of a built-in function', () => chrome.withPage(async page => {
+        await serveVersions(page, { '2.0.0': '#ff0000' });
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon@2.0.0/r; --a: @r(5, 5);');
+        assert.equal(await el.evaluate(el => getComputedStyle(el.shadowRoot.querySelector('cell')).getPropertyValue('--a')), '5');
     }));
 
     test('@use draws again with an addon that registers some time after its script loads', () => chrome.withPage(async page => {
         await page.route('https://mirror.test/sweep.js', route => route.fulfill({ body: `window.later = () => { ${sweep} }`, contentType: 'text/javascript' }));
         await page.evaluate(() => { customElements.get('css-doodle').addonBase = 'https://mirror.test'; });
-        let el = await mount(page, '@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);');
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon/sweep; background: @sweep(#f00, #00f);');
         await page.evaluate(() => later());
         await page.waitForFunction(el => getComputedStyle(el.shadowRoot.querySelector('cell')).backgroundImage !== 'none', el, { timeout: 5000 });
         assertColor((await shot(page, el)).image, 4, 60, '#f00');
@@ -301,7 +448,7 @@ describe('component', { concurrency: 4 }, () => {
             el.warnings = [];
             el.addEventListener('warn', e => el.warnings.push(e.detail.message));
             el.rendered = new Promise(resolve => el.addEventListener('render', resolve, { once: true }));
-            el.textContent = '@grid: 1 / 120px; @use: bundled; background: @bundled(#f00);';
+            el.textContent = '@grid: 1 / 120px; @use: addon/bundled; background: @bundled(#f00);';
             document.body.append(el);
             customElements.whenDefined('css-doodle').then(() => {
                 customElements.get('css-doodle').use('bundled', { value: ([color]) => color });
@@ -323,7 +470,7 @@ describe('component', { concurrency: 4 }, () => {
             tag.onload = resolve;
             document.head.append(tag);
         }));
-        let el = await mount(page, '@grid: 1 / 120px; @use: sweep; background: @sweep(#f00, #00f);');
+        let el = await mount(page, '@grid: 1 / 120px; @use: addon/sweep; background: @sweep(#f00, #00f);');
         assertColor((await shot(page, el)).image, 4, 60, '#f00');
         assert.deepEqual(asked, ['unpkg.com/sweep']);
     }));

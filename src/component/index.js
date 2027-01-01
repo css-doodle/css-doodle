@@ -7,7 +7,7 @@ import { positionOf } from '../parser/tokenizer.js';
 
 import Func, { MathFunc } from '../core/function.js';
 import createRandom from '../core/random.js';
-import generateCss from '../generator/css.js';
+import generateCss, { pinned } from '../generator/css.js';
 import generatePng from '../generator/svg-to-png.js';
 
 import { getRgbaColor, getVariable, getAllVariables } from './computed-style.js';
@@ -86,18 +86,24 @@ const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'
 const live = new Set();
 const arrived = new Set();
 const added = new Set();
-const loaded = new Set();
 
 const addons = new Map();
 
+const ADDON_VERSION = '@1';
+
 const ADDON_HOSTS = [
-    'https://unpkg.com/@css-doodle/addons@1/',
-    'https://cdn.jsdelivr.net/npm/@css-doodle/addons@1/',
+    'https://unpkg.com/@css-doodle/addons',
+    'https://cdn.jsdelivr.net/npm/@css-doodle/addons',
 ];
 
-const loadScript = src => new Promise(resolve => {
-    let script = document.createElement('script');
-    script.src = src;
+const loadScript = (host, name) => new Promise(resolve => {
+    let script = document.createElement('script'), url = document.createElement('a');
+    url.href = host;
+    let path = url.pathname.replace(/\/$/, '');
+    let [, version = ADDON_HOSTS.includes(host) ? ADDON_VERSION : '', file] = /^(?:addon(@.+)\/)?(.+)$/i.exec(name);
+    script.addon = name;
+    url.pathname = path + (path.endsWith(version) ? '' : version) + `/${file}.js`;
+    script.src = url;
     script.onload = () => resolve(true);
     script.onerror = () => resolve(false);
     setTimeout(resolve, 5000);
@@ -108,10 +114,12 @@ function loadAddon(name) {
     if (!added.has(name) && !addons.has(name)) {
         addons.set(name, (async () => {
             await new Promise(resolve => setTimeout(resolve));
-            for (let host of [CSSDoodle.addonBase, ...ADDON_HOSTS]) {
-                if (!added.has(name) && !loaded.has(name) && host && await loadScript(`${host.replace(/\/?$/, '/')}${name}.js`)) loaded.add(name);
+            let loaded;
+            for (let host of [CSSDoodle.addonBase].flat()) {
+                if (!added.has(name) && !loaded && host) loaded = await loadScript(host, name);
             }
-        })().then(() => addons.set(name, true)));
+            addons.set(name, !!loaded);
+        })());
     }
     return added.has(name) || addons.get(name);
 }
@@ -228,12 +236,16 @@ if (typeof HTMLElement !== 'undefined') {
             'auto:update', 'ignore-reduced-motion',
         ];
 
+        static addonBase = ADDON_HOSTS;
+
         static use(name, { shader, 'value': value, doodle } = {}) {
-            if (added.has(name)) return;
             let [, base, variant] = /^([^.]+)(?:\.([^.]+))?$/.exec(name) || [];
-            let owner = base && !doodle && Func, key = variant || name;
-            if (variant) owner = (doodle ? base == 'doodle' : added.has(base)) && Func[base];
-            if (owner && (key in owner || MathFunc[name])) return console.warn(`@${name} exists`);
+            let addon = globalThis.document?.currentScript?.addon, tag = /@[\d.]+/.exec(addon)?.[0].replaceAll('.', '_') ?? '';
+            let id = name + tag, [host, key = host] = doodle ? [base, variant + tag] : [base + tag, variant];
+            if (added.has(id)) return;
+            let owner = base && !doodle && Func;
+            if (variant) owner = (doodle ? base == 'doodle' : added.has(host)) && Func[host];
+            if (owner && (!added.has(name) && (variant || name) in owner || MathFunc[name])) return console.warn(`@${name} exists`);
             if (!owner || !(shader || value || doodle)) return console.warn(`invalid @${name}`);
             owner[key] = doodle ? (code, api) => guard(() => doodle(code, {
                 ...api, stream: key => createRandom([name, api.seed, key]).rand, split, words,
@@ -259,11 +271,16 @@ if (typeof HTMLElement !== 'undefined') {
                     if (!el.isConnected || !el.compiled || el._waiting) continue;
                     let source = el.getUse() + el._code;
                     if (source.includes('@use')) source += getAllVariables(el);
-                    if (names.some(name => source.includes(('@' + name).replace('@doodle.', '.')))) el.render(el._code, el.compiled.seed);
+                    if (names.some(name => source.includes(name))) el.render(el._code, el.compiled.seed);
                 }
             });
-            arrived.add(name);
-            added.add(name);
+            let call = ('@' + name).replace('@doodle.', '.');
+            if (tag) {
+                pinned.set(addon, { ...pinned.get(addon), [call]: key });
+                added.add(addon);
+            }
+            arrived.add(tag ? addon : call);
+            added.add(id);
         }
 
         constructor() {
@@ -474,7 +491,7 @@ if (typeof HTMLElement !== 'undefined') {
 
         getUse() {
             let use = (this.getAttribute('use') || '').trim();
-            if (/^var\(/.test(use)) {
+            if (/^var\(|^[^:{]+$/.test(use)) {
                 use = `@use:${use};`;
             }
             return use;
@@ -530,7 +547,7 @@ if (typeof HTMLElement !== 'undefined') {
                 parsed, this.getGrid(), seed, this.getMaxGrid(), null, this._instance, this.extra
             );
             for (let name of parsed.addons) {
-                if (!added.has(name) && !loaded.has(name)) compiled.warnings.push({ message: `unknown @${name}` });
+                if (!added.has(name) && !addons.get(name)) compiled.warnings.push({ message: `unknown @${name}` });
             }
             this.report(compiled.warnings, source);
             return compiled;

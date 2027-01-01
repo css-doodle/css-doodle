@@ -133,20 +133,26 @@ function compileValue(value) {
 const RE_LIST = /^\[[^]*\]$|^\.\.\.$|\sx\d+\s*$/;
 const isList = arg => RE_LIST.test(arg.values.map(v => v.type === 'text' ? v.value : '@').join(''));
 
+export const pinned = new Map();
+
+let versioned = {};
+const nameOf = name => versioned[name] ?? name.slice(1);
+
 function compileFunc(node) {
     let compiled;
-    let fname = node.name.slice(1);
+    let fname = nameOf(node.name);
     if (fname === '$') fname = 'calc';
     let fn = node.at
         ? Func[fname][KEYED] ?? (node.arguments.length == 2 || node.arguments.some(isList) ? pickAtList : pickAt)
         : Func[fname] || MathFunc[fname];
     let inner = node.arguments.at(-1)?.values[0];
     let name = inner?.dotted && inner.name.slice(1), variant = '';
+    if (name && fname === 'doodle') name = nameOf('.' + name);
     if (fn && name && Object.hasOwn(fn, name) && typeof fn[name] === 'function') {
         fn = fn[name];
         variant = '.' + name;
         node = { ...inner, name: node.name, size: node.size };
-    } else if (name && !inner.arguments.length && !node.dotted && (name === 'svg' || !Func[name] && !MathFunc[name])) {
+    } else if (name && !inner.arguments.length && !node.dotted && (name === 'svg' || !Func[nameOf(inner.name)] && !MathFunc[name])) {
         let head = compileFunc({ ...node, arguments: node.arguments.slice(0, -1) });
         return (...args) => ({ value: head(...args).value + '.' + name });
     }
@@ -402,7 +408,7 @@ function usesTile(nodes, read = false) {
 
 function usesImage(nodes) {
     return nodes.some(({ type, name, arguments: args }) => type === 'func'
-        && (COMPOSABLE.has(name.slice(1)) || Func[name.slice(1)]?.shader || args.some(arg => usesImage(arg.values))));
+        && (COMPOSABLE.has(name.slice(1)) || Func[nameOf(name)]?.shader || args.some(arg => usesImage(arg.values))));
 }
 
 function tileFirst(tokens) {
@@ -1280,7 +1286,8 @@ function useMathStream(random, seed) {
 
 export default function generateCss(tokens, gridSize, seedValue, maxGrid, seedRandom, instance = '', host, outer = []) {
     let R = createRandom(seedRandom || String(seedValue));
-    let restore = useMathStream(R.random, seedValue);
+    let restore = useMathStream(R.random, seedValue), outside = versioned;
+    versioned = Object.assign({}, ...tokens.addons.map(name => pinned.get(name)));
     try {
 
         let envAt = (rules, seed) => ({
@@ -1337,9 +1344,11 @@ export default function generateCss(tokens, gridSize, seedValue, maxGrid, seedRa
             }
         }
         let output = rules.output(env);
+        output.addons = tokens.addons;
         if (cells || (tree && output.grid)) output.grid = gridSize;
         return output;
     } finally {
         useRandom(restore);
+        versioned = outside;
     }
 }

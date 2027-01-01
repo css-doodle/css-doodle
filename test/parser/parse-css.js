@@ -1303,8 +1303,19 @@ test('text pulled in by @use calls the user functions around it and keeps its ow
 });
 
 test('@use takes addon names next to variables, not from comments or strings', () => {
-    let extra = { getVariable: name => ({ '--rule': '@use: d; color: red;' }[name] || '') };
-    let parsed = parseCss('/* @use: x; */ @use: a, var(--rule), b; content: "@use: y"; :doodle { @use: c; } @use: --rule, 2d;', extra);
+    let extra = { getVariable: name => ({ '--rule': '@use: addon/d; color: red;' }[name] || '') };
+    let parsed = parseCss('/* @use: addon/x; */ @use: addon/a, var(--rule), addon/b; content: "@use: addon/y"; :doodle { @use: addon/c; } @use: --rule, addon/2d;', extra);
     assert.deepEqual(parsed.addons, ['a', 'd', 'b', 'c']);
     assert.deepEqual(parsed.map(s => s.property ?? s.selector), ['color', 'content', ':doodle']);
+});
+
+test('@use takes an addon as addon/name, or addon@2.0.0/name with a version in numbers', () => {
+    let addons = value => parseCss(`@use: ${value};`).addons;
+    assert.deepEqual(addons('addon@2.0.0/vines, addon@2.10/wfc,addon@3/x-1'), ['addon@2.0.0/vines', 'addon@2.10/wfc', 'addon@3/x-1']);
+    assert.deepEqual(addons('addon/vines, Addon/x-1, var(--rule), wfc'), ['vines', 'x-1']);
+    for (let value of [
+        'vines', 'addon', 'addon@latest/vines', 'addon@^2/vines', 'addon@2.x/vines', 'addon@2.0.0.0/vines', 'addon@/vines', 'addon/2/vines', 'addon/addon@2/vines',
+        'addon@2', 'addon@2/', 'addon@2/../vines', 'addon@2/a/vines', 'addon@2.0.0/vines.js', 'other@2/vines', 'vines@2', '//evil/vines',
+        'addon/', 'addon//vines', 'addon/../vines', 'addon/vines.js', 'addons/vines', 'other/vines',
+    ]) assert.deepEqual(addons(value), [], value);
 });
