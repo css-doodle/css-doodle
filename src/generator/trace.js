@@ -144,5 +144,5 @@ function fitRings(rings, axis, box) {
     if (axis) cx = axis == 'start' ? l : 0, w = 2 * max(cx - l, r - cx);
     let s = 2 / max(w, b - t);
     if (box) [cx, cy, s] = box;
-    return s < Infinity ? rings.map(ring => thin(ring.map(([x, y]) => [(x - cx) * s, (cy - y) * s]), .002)).filter(ring => area(ring.flat()) > 1e-4) : [];
+    return s < Infinity ? rings.map(ring => thin(ring.map(([x, y]) => [(x - cx) * s, (cy - y) * s]), .001)).filter(ring => area(ring.flat()) > 1e-4) : [];
 }

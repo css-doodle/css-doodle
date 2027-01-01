@@ -42,7 +42,7 @@ After that, `<css-doodle>` works anywhere in your HTML.
 * [Shapes](https://css-doodle.com/shapes/): edit CSS shapes and copy them as a `clip-path`
 * [SVG playground](https://css-doodle.com/svg/): write SVG with the same CSS-like syntax
 * [CLI](https://github.com/css-doodle/cli): preview a file as you edit it, export images and videos
-* [Addons](https://css-doodle.com/addons/): extra functions, such as vine ornaments and wallpaper tiles
+* [Addons](https://css-doodle.com/addons/): extra functions, such as vine ornaments
 * [MCP server](https://css-doodle.com/mcp-server/): let an AI assistant read the docs and check its code
 
 ## Articles and talks
