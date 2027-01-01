@@ -871,7 +871,6 @@ test('edge: bends every lattice edge with a formula, and neighbours still fit', 
 });
 
 test('edge: an edge on a center line is one place for both of its pieces', () => {
-    // from one side its midpoint came out as 1e-17 and from the other as -1e-17, and each drew its own random()
     for (let [fn, count] of [[Function.tile.grid, 80], [Function.tile.hex, 12], [Function.tile.triangle, 12]]) {
         let tiles = Array.from({ length: count }, (_, i) => fn(cell(count, i + 1), { context: {}, extra: [], seed: 'a' })('square; gap: 0; edge: .12 * sin(t) * random()'));
         assert.ok(covered(tiles.filter(t => String(t) != 'polygon(0 0)'), 1), count);

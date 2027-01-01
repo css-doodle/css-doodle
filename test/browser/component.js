@@ -185,6 +185,30 @@ describe('component', { concurrency: 4 }, () => {
         assert.deepEqual(await el.evaluate(read), before);
     }));
 
+    test('export() has what an addon waits for, also when that waits again or its code is replaced', () => chrome.withPage(async page => {
+        await page.evaluate(() => {
+            let done = {};
+            customElements.get('css-doodle').use('addon-slow', {
+                value: ([key, color], { wait }) => done[key] ? color : (wait(new Promise(resolve => setTimeout(() => resolve(done[key] = true), 200))), '#00f'),
+            });
+        });
+        let read = (code, change) => page.evaluate(async ([code, change]) => {
+            let el = document.createElement('css-doodle');
+            el.textContent = '@grid: 1 / 120px; background: ' + code;
+            document.body.append(el);
+            await new Promise(resolve => el.addEventListener('render', resolve, { once: true }));
+            let pending = el.export();
+            if (change) el.update('@grid: 1 / 120px; background: ' + change);
+            let { svg } = await pending;
+            el.remove();
+            return svg.match(/background:\s*(#\w+)/)[1];
+        }, [code, change]);
+        assert.equal(await read('@addon-slow(a, #0c0);'), '#0c0');
+        assert.equal(await read('@addon-slow(b, @addon-slow(c, #0c0));'), '#0c0');
+        assert.equal(await read('@addon-slow(d, #f00);', '@addon-slow(e, #0c0);'), '#0c0');
+        assert.equal(await read('#0c0;'), '#0c0');
+    }));
+
     test('a shader variant draws with its own shader', () => chrome.withPage(async page => {
         await page.evaluate(() => {
             let CSSDoodle = customElements.get('css-doodle');

@@ -731,7 +731,7 @@ if (typeof HTMLElement !== 'undefined') {
                 else this._layout = now;
             });
             if (fontWaits?.length) wait.push(loadGoogleFontLink(compiled.styles.gf), ...fontWaits);
-            if (wait.length && tries) Promise.allSettled(wait).then(() => {
+            this._redraw = wait.length && tries && Promise.allSettled(wait).then(() => {
                 if (fontWaits.length) clearMemos();
                 if (generation === this._generation) this.render(this._code, this.compiled.seed, tries - 1);
             });
@@ -972,6 +972,10 @@ if (typeof HTMLElement !== 'undefined') {
 
         async export({ scale, 'name': name, download, detail } = {}) {
             await this._styleReady;
+            for (let redraw; redraw !== this._redraw;) {
+                await (redraw = this._redraw);
+                await this._styleReady;
+            }
             this.animations.map(am => am.sharpen()).forEach(fn => fn?.());
             let variables = getAllVariables(this);
             let html = serializeDoodle(this.shadowRoot);
