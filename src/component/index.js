@@ -2,8 +2,8 @@ import parseGrid from '../parser/parse-grid.js';
 import parseCss from '../parser/parse-css.js';
 import parseValueGroup from '../parser/parse-value-group.js';
 import { units } from '../parser/parse-direction.js';
-import { reads } from '../parser/parse-body.js';
-import { positionOf } from '../parser/tokenizer.js';
+import { reads, parseBody, readRaw, namesOf, rowsOf } from '../parser/parse-body.js';
+import { positionOf, scan, textOf, seek, Cursor } from '../parser/tokenizer.js';
 
 import Func, { MathFunc } from '../core/function.js';
 import createRandom from '../core/random.js';
@@ -127,6 +127,22 @@ function loadAddon(name) {
 const split = text => [...parseValueGroup(text, { noSpace: true })];
 const words = text => [...parseValueGroup(text)];
 
+const heads = head => namesOf(head).length ? namesOf(head) : [textOf(head).trim()];
+
+const parse = text => parseBody(new Cursor(scan(text)), null, {
+    readBlocks(iter, head) {
+        let body = textOf(readRaw(iter)).trim();
+        return heads(head).map(name => ({ 'name': name, 'body': body }));
+    },
+    readStatement(iter, head) {
+        let { tokens, i } = iter, end = seek(tokens, i, ';');
+        iter.i = end + 1;
+        return rowsOf(heads(head), textOf(tokens.slice(i, end)).trim(), split)
+            .map(({ name, value }) => ({ 'name': name, 'value': value }));
+    },
+    readTail: head => [{ 'name': textOf(head).trim() }],
+});
+
 const UNIT = /(?<![\w.])((?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)(%|deg|turn|rad)(?![\w.(])/gi;
 
 function expr(text, warn) {
@@ -248,10 +264,10 @@ if (typeof HTMLElement !== 'undefined') {
             if (owner && (!added.has(name) && (variant || name) in owner || MathFunc[name])) return console.warn(`@${name} exists`);
             if (!owner || !(shader || value || doodle)) return console.warn(`invalid @${name}`);
             owner[key] = doodle ? (code, api) => guard(() => doodle(code, {
-                ...api, stream: key => createRandom([name, api.seed, key]).rand, split, words,
+                ...api, stream: key => createRandom([name, api.seed, key]).rand, parse, split, words,
             }), api.warn) : shader ? Object.assign(() => {}, {
                 shader: (code, extra, warn) => shader(code, {
-                    color: extra.getRgbaColor, expr: text => expr(text, warn), split, words, warn,
+                    color: extra.getRgbaColor, expr: text => expr(text, warn), parse, split, words, warn,
                 }),
             }) : ({ count, x, y, grid }, { rand, rules, seed, host, context }, position) => (...args) => {
                 let warn = message => rules.warn(message);
@@ -261,7 +277,7 @@ if (typeof HTMLElement !== 'undefined') {
                     color: (value, space) => host?.getRgbaColor?.(value, space) ?? null,
                     state: context['use:' + name + position] ??= {},
                     wait: promise => host?.wait?.(promise),
-                    split, words, warn,
+                    parse, split, words, warn,
                 }), warn);
             };
             if (!arrived.size) Promise.resolve().then(() => {

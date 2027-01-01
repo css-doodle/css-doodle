@@ -52,6 +52,8 @@ export interface Random {
 export type Rgba = [r: number, g: number, b: number, a: number];
 
 export interface AddonHelpers {
+    /** Reads options as `@shape()` does: `name: value;`, a name alone, or `name { … }` with the body as text. */
+    parse(text: string): { name: string; value?: string; body?: string }[];
     /** Cuts at top-level commas. */
     split(text: string): string[];
     /** Cuts at top-level spaces. */

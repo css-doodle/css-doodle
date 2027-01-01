@@ -755,6 +755,22 @@ test('use() gives a value addon a stream of its own: kept apart from @r, the sam
     assert.notEqual(draw(code, 'learn').a, draw(code, 'other').a);
 });
 
+test('use() gives an addon parse(): declarations, names alone and blocks, read as @shape() reads them', () => {
+    let read;
+    CSSDoodle.use('addon-parse', { value: (args, { parse }) => (read = parse(args.join(',')), 'x') });
+    let parse = code => (generateCss(parseCss(`--a: @addon-parse(${code});`), parseGrid('1'), 42, 64), read);
+    let row = (name, value) => ({ name, value });
+    assert.deepEqual(parse('fill: red; solid; dash: 1 2;'), [row('fill', 'red'), { name: 'solid' }, row('dash', '1 2')]);
+    assert.deepEqual(parse('fill, line: red; w, h: 1, 2; at: 1, 2'), [row('fill', 'red'), row('line', 'red'), row('w', '1'), row('h', '2'), row('at', '1,2')]);
+    assert.deepEqual(parse('leaf { size: 2; tip { r: 1 } } fill: blue; leaf*3 {}'), [{ name: 'leaf', body: 'size:2;tip{r:1}' }, row('fill', 'blue'), { name: 'leaf*3', body: '' }]);
+    assert.deepEqual(parse('leaf, tip { size: 2 }'), [{ name: 'leaf', body: 'size:2' }, { name: 'tip', body: 'size:2' }]);
+    assert.deepEqual(parse('#, .: 1; ,: 2; :: 3'), [row('#', '1'), row('.', '1'), row(',', '2'), row(':', '3')]);
+    assert.deepEqual(parse(`a: 'it\\'s; {ok'; b: url(x;y.png); /* c: 1; */ d: (1; 2)`), [row('a', `'it\\'s; {ok'`), row('b', 'url(x;y.png)'), row('d', '(1;2)')]);
+    assert.deepEqual(parse('n: @i; m: $(1 + 2)'), [row('n', '1'), row('m', '3')]);
+    assert.deepEqual(parse('a: @doodle(color: red;); b, c: @doodle(color: red;), 2').map(({ name, value }) => name + value.replace(/{.*}/, '{}')), ['a${}', 'b${}', 'c2']);
+    assert.deepEqual(parse(''), []);
+});
+
 test('use() adds a shader addon as an image under its own name', () => {
     CSSDoodle.use('addon-image', { shader: code => `void main() { FragColor = vec4(${code}); }` });
     let { patterns } = generateCss(parseCss('background: @addon-image(1, 0, 0, 1);'), parseGrid('1'), 42, 64);

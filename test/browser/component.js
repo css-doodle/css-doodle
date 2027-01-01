@@ -81,13 +81,14 @@ describe('component', { concurrency: 4 }, () => {
 
     test('the grid, export() and addons keep the names the docs give', () => chrome.withPage(async page => {
         await page.evaluate(() => customElements.whenDefined('css-doodle').then(CSSDoodle => CSSDoodle.use('names', {
-            value: (args, api) => (window.names = Object.keys(api).sort(), '1px'),
+            value: (args, api) => (window.names = Object.keys(api).sort(), window.parts = api.parse('a, b: 1, 2; c; d { e: 3 }'), '1px'),
         })));
         let el = await mount(page, '@grid: 3x2 / 120px; border-width: @names();');
         assert.deepEqual(await el.evaluate(el => el.grid), { x: 3, y: 2, z: 1, count: 6, ratio: 1.5 });
         assert.deepEqual(await el.evaluate(async el => Object.keys(await el.export({ detail: true })).sort()), ['blob', 'height', 'source', 'svg', 'width']);
         assert.deepEqual(await (await mount(page, ':doodle { --n: @tween(wave) }')).evaluate(el => el.diagnostics), [{ message: 'invalid --n', index: 15 }]);
-        assert.deepEqual(await page.evaluate(() => names), ['I', 'X', 'Y', 'color', 'i', 'random', 'seed', 'split', 'state', 'stream', 'wait', 'warn', 'words', 'x', 'y']);
+        assert.deepEqual(await page.evaluate(() => names), ['I', 'X', 'Y', 'color', 'i', 'parse', 'random', 'seed', 'split', 'state', 'stream', 'wait', 'warn', 'words', 'x', 'y']);
+        assert.deepEqual(await page.evaluate(() => parts), [{ name: 'a', value: '1' }, { name: 'b', value: '2' }, { name: 'c' }, { name: 'd', body: 'e:3' }]);
     }));
 
     test('update() swaps a @pattern without leaving the old image behind', () => chrome.withPage(async page => {
