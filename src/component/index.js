@@ -92,8 +92,8 @@ const addons = new Map();
 const ADDON_VERSION = '@1';
 
 const ADDON_HOSTS = [
-    'https://unpkg.com/@css-doodle/addons',
     'https://cdn.jsdelivr.net/npm/@css-doodle/addons',
+    'https://unpkg.com/@css-doodle/addons',
 ];
 
 const loadScript = (host, name) => new Promise(resolve => {
