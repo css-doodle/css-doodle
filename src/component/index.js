@@ -89,7 +89,7 @@ const added = new Set();
 
 const addons = new Map();
 
-const ADDON_VERSION = '@1';
+const ADDON_VERSION = '@2';
 
 const ADDON_HOSTS = [
     'https://cdn.jsdelivr.net/npm/@css-doodle/addons',

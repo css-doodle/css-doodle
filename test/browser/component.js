@@ -21,7 +21,7 @@ const next = (el, name) => el.evaluate((el, name) => {
     el.next = new Promise(resolve => el.addEventListener(name, resolve, { once: true }));
 }, name);
 
-// stands in for @css-doodle/addons@1 on jsDelivr
+// stands in for @css-doodle/addons@2 on jsDelivr
 const sweep = `customElements.whenDefined('css-doodle').then(() => {
     customElements.get('css-doodle').use('sweep', {
         value: ([from, to]) => 'linear-gradient(90deg, ' + from + ', ' + to + ')',
@@ -282,7 +282,7 @@ describe('component', { concurrency: 4 }, () => {
     }));
 
     test('the use attribute takes the names of addons, next to variables or alone, and still takes code', () => chrome.withPage(async page => {
-        let asked = await serveVersions(page, { 1: '#0000ff', '2.0.0': '#ff0000' });
+        let asked = await serveVersions(page, { 2: '#0000ff', '2.0.0': '#ff0000' });
         await page.addStyleTag({ content: ':root { --rule: (--b: 1;) }' });
         for (let [use, color, b] of [
             ['addon/probe', '#0000ff', ''],
@@ -300,7 +300,7 @@ describe('component', { concurrency: 4 }, () => {
         }
         let el = await mount(page, '--a: @probe(); @grid: 1 / 120px;', { seed: 1, use: '../x' });
         assert.deepEqual(await el.evaluate(el => [el.shadowRoot.querySelectorAll('cell').length, el.offsetWidth]), [1, 120]);
-        assert.deepEqual(asked, ['1', '2.0.0'].map(v => `cdn.jsdelivr.net/npm/@css-doodle/addons@${v}/probe`));
+        assert.deepEqual(asked, ['2', '2.0.0'].map(v => `cdn.jsdelivr.net/npm/@css-doodle/addons@${v}/probe`));
     }));
 
     test('@use falls back to the next host when one is down', () => chrome.withPage(async page => {
@@ -385,17 +385,17 @@ describe('component', { concurrency: 4 }, () => {
     }
 
     test('@use: addon@2.0.0/name keeps each version apart on one page', () => chrome.withPage(async page => {
-        let asked = await serveVersions(page, { 1: '#0000ff', '2.0.0': '#ff0000', 3: '#00cc00' });
+        let asked = await serveVersions(page, { 2: '#0000ff', '2.0.0': '#ff0000', 3: '#00cc00' });
         await assertDraws(page, '@use: addon/probe; background: @probe();', '#0000ff');
         await assertDraws(page, '@use: addon@2.0.0/probe; background: @probe();', '#ff0000');
         await assertDraws(page, '@use: addon@3/probe; background: @probe();', '#00cc00');
         await assertDraws(page, '@use: addon/probe; background: @probe();', '#0000ff');
         await assertDraws(page, 'background: @probe(); @use: addon@2.0.0/probe;', '#ff0000');
-        assert.deepEqual(asked, ['1', '2.0.0', '3'].map(v => `cdn.jsdelivr.net/npm/@css-doodle/addons@${v}/probe`));
+        assert.deepEqual(asked, ['2', '2.0.0', '3'].map(v => `cdn.jsdelivr.net/npm/@css-doodle/addons@${v}/probe`));
     }));
 
     test('@use: addon@2.0.0/name reaches variants, calls in calls, nested doodles, shaders and kinds of @doodle', () => chrome.withPage(async page => {
-        await serveVersions(page, { 1: '#0000ff', '2.0.0': '#ff0000' });
+        await serveVersions(page, { 2: '#0000ff', '2.0.0': '#ff0000' });
         await page.addStyleTag({ content: ':root { --rule: (@use: addon@2.0.0/probe;) }' });
         await assertDraws(page, '@use: addon/probe, addon/glow; background: @probe();', '#0000ff');
         for (let code of [
@@ -415,12 +415,12 @@ describe('component', { concurrency: 4 }, () => {
     }));
 
     test('an addon draws the same random numbers with its version written or not', () => chrome.withPage(async page => {
-        await serveVersions(page, { 1: '#0000ff', '1.1.0': '#0000ff' });
+        await serveVersions(page, { 2: '#0000ff', '2.1.0': '#0000ff' });
         let read = async name => {
             let el = await mount(page, `@grid: 1 / 120px; @use: ${name}; --a: @probe(random); --b: @r(9); --c: @p(a, b, c, d);`);
             return el.evaluate(el => ['--a', '--b', '--c'].map(name => getComputedStyle(el.shadowRoot.querySelector('cell')).getPropertyValue(name)));
         };
-        let [plain, pinned] = [await read('addon/probe'), await read('addon@1.1.0/probe')];
+        let [plain, pinned] = [await read('addon/probe'), await read('addon@2.1.0/probe')];
         assert.match(plain[0], /^[\d.]+-[\d.]+$/);
         assert.deepEqual(pinned, plain);
     }));
